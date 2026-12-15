@@ -4,7 +4,7 @@
     python3 medir/arena.py compilar                 # compila los adaptadores en lectores/bin
     python3 medir/arena.py medir [--lectores ...] [--pdfs ...] [--limite 300]
     python3 medir/arena.py tabla                    # regenera las tablas del README
-    python3 medir/arena.py hoja                     # hoja de miniaturas en out/medidas/hoja.png, para revisarlas
+    python3 medir/arena.py hoja                     # hoja de miniaturas en medir/hoja.png, para revisarlas a ojo
 
 Cada prueba es una sesión: un proceso nuevo del lector abre el PDF y dibuja una página con el lado mayor
 a 1000 px. El adaptador del lector (medir/adaptadores/) informa del tiempo de cada paso; el orquestador mide
@@ -40,6 +40,7 @@ PDFS_DIR = os.path.join(RAIZ, 'out')
 IMAGENES = os.path.join(RAIZ, 'out', 'medidas')
 RESULTADOS = os.path.join(MEDIR, 'resultados.jsonl')
 VEREDICTOS = os.path.join(MEDIR, 'veredictos.json')
+HOJA = os.path.join(MEDIR, 'hoja.png')
 README = os.path.join(RAIZ, 'README.md')
 LADO = 1000
 
@@ -305,6 +306,13 @@ def fin_anormal(r):
     return ultimo or f'Termina con código {r["codigo"]}'
 
 
+def unir(veredicto, motivo):
+    """Veredicto anotado a mano + mensaje del lector, como una sola explicación."""
+    if not veredicto:
+        return motivo
+    return f'{veredicto}. {motivo[:1].upper()}{motivo[1:]}'
+
+
 def celda_paso(r, veredictos, paso, n=None, extra=None):
     """Tiempo de un paso de la sesión r, o N/A con el motivo, o el límite si no le dio tiempo."""
     if r is None:
@@ -316,10 +324,10 @@ def celda_paso(r, veredictos, paso, n=None, extra=None):
         previo = next((p for p in r['pasos'] if 'error' in p), None)
         motivo = previo['error'] if previo else fin_anormal(r)
         v = veredictos.get(f'{r["lector"]}:{r["pdf"]}:{n}') if paso == 'pagina' else None
-        return na(f'{v}. {motivo}' if v else motivo)
+        return na(unir(v, motivo))
     v = veredictos.get(f'{r["lector"]}:{r["pdf"]}:{n}') if paso == 'pagina' else None
     if 'error' in ev:
-        return na(f'{v}. {ev["error"]}' if v else ev['error'])
+        return na(unir(v, ev['error']))
     t = fmt_s(ev['s'])
     if v:
         return na(f'{v} ({t})')
@@ -329,13 +337,22 @@ def celda_paso(r, veredictos, paso, n=None, extra=None):
     return t + (f' · {extra}' if extra else '')
 
 
+def nombre_motor(reg, lector):
+    m = next((r['motor'] for k, r in reg.items() if k[0] == lector and r['motor'].get('nombre')), {})
+    version = re.sub(r'^macOS Version (\S+).*', r'macOS \1', m.get('version', ''))
+    return f'{m.get("nombre", lector)} {version}'.strip()
+
+
+def cargar_veredictos():
+    v = json.load(open(VEREDICTOS)) if os.path.exists(VEREDICTOS) else {}
+    return {k: t for k, t in v.items() if not k.startswith('_')}
+
+
 def tablas(reg, veredictos):
     lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
 
     def nombre(l):
-        m = next((r['motor'] for k, r in reg.items() if k[0] == l and r['motor'].get('nombre')), {})
-        version = re.sub(r'^macOS Version (\S+).*', r'macOS \1', m.get('version', ''))
-        base = f'{m.get("nombre", l)} {version}'.strip()
+        base = nombre_motor(reg, l)
         return f'{base} ({LECTORES[l]})' if LECTORES[l] else base
 
     def tabla(cabeceras, filas):
@@ -361,6 +378,14 @@ def tablas(reg, veredictos):
                      f'pág. {PAGINA_HONDA:,} (en lo más hondo del árbol)'.replace(',', '.')],
                     [[nombre(l), salto(l, 'aleatoria', PAGINA_ALEATORIA), salto(l, 'honda', PAGINA_HONDA)]
                      for l in lectores])
+
+    seccion_hoja = '''
+### Lo que dibuja cada lector
+
+Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A de las tablas, y donde no hay imagen se indica por qué.
+
+![Miniaturas de cada lector en cada prueba](medir/hoja.png)
+''' if os.path.exists(HOJA) else ''
 
     r0 = next(iter(reg.values()))
     return f'''En un {r0["maquina"]}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a {r0["lado"]} px. Si no ha terminado en {fmt_lim(r0)[2:]}, se corta, y se conserva lo que haya dado tiempo a medir. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
@@ -396,7 +421,7 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 Abrir el documento y dibujar directamente una página lejana, sin pasar por la primera. Se indica el tiempo de dibujar la página y la memoria máxima.
 
 {t_salto}
-
+{seccion_hoja}
 Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
 
 
@@ -404,8 +429,7 @@ def tabla_cmd(_args):
     reg = ultimos()
     if not reg:
         raise SystemExit('no hay resultados: python3 medir/arena.py medir')
-    veredictos = json.load(open(VEREDICTOS)) if os.path.exists(VEREDICTOS) else {}
-    veredictos = {k: v for k, v in veredictos.items() if not k.startswith('_')}
+    veredictos = cargar_veredictos()
     texto = open(README).read()
     if INICIO not in texto:
         raise SystemExit(f'el README no tiene los marcadores {INICIO} / {FIN}')
@@ -418,39 +442,69 @@ def tabla_cmd(_args):
 # --------------------------------------------------------------------------------------------- hoja
 
 def hoja(_args):
-    """Junta las últimas imágenes en una hoja (filas: lectores; columnas: pruebas) para revisarlas a ojo."""
-    reg = ultimos()
-    cols = [(pdf, p) for pdf, _, pags in SESIONES for p in pags]
-    lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
-    m, cab = 200, 20
-    lienzo = np.full((len(lectores) * (m + cab) + cab, len(cols) * (m + 10) + 110, 3), 90, np.uint8)
-    for i, l in enumerate(lectores):
-        for j, (pdf, p) in enumerate(cols):
-            ruta = os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm')
-            if not os.path.exists(ruta):
-                continue
-            img = leer_ppm(ruta)
-            paso = max(1, -(-max(img.shape[:2]) // m))
-            mini = img[::paso, ::paso][:m, :m]
-            y, x = cab + i * (m + cab), 110 + j * (m + 10)
-            lienzo[y:y + mini.shape[0], x:x + mini.shape[1]] = mini
-    ppm = os.path.join(IMAGENES, 'hoja.ppm')
-    with open(ppm, 'wb') as f:
-        f.write(f'P6\n{lienzo.shape[1]} {lienzo.shape[0]}\n255\n'.encode() + lienzo.tobytes())
-    png = os.path.join(IMAGENES, 'hoja.png')
-    try:  # rótulos, si hay Pillow
-        from PIL import Image, ImageDraw
-        im = Image.open(ppm)
-        d = ImageDraw.Draw(im)
-        for i, l in enumerate(lectores):
-            d.text((5, cab + i * (m + cab) + m // 2), l, fill='white')
-        for j, (pdf, p) in enumerate(cols):
-            d.text((110 + j * (m + 10), 4), f'{pdf} p{p}', fill='white')
-        im.save(png)
+    """Hoja de miniaturas (filas: lectores; columnas: pruebas) en medir/hoja.png, enlazada desde el README.
+
+    Las celdas N/A llevan borde rojo; donde no hay imagen se escribe el motivo. Necesita Pillow.
+    """
+    try:
+        from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        subprocess.run(['sips', '-s', 'format', 'png', ppm, '--out', png], capture_output=True)
-    os.remove(ppm)
-    print(png)
+        raise SystemExit('la hoja necesita Pillow: pip install pillow')
+    reg = ultimos()
+    veredictos = cargar_veredictos()
+    cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
+    lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
+    M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
+    im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + len(lectores) * (M + SEP)), (40, 40, 44))
+    d = ImageDraw.Draw(im)
+
+    def fuente(tam):
+        for f in ('/System/Library/Fonts/Helvetica.ttc', '/System/Library/Fonts/Supplemental/Arial.ttf',
+                  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'):
+            if os.path.exists(f):
+                return ImageFont.truetype(f, tam)
+        return ImageFont.load_default()
+    f_cab, f_txt = fuente(15), fuente(13)
+
+    def envolver(texto, x, y, ancho_max, color, fnt=f_txt):
+        linea = ''
+        for palabra in texto.split():
+            prueba = f'{linea} {palabra}'.strip()
+            if d.textlength(prueba, font=fnt) > ancho_max and linea:
+                d.text((x, y), linea, font=fnt, fill=color)
+                y += fnt.size + 4
+                linea = palabra
+            else:
+                linea = prueba
+        if linea:
+            d.text((x, y), linea, font=fnt, fill=color)
+
+    for j, (pdf, ses, p) in enumerate(cols):
+        x = IZQ + j * (M + SEP)
+        d.text((x, 6), pdf, font=f_cab, fill='white')
+        d.text((x, 25), f'pág. {p:,}'.replace(',', '.'), font=f_txt, fill=(170, 170, 170))
+    for i, l in enumerate(lectores):
+        y = CAB + i * (M + SEP)
+        envolver(nombre_motor(reg, l), 10, y + M // 2 - 18, IZQ - 20, 'white', f_cab)
+        for j, (pdf, ses, p) in enumerate(cols):
+            x = IZQ + j * (M + SEP)
+            celda = celda_paso(reg.get((l, pdf, ses)), veredictos, 'pagina', p)
+            es_na = celda.startswith('[N/A]')
+            motivo = re.search(r'"(.*)"\)$', celda).group(1) if es_na else celda
+            ruta = os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm')
+            if os.path.exists(ruta):
+                mini = Image.fromarray(leer_ppm(ruta))
+                mini.thumbnail((M - 2 * BORDE, M - 2 * BORDE))
+                if es_na:
+                    d.rectangle([x, y, x + M - 1, y + M - 1], fill=(220, 40, 40))
+                im.paste(mini, (x + (M - mini.width) // 2, y + (M - mini.height) // 2))
+            else:
+                d.rectangle([x, y, x + M - 1, y + M - 1], outline=(220, 40, 40) if es_na else (90, 90, 96), width=2)
+                envolver(('N/A: ' + motivo) if es_na else motivo, x + 10, y + 10, M - 20,
+                         (255, 150, 150) if es_na else (200, 200, 200))
+    # PNG con paleta: la hoja va al repo y conviene que pese poco.
+    im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(HOJA, optimize=True)
+    print(f'{HOJA}: {os.path.getsize(HOJA) / 1024:.0f} KB')
 
 
 def main():

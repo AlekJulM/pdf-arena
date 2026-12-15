@@ -53,13 +53,16 @@ Historia breve:
 
 macOS no trae `timeout`. Se usa `perl -e 'alarm shift; exec @ARGV' SEGUNDOS comando...` junto con `/usr/bin/time -lp` para medir la memoria.
 
-La tabla completa está en el README: 6 lectores × 6 pruebas, con un límite de 5 minutos. Lo que no es evidente y ya está comprobado:
-- **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error, por un límite de profundidad del árbol de páginas. En el gigapixel aborta con SIGABRT. En el abismo dibuja solo la franja superior.
-- **Ghostscript no pasa de la página 340 del infinito**: desde la 341 da "Unrecoverable error". Sin suavizado dibuja el abismo en 24 s, pero como ruido de colores; con `-dGraphicsAlphaBits=4` supera los 5 minutos. Su malla sale con otra composición que la de MuPDF, PDFium y pdf.js; está sin investigar quién tiene razón.
-- **MuPDF** es el único que dibuja la página 999.999 (3 min 35 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
-- **pdf.js** (Node con @napi-rs/canvas) deja el gigapixel en blanco y en el abismo solo pinta el fondo, también con las fuentes estándar.
-- Xpdf da "Out of memory" en el abismo y en la malla.
-- Nadie termina el fractal en 5 minutos.
+La tabla completa está en el README: 7 lectores × 7 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
+- **Nadie termina el fractal en 5 minutos.**
+- **MuPDF es el único que dibuja páginas hondas del infinito** (~3 min 30 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
+- **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error. En el gigapixel aborta con SIGABRT. En el abismo su imagen es incoherente: el cuarto superior sale distinto del resto, como si el último nivel (un único path de 1 M de rectángulos) se quedara a medias.
+- **PDFKit** (Apple) es el más rápido en lo que dibuja, pero muere con SIGSEGV en las páginas hondas del infinito y gasta 13,6 GB en la malla.
+- **Ghostscript no pasa de la página 340 del infinito** ("Unrecoverable error"). Con suavizado tarda más de 5 minutos en el abismo; sin suavizado lo dibuja en 24 s, pero como ruido. Su malla con suavizado coincide con la de MuPDF.
+- **pdf.js** (Node con @napi-rs/canvas) deja el gigapixel en blanco con 14,6 GB, tarda 27 s en abrir el infinito y no dibuja ninguna de sus páginas en 5 minutos.
+- **Poppler** deja en blanco el gigapixel ("Bad image parameters") y la malla ("vertices size overflow").
+- **Xpdf** da "Out of memory" en el abismo y en la malla, y su `pdfinfo` no termina de abrir el infinito en 5 minutos.
+- **Abismo, ojo al juzgar**: pdf.js y PDFKit engordan las líneas finísimas hasta 1 px, así que la rejilla del último nivel (celdas de ~1 px) tapa los rótulos y sale un color liso parecido al de esas líneas. Es una política de dibujo legítima, no un fallo; MuPDF y Poppler dibujan el grosor real. No marcarlo como N/A.
 
 Pendiente: desplazamiento y páginas lejanas en Vista Previa (necesita la interfaz); pdf.js en un navegador real; los tiempos de apertura por separado. Tampoco se sabe aún **qué motor usa el lector del usuario**: conviene preguntarlo y medir con ese motor.
 
