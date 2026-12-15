@@ -1,0 +1,6 @@
+# Los PDFs generados pesan varios GB: se generan en local con generar.py
+out/
+*.pdf
+
+__pycache__/
+.DS_Store
