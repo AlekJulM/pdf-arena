@@ -24,17 +24,19 @@ Historia breve:
   - `fractal_forms(p, profundidad, curvas)`: la cadena de Form XObjects del fractal. La reutilizan `fractal` e `infinito`.
   - `python3 generar.py {fractal|abismo|gigapixel|infinito|malla|todos} [--out DIR] [--sufijo S]`. Parámetros: `--profundidad`, `--curvas`, `--niveles`, `--profundo`, `--lado`, `--paginas`, `--sin-marcadores`, `--fractal-pagina`, `--objstm`, `--rejilla`.
 - `out/`: PDFs generados, unos 3 GB y fuera de git. Para regenerarlos: `python3 generar.py todos`, que tarda unos 3 minutos; el gigapixel es lo lento.
-- `medir/`: el arnés de medición. Para pdf.js, antes hay que hacer `cd medir && npm install`.
-  - `arena.sh LECTOR PDF [PÁGINA] [LÍMITE_S] [DIR]`: un lector contra un PDF. Dibuja la página con el lado mayor a 1000 px y mide con `/usr/bin/time -lp` y alarma de perl. Imprime una línea TSV con el estado: ok, limite o error. **"ok" solo significa que el proceso terminó: hay que mirar la imagen**, porque varios lectores devuelven 0 y dibujan una página en blanco o incompleta.
-  - `todos.sh [LÍMITE] [DIR] [LECTORES...]`: todos los lectores contra todos los monstruos, de uno en uno. Escribe `out/medidas/resultados.tsv` y deja allí las imágenes y los logs. Añade filas sin borrar las anteriores, y en esta máquina `mv` es `mv -i`.
-  - `pdfium_medir.c`: programa en C para PDFium. Se compila contra `lectores/pdfium` con el comando que hay en su cabecera.
-  - `render_pdfjs.mjs`: pdf.js lee el fichero en streaming (`url`, porque `readFileSync` no pasa de 2 GB) y recibe `standardFontDataUrl`.
-  - `estructura_pdfjs.mjs` y `paginas_pdfjs.mjs`: abrir, leer el índice y los tamaños de las páginas; tamaño de páginas concretas.
+- `medir/`: la arena. Para pdf.js, antes hay que hacer `cd medir && npm install`.
+  - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar.
+  - Sesiones: `portada` (página 1 de cada PDF), y en el infinito `aleatoria` (página fija sacada con la semilla 'pdf-arena': 982.335) y `honda` (999.999). Cada sesión es un proceso nuevo.
+  - `adaptadores/`: uno por lector, todos con el mismo protocolo (ver `comun.h`): abren una vez, dibujan las páginas pedidas a PPM y emiten una línea JSON por paso. Son `pdfium.c`, `mupdf.c` (enlazado estático), `poppler.cpp` (poppler-cpp), `pdfkit.swift`, `pdfjs.mjs`, `ghostscript.ps` (PostScript con `runpdfbegin`/`pdfgetpage`/`pdfshowpage`; sus variables llevan el prefijo `arena_`, porque runpdfbegin abre el diccionario del intérprete) y `xpdf.py` (Xpdf no tiene librería: un proceso por paso).
+  - `resultados.jsonl`: versionado, con una línea por sesión; cuenta la última. Las rutas locales se limpian antes de guardar.
+  - `veredictos.json`: dibujos erróneos vistos a ojo, o contexto para los N/A, con la clave `lector:pdf:página`. Las páginas de un solo color se detectan solas.
+  - `estructura_pdfjs.mjs` y `paginas_pdfjs.mjs`: abrir, leer el índice y el tamaño de todas las páginas con pdf.js.
 - `lectores/`: está fuera de git. El usuario pidió **no usar brew**. Contiene:
   - Binarios oficiales de PDFium (bblanchon/pdfium-binaries, chromium/8206, mac-arm64) y de Xpdf 4.06 (carpeta `binARM`).
   - MuPDF 1.28.7, compilado con `make build=release HAVE_X11=no HAVE_GLUT=no tools`.
   - Ghostscript 10.08.1, compilado con `./configure --disable-fontconfig --without-x ...`; con fontconfig no compila.
-  - Poppler 24.04 sí viene de brew, porque ya estaba instalado.
+  - Poppler 24.04 (pdftoppm y poppler-cpp) sí viene de brew, porque ya estaba instalado.
+  - `bin/`: los adaptadores compilados.
 - `README.md`: la cara pública del repo, para desarrolladores de visores.
 
 ## Los monstruos (valores por defecto actuales)

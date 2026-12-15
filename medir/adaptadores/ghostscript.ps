@@ -1,0 +1,55 @@
+%!PS
+% Adaptador de Ghostscript (el motor de GSview, evince-ps, impresoras...). Protocolo: ver comun.h.
+% El orquestador lo lanza así (con suavizado, como lo configuran los visores):
+%
+%   gs -q -dNOSAFER -dBATCH -dNOPAUSE -sDEVICE=ppmraw -dTextAlphaBits=4 -dGraphicsAlphaBits=4
+%      -gLADOxLADO -dPDFFitPage -sFichero=F.pdf -sPrefijo=P -sPaginas="1 999999" ghostscript.ps
+%
+% -dPDFFitPage encaja la página en un lienzo de LADO x LADO. Usa los operadores del intérprete PDF
+% (runpdfbegin, pdfgetpage, pdfshowpage) para abrir el documento una sola vez. Las variables propias
+% llevan el prefijo arena_ porque runpdfbegin abre el diccionario del intérprete PDF y no hay que pisarle nombres.
+
+/ahora { realtime 1000.0 div } bind def
+/num { 32 string cvs } bind def
+/linea { print (\n) print flush } bind def
+% Saca el error de $error como texto (sin comillas para no romper el JSON).
+/texto-error {
+  $error /errorname get num
+  $error /command known { ( en ) exch concatstrings $error /command get num concatstrings } if
+} bind def
+/concatstrings { exch dup length 2 index length add string dup dup 4 2 roll copy length 4 -1 roll putinterval } bind def
+
+(\{"paso":"motor","nombre":"Ghostscript","version":") print revision 1000 idiv num print (.)
+  print revision 1000 mod 10 idiv dup 10 lt { (0) print } if num print (.) print revision 10 mod num print ("\}) linea
+
+/arena_t ahora def
+{ Fichero (r) file runpdfbegin } stopped {
+  (\{"paso":"abrir","error":") print texto-error print ("\}) linea
+  quit
+} if
+/arena_n pdfpagecount def
+(\{"paso":"abrir","s":) print ahora arena_t sub num print (,"paginas":) print arena_n num print (\}) linea
+
+/arena_fallos 0 def
+/arena_resto Paginas def
+{
+  arena_resto token not { exit } if
+  /arena_p exch def /arena_resto exch def
+  arena_p 1 lt arena_p arena_n gt or {
+    (\{"paso":"pagina","n":) print arena_p num print (,"error":"la página no existe"\}) linea
+    /arena_fallos arena_fallos 1 add def
+  } {
+    << /OutputFile Prefijo (_p) concatstrings arena_p num concatstrings (.ppm) concatstrings >> setpagedevice
+    /arena_t ahora def
+    { arena_p pdfgetpage pdfshowpage } stopped {
+      (\{"paso":"pagina","n":) print arena_p num print (,"error":") print texto-error print ("\}) linea
+      /arena_fallos arena_fallos 1 add def
+    } {
+      (\{"paso":"pagina","n":) print arena_p num print (,"s":) print ahora arena_t sub num print
+      (,"px":[) print currentpagedevice /HWSize get aload pop exch num print (,) print num print (]\}) linea
+    } ifelse
+  } ifelse
+} loop
+% Los fallos ya van en el JSON: el orquestador marca la prueba como error aunque gs salga con 0.
+runpdfend
+quit

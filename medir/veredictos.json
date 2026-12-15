@@ -1,0 +1,8 @@
+{
+  "_": "Dibujos que terminan sin error pero salen mal, vistos a ojo con `arena.py hoja`, o contexto para un N/A. Clave: lector:pdf:página. Las páginas de un solo color se detectan solas. Ojo con el abismo: pdf.js y PDFKit engordan las líneas finísimas hasta 1 px, así que la rejilla del último nivel (celdas de ~1 px) tapa todo; es una política de dibujo legítima, no un fallo.",
+  "pdfium:abismo:1": "Dibujo inconsistente: el cuarto superior del plano sale distinto del resto, como si el último nivel de manzanas (un único path) se quedara a medias",
+  "pdfium:infinito:982335": "No pasa de la página 1024: más abajo en el árbol de páginas, FPDF_LoadPage devuelve NULL",
+  "ghostscript:infinito:982335": "No pasa de la página 340 del árbol de páginas",
+  "pdfium:infinito:999999": "No pasa de la página 1024: más abajo en el árbol de páginas, FPDF_LoadPage devuelve NULL",
+  "ghostscript:infinito:999999": "No pasa de la página 340 del árbol de páginas"
+}

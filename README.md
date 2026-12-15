@@ -1,15 +1,15 @@
 # PDF arena
 
-Vamos a dejar dos cosas clara. Aquí se viene llorado de casa. Y estamos aquí para medirnos los lectores.
-Cualquier otro drama que tengas, ego herido y demases pataletas del kindergarden te los lleva a tuiter, que ahí si
-quieres nos embadurnamos los 2 en aceite, nos tiramos al barro y ganamos views y elonbucks.
+Vamos a dejar dos cosas claras. Aquí se viene llorado de casa. Y estamos aquí para medirnos los lectores.
+Cualquier otro drama que tengas, ego herido y demás pataletas del kindergarten te los llevas a tuiter, que ahí, si
+quieres, nos embadurnamos los dos en aceite, nos tiramos al barro y ganamos views y elonbucks.
 
-# Pero que es esto?
+## ¿Pero qué es esto?
 
 Esto es el arena bench que vamos a usar para comparar los mejores lectores de PDF del mundo. Se aceptan PRs para añadir
 contrincantes.
 
-El bench es un `generar.py` que escupe unos cuantos PDFs (ver mas abajo para detalles). Tu lector los tiene que poder
+El bench es un `generar.py` que escupe unos cuantos PDFs (ver más abajo para detalles). Tu lector los tiene que poder
 abrir, hacer zoom y saltar por las páginas. Medimos:
 
 * tiempo que tarda en abrir
@@ -44,18 +44,75 @@ Ocupan unos 3 GB en total.
 
 ## Mediciones de referencia
 
-En un Mac (Apple Silicon) con 32 GB de RAM. Cada celda es lo que tarda el lector, arrancando en frío, en abrir el PDF y dibujar una página con el lado mayor a 1000 px, y la memoria máxima (RSS) que usa. Si en 5 minutos no ha terminado, se corta. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
+<!-- arena:inicio -->
+En un Apple M1 Pro, 32 GB. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1000 px. Si no ha terminado en 5 min, se corta, y se conserva lo que haya dado tiempo a medir. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
 
-"N/A" significa que el lector falla o dibuja la página mal: pasa el ratón por encima para ver el error. "—" significa que aún no se ha medido.
+"N/A" significa que el lector falla o dibuja la página mal: pasa el ratón por encima para ver el error. "—" significa que aún no se ha medido. "≥" indica que la prueba se cortó y el valor siguió creciendo hasta ese momento.
 
-| Lector | fractal | gigapixel | abismo | malla | infinito (pág. 1) | infinito (pág. 999.999) |
-|---|---|---|---|---|---|---|
-| PDFium 8206 (Chrome, Edge) | > 5 min | [N/A](#mediciones-de-referencia "Aborta (SIGABRT) al cargar la página") | [N/A](#mediciones-de-referencia "Dibujo incompleto: solo pinta la franja superior del plano (10,2 s y 2,4 GB)") | 5,4 s · 322 MB | 3,3 s · 461 MB | [N/A](#mediciones-de-referencia "No pasa de la página 1024: FPDF_LoadPage devuelve NULL en páginas más hondas del árbol") |
-| MuPDF 1.28.7 | > 5 min | 30,1 s · 2,6 GB | 11,4 s · 2,2 GB | 10,7 s · 1,1 GB | 39,5 s · 570 MB | 3 min 35 s · 1,3 GB |
-| pdf.js 6.5 (Firefox; medido en Node) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (1 min 33 s y 15,6 GB)") | [N/A](#mediciones-de-referencia "Solo pinta el fondo: faltan la rejilla y los rótulos (1 min 40 s y 5 GB)") | 36,9 s · 7,3 GB | > 5 min | > 5 min |
-| Poppler 24.04 (`pdftoppm`) | > 5 min | [N/A](#mediciones-de-referencia "Rechaza la imagen: Bad image parameters. Página en blanco") | 19,6 s · 6,2 GB | [N/A](#mediciones-de-referencia "Página en blanco: vertices size overflow") | 22,3 s · 189 MB | > 5 min |
-| Xpdf 4.06 (`pdftopng`) | > 5 min | 53,2 s · 9 MB | [N/A](#mediciones-de-referencia "Out of memory (4,3 GB)") | [N/A](#mediciones-de-referencia "Out of memory (1,1 GB)") | > 5 min | > 5 min |
-| Ghostscript 10.08.1 | > 5 min | 30,8 s · 25 MB | > 5 min | 1 min 39 s · 86 MB | 10,2 s · 199 MB | [N/A](#mediciones-de-referencia "No pasa de la página 340: desde la 341, Unrecoverable error, exit code 255") |
-| Apple (`qlmanage`, miniatura de 800 px) | > 2 min | 19 s | 7 s | 17 s | 3,5 s | — |
+### Abrir el documento
 
-Para repetir las mediciones: `medir/todos.sh` (o `medir/arena.sh LECTOR FICHERO PÁGINA` para una sola prueba). Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. PDFium no trae herramienta de línea de comandos, así que se usa `medir/pdfium_medir.c`. Ghostscript se ejecuta con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Apple se midió aparte, con `qlmanage -t -s 800` y un límite de 2 minutos.
+Hasta que el lector sabe cuántas páginas tiene.
+
+| Lector | fractal | gigapixel | abismo | malla | infinito |
+|---|---|---|---|---|---|
+| PDFium 8206 (Chrome, Edge) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 983 ms |
+| MuPDF 1.28.7 (SumatraPDF, zathura) | 2 ms | < 1 ms | < 1 ms | < 1 ms | 236 ms |
+| pdf.js 6.5.438 (Firefox; medido en Node) | 42 ms | 47 ms | 47 ms | 45 ms | 27,2 s |
+| PDFKit macOS 26.6.2 (Vista Previa, Safari) | 72 ms | 44 ms | 40 ms | 49 ms | 424 ms |
+| Poppler 24.04.0 (Evince, Okular) | 4 ms | 2 ms | 1 ms | 1 ms | 239 ms |
+| Ghostscript 10.08.1 | 4 ms | 2 ms | — | — | — |
+
+### Dibujar la primera página
+
+Desde que el documento está abierto hasta que la página 1 está dibujada.
+
+| Lector | fractal | gigapixel | abismo | malla | infinito |
+|---|---|---|---|---|---|
+| PDFium 8206 (Chrome, Edge) | > 5 min | [N/A](#mediciones-de-referencia "El proceso muere con SIGABRT") | [N/A](#mediciones-de-referencia "Dibujo inconsistente: el cuarto superior del plano sale distinto del resto, como si el último nivel de manzanas (un único path) se quedara a medias (10,1 s)") | 5,2 s | 2,2 s |
+| MuPDF 1.28.7 (SumatraPDF, zathura) | > 5 min | 29,7 s | 10,5 s | 10,7 s | 39,0 s |
+| pdf.js 6.5.438 (Firefox; medido en Node) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (1 min 25 s)") | 1 min 35 s | 35,3 s | > 5 min |
+| PDFKit macOS 26.6.2 (Vista Previa, Safari) | > 5 min | 19,5 s | 7,2 s | 11,3 s | 2,8 s |
+| Poppler 24.04.0 (Evince, Okular) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (2 ms). Avisa: poppler/error: Bad image parameters") | 17,8 s | [N/A](#mediciones-de-referencia "Página en blanco (2,1 s). Avisa: poppler/error: GfxGouraudTriangleShading::parse: vertices size overflow") | 21,0 s |
+| Ghostscript 10.08.1 | > 5 min | 29,1 s | — | — | — |
+
+### Memoria máxima
+
+Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera página.
+
+| Lector | fractal | gigapixel | abismo | malla | infinito |
+|---|---|---|---|---|---|
+| PDFium 8206 (Chrome, Edge) | ≥ 3,0 GB | 10 MB | 2,4 GB | 322 MB | 462 MB |
+| MuPDF 1.28.7 (SumatraPDF, zathura) | ≥ 42 MB | 2,5 GB | 825 MB | 1,2 GB | 517 MB |
+| pdf.js 6.5.438 (Firefox; medido en Node) | ≥ 7,1 GB | 14,6 GB | 4,9 GB | 7,7 GB | ≥ 12,8 GB |
+| PDFKit macOS 26.6.2 (Vista Previa, Safari) | ≥ 24 MB | 2,5 GB | 504 MB | 13,6 GB | 248 MB |
+| Poppler 24.04.0 (Evince, Okular) | ≥ 23 MB | 16 MB | 6,1 GB | 3,4 GB | 344 MB |
+| Ghostscript 10.08.1 | ≥ 22 MB | 25 MB | — | — | — |
+
+### CPU
+
+Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si es mayor que el tiempo real, el lector usa varios núcleos.
+
+| Lector | fractal | gigapixel | abismo | malla | infinito |
+|---|---|---|---|---|---|
+| PDFium 8206 (Chrome, Edge) | ≥ 4 min 54 s | 25,4 s | 10,0 s | 5,1 s | 3,2 s |
+| MuPDF 1.28.7 (SumatraPDF, zathura) | ≥ 4 min 58 s | 29,4 s | 10,5 s | 10,6 s | 39,2 s |
+| pdf.js 6.5.438 (Firefox; medido en Node) | ≥ 6 min 51 s | 1 min 47 s | 1 min 39 s | 48,3 s | ≥ 14 min 35 s |
+| PDFKit macOS 26.6.2 (Vista Previa, Safari) | ≥ 4 min 59 s | 16,6 s | 7,1 s | 10,2 s | 3,1 s |
+| Poppler 24.04.0 (Evince, Okular) | ≥ 4 min 59 s | 17 ms | 17,7 s | 2,1 s | 21,3 s |
+| Ghostscript 10.08.1 | ≥ 4 min 59 s | 28,9 s | — | — | — |
+
+### Saltar a una página (infinito)
+
+Abrir el documento y dibujar directamente una página lejana, sin pasar por la primera. Se indica el tiempo de dibujar la página y la memoria máxima.
+
+| Lector | pág. 982.335 (aleatoria) | pág. 999.999 (en lo más hondo del árbol) |
+|---|---|---|
+| PDFium 8206 (Chrome, Edge) | [N/A](#mediciones-de-referencia "No pasa de la página 1024: más abajo en el árbol de páginas, FPDF_LoadPage devuelve NULL. falla sin dar error (FPDF_GetLastError = 0)") | [N/A](#mediciones-de-referencia "No pasa de la página 1024: más abajo en el árbol de páginas, FPDF_LoadPage devuelve NULL. falla sin dar error (FPDF_GetLastError = 0)") |
+| MuPDF 1.28.7 (SumatraPDF, zathura) | 3 min 25 s · 1,2 GB | 3 min 28 s · 1,2 GB |
+| pdf.js 6.5.438 (Firefox; medido en Node) | > 5 min | > 5 min |
+| PDFKit macOS 26.6.2 (Vista Previa, Safari) | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") |
+| Poppler 24.04.0 (Evince, Okular) | > 5 min | > 5 min |
+| Ghostscript 10.08.1 | — | — |
+
+Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
+<!-- arena:fin -->
