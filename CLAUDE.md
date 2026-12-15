@@ -1,0 +1,78 @@
+# pdf-arena: contexto del proyecto
+
+## Qué es y por qué existe
+
+El usuario está desarrollando un **lector de PDF** cuyo objetivo principal es abrir PDFs gigantescos y muy pesados con un desplazamiento y un zoom fluidos. Este proyecto genera la "arena": PDFs válidos según ISO 32000 diseñados para torturar visores. Su lema: *quien no pueda renderizarlos no es digno de la competición*.
+
+Historia breve:
+1. Primero se buscaron PDFs reales enormes: planos urbanísticos, mapas del IGN o del USGS, manuales. Ninguno pasa de ~150 MB y todos son fáciles para un buen visor (lista al final).
+2. El usuario pidió algo que "haga temblar los confines del universo", así que se escribió `generar.py` con cinco "monstruos" sintéticos.
+3. Se midieron con Poppler, Apple (qlmanage) y pdf.js. `infinito` resultaba demasiado fácil y se rehízo como un laberinto.
+4. Se publicó en GitHub (ver la sección Git).
+
+## Decisiones del usuario (respetarlas)
+
+- **Nunca rebajar la dificultad.** No crear variantes "para que al menos renderice algo". Por eso se borró `malla_1000`, una malla de 1000×1000 que Poppler sí dibujaba.
+- **Todo debe ser PDF válido** según la especificación. Nada de ficheros corruptos ni xref rotas: la tortura tiene que ser legal.
+- Cada monstruo ataca **un punto débil distinto** del visor.
+- El usuario habla en español; el código y la documentación están en español.
+
+## Estructura
+
+- `generar.py`: el único generador. Python 3 + numpy, sin más dependencias.
+  - `class PDF`: escritor PDF propio que escribe en streaming. Por defecto usa una tabla xref clásica. Con `objstm=K` mete los objetos de `obj_c()` en object streams comprimidos (repartidos al azar si `nbuckets>1`) y cierra con un xref stream (`W [1 6 2]`).
+  - `fractal_forms(p, profundidad, curvas)`: la cadena de Form XObjects del fractal. La reutilizan `fractal` e `infinito`.
+  - `python3 generar.py {fractal|abismo|gigapixel|infinito|malla|todos} [--out DIR] [--sufijo S]`. Parámetros: `--profundidad`, `--curvas`, `--niveles`, `--profundo`, `--lado`, `--paginas`, `--sin-marcadores`, `--fractal-pagina`, `--objstm`, `--rejilla`.
+- `out/`: PDFs generados, unos 3 GB y fuera de git. Para regenerarlos: `python3 generar.py todos`, que tarda unos 3 minutos; el gigapixel es lo lento.
+- `medir/`: el arnés de medición. Para pdf.js, antes hay que hacer `cd medir && npm install`.
+  - `arena.sh LECTOR PDF [PÁGINA] [LÍMITE_S] [DIR]`: un lector contra un PDF. Dibuja la página con el lado mayor a 1000 px y mide con `/usr/bin/time -lp` y alarma de perl. Imprime una línea TSV con el estado: ok, limite o error. **"ok" solo significa que el proceso terminó: hay que mirar la imagen**, porque varios lectores devuelven 0 y dibujan una página en blanco o incompleta.
+  - `todos.sh [LÍMITE] [DIR] [LECTORES...]`: todos los lectores contra todos los monstruos, de uno en uno. Escribe `out/medidas/resultados.tsv` y deja allí las imágenes y los logs. Añade filas sin borrar las anteriores, y en esta máquina `mv` es `mv -i`.
+  - `pdfium_medir.c`: programa en C para PDFium. Se compila contra `lectores/pdfium` con el comando que hay en su cabecera.
+  - `render_pdfjs.mjs`: pdf.js lee el fichero en streaming (`url`, porque `readFileSync` no pasa de 2 GB) y recibe `standardFontDataUrl`.
+  - `estructura_pdfjs.mjs` y `paginas_pdfjs.mjs`: abrir, leer el índice y los tamaños de las páginas; tamaño de páginas concretas.
+- `lectores/`: está fuera de git. El usuario pidió **no usar brew**. Contiene:
+  - Binarios oficiales de PDFium (bblanchon/pdfium-binaries, chromium/8206, mac-arm64) y de Xpdf 4.06 (carpeta `binARM`).
+  - MuPDF 1.28.7, compilado con `make build=release HAVE_X11=no HAVE_GLUT=no tools`.
+  - Ghostscript 10.08.1, compilado con `./configure --disable-fontconfig --without-x ...`; con fontconfig no compila.
+  - Poppler 24.04 sí viene de brew, porque ya estaba instalado.
+- `README.md`: la cara pública del repo, para desarrolladores de visores.
+
+## Los monstruos (valores por defecto actuales)
+
+| Fichero | Peso | Diseño |
+|---|---|---|
+| `singularidad_fractal.pdf` | 15 KB | Profundidad 11: cada nivel dibuja 5 veces el anterior dentro de grupos de transparencia aislados, con BM Multiply/Screen/Difference/Luminosity y una SMask de luminancia en el centro. Las hojas son rosetas de 300 curvas Bézier rellenas con un sombreado tipo 1 cuya función PostScript (tipo 4) se evalúa por píxel. Total: 48,8 M de rosetas y 12 M de grupos. Con profundidad 9 se quedaba corto, por eso se subió a 11. |
+| `singularidad_gigapixel.pdf` | 2,5 GB | Imagen RGB de 46.341² px, más de 2^31 píxeles; 6 GB sin comprimir, Flate nivel 1. |
+| `singularidad_abismo.pdf` | 92 MB | Página de 14400×14400 con `/UserUnit 75000`, es decir, 381 km de lado. Quadtree de 10 niveles: cada nivel es un único path con 4^n rectángulos. Además, 1 M de edificios rellenos y 1,4 M de rótulos en Helvetica sin incrustar. Una cadena de zoom baja hasta el nivel 32 (~0,1 mm) con el texto "SINGULARIDAD"; ahí la precisión float32 deja de servir. |
+| `singularidad_malla.pdf` | 106 MB | Dos sombreados tipo 5 (malla de Gouraud en retícula) de 3000×3000 vértices, plegados. La segunda lleva BM Hue y usa la primera como SMask de luminancia. |
+| `singularidad_infinito.pdf` | 266 MB | 1 M de páginas. El árbol de páginas es **degenerado**: el nodo k contiene `[página k, nodo k+1]`, con profundidad 1 M. Todo va en object streams de 2000 objetos repartidos al azar, con xref stream. `/MediaBox` y `/Rotate` se heredan de nodos que pueden estar miles de niveles arriba; `/Resources` solo existe en la raíz; el 15 % de las páginas tiene `/MediaBox` propio. Cada página dibuja el fractal de profundidad 5 con rotación y escala distintas. Tamaños de 30 pt a 381 km (113 páginas con `/UserUnit`). 1 M de marcadores y `/PageMode /UseOutlines`. |
+
+## Mediciones (Mac de 32 GB; las pruebas se cortan con un tiempo límite)
+
+macOS no trae `timeout`. Se usa `perl -e 'alarm shift; exec @ARGV' SEGUNDOS comando...` junto con `/usr/bin/time -lp` para medir la memoria.
+
+La tabla completa está en el README: 6 lectores × 6 pruebas, con un límite de 5 minutos. Lo que no es evidente y ya está comprobado:
+- **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error, por un límite de profundidad del árbol de páginas. En el gigapixel aborta con SIGABRT. En el abismo dibuja solo la franja superior.
+- **Ghostscript no pasa de la página 340 del infinito**: desde la 341 da "Unrecoverable error". Sin suavizado dibuja el abismo en 24 s, pero como ruido de colores; con `-dGraphicsAlphaBits=4` supera los 5 minutos. Su malla sale con otra composición que la de MuPDF, PDFium y pdf.js; está sin investigar quién tiene razón.
+- **MuPDF** es el único que dibuja la página 999.999 (3 min 35 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
+- **pdf.js** (Node con @napi-rs/canvas) deja el gigapixel en blanco y en el abismo solo pinta el fondo, también con las fuentes estándar.
+- Xpdf da "Out of memory" en el abismo y en la malla.
+- Nadie termina el fractal en 5 minutos.
+
+Pendiente: desplazamiento y páginas lejanas en Vista Previa (necesita la interfaz); pdf.js en un navegador real; los tiempos de apertura por separado. Tampoco se sabe aún **qué motor usa el lector del usuario**: conviene preguntarlo y medir con ese motor.
+
+## Git y publicación
+
+- Remoto: `git@github.com:devruso-php-caca/pdf-arena.git`, rama `main`, publicada.
+- **El autor es siempre `devruso <devruso@protonmail.com>`, nunca el nombre real del usuario.** El repo es público bajo ese seudónimo. Está fijado en el `.git/config` local (`user.name`, `user.email`) porque la identidad global de git de esta máquina es la real. Comprueba `git config user.name` antes de hacer commit.
+- **Nunca pongas en ficheros versionados el nombre real, el email o las rutas del usuario** (`/Users/<usuario>/...`). Usa `~` o rutas relativas.
+- SSH: `core.sshCommand` del repo usa `~/.ssh/devruso` con `IdentitiesOnly=yes`. Es la clave privada; la `.pub` está registrada en la cuenta de GitHub `devruso-php-caca`. No uses la copia de `/Users/devruso/.ssh/`: este usuario no puede leerla. `sudo` pide contraseña, así que no lo uses.
+- No subas PDFs: GitHub rechaza ficheros de más de 100 MB y `out/` está en `.gitignore`.
+- Se ofreció firmar los commits con esa clave SSH. Está sin decidir.
+
+## PDFs reales grandes encontrados (referencia)
+
+- USGS US Topo, unos 40 MB por hoja, con ortofoto y capas vectoriales: `https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/USTopo/PDF/CA/CA_San_Francisco_North_20211230_TM_geo.pdf`. Se buscan por zona con la API `tnmaccess.nationalmap.gov/api/v1/products?datasets=US%20Topo%20Current&bbox=...`.
+- USGS SIM 3120 (Kabul), hoja 1 en GeoPDF, 71,6 MB: `https://pubs.usgs.gov/sim/3120/downloads/SIM3120_sheet1_GeoPDF_v1-1.pdf`.
+- PLAU de Castilla y León, planeamiento urbanístico en PDF por municipio: `https://servicios.jcyl.es/PlanPublica/searchVPubDocMuniPlau.do?bInfoPublica=N&provincia=47&municipio=186`, cambiando los códigos INE. Los ficheros se descargan con `openFichero.do?cFicheroId=N`, de 20 a 32 MB y muchas páginas escaneadas.
+- Manual de Intel SDM (~5000 páginas, 26 MB): `https://cdrdv2.intel.com/v1/dl/getContent/671200`. Especificación ISO 32000-1 (22 MB).

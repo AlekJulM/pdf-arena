@@ -4,3 +4,6 @@ out/
 
 __pycache__/
 .DS_Store
+medir/node_modules/
+medir/package-lock.json
+lectores/
