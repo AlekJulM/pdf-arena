@@ -71,6 +71,7 @@ Hasta que el lector sabe cuántas páginas tiene.
 | Poppler 24.04.0 (Evince, Okular) | 4 ms | 2 ms | 1 ms | 1 ms | 239 ms | 3 ms | 2 ms | 2 ms | 2 ms |
 | Ghostscript 10.08.1 | 4 ms | 2 ms | 2 ms | 3 ms | 218 ms | 3 ms | 3 ms | 2 ms | 2 ms |
 | Xpdf 4.06 (un proceso nuevo por paso) | 5 ms | 5 ms | 5 ms | 4 ms | > 5 min | 7 ms | 4 ms | 4 ms | 5 ms |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 207 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
 
 ### Dibujar la primera página
 
@@ -86,6 +87,7 @@ Desde que el documento está abierto hasta que la página 1 está dibujada.
 | Poppler 24.04.0 (Evince, Okular) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (2 ms). Avisa: poppler/error: Bad image parameters") | 17,8 s | [N/A](#mediciones-de-referencia "Página en blanco (2,1 s). Avisa: poppler/error: GfxGouraudTriangleShading::parse: vertices size overflow") | 21,0 s | > 5 min | > 5 min | > 5 min | 1 min 1 s |
 | Ghostscript 10.08.1 | > 5 min | 29,1 s | > 5 min | 1 min 33 s | 9,3 s | 15 ms | > 5 min | 168 ms | > 5 min |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | 50,4 s | [N/A](#mediciones-de-referencia "Out of memory") | [N/A](#mediciones-de-referencia "Out of memory") | > 5 min | > 5 min | > 5 min | 120 ms | 4 min 12 s |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 225 ms | 10,9 s | 1,3 s | 587 ms | 162 ms | 43 ms | 87 ms | < 1 ms | 161 ms |
 
 ### Memoria máxima
 
@@ -101,6 +103,7 @@ Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera p�
 | Poppler 24.04.0 (Evince, Okular) | ≥ 23 MB | 16 MB | 6,1 GB | 3,4 GB | 344 MB | ≥ 18 MB | ≥ 26 MB | ≥ 8,6 GB | 8,2 GB |
 | Ghostscript 10.08.1 | ≥ 22 MB | 25 MB | ≥ 4,4 GB | 87 MB | 198 MB | 24 MB | ≥ 23 MB | 23 MB | ≥ 1,1 GB |
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 59 MB | 16 MB | 3,6 GB | 1,1 GB | ≥ 258 MB | ≥ 1,8 GB | ≥ 37 MB | 16 MB | 263 MB |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 45 MB | 9 MB | 9 MB | 139 MB | 223 MB | 7 MB | 7 MB | 7 MB | 80 MB |
 
 ### CPU
 
@@ -116,6 +119,7 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 | Poppler 24.04.0 (Evince, Okular) | ≥ 4 min 59 s | 17 ms | 17,7 s | 2,1 s | 21,3 s | ≥ 4 min 56 s | ≥ 4 min 50 s | ≥ 4 min 53 s | 51,0 s |
 | Ghostscript 10.08.1 | ≥ 4 min 59 s | 28,9 s | ≥ 4 min 59 s | 1 min 32 s | 9,6 s | 54 ms | ≥ 4 min 57 s | 195 ms | ≥ 4 min 53 s |
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 4 min 56 s | 50,1 s | 4,6 s | 394 ms | ≥ 4 min 57 s | ≥ 5 min 45 s | ≥ 4 min 50 s | 155 ms | 4 min 10 s |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 226 ms | 10,5 s | 1,2 s | 1,4 s | 381 ms | 321 ms | 669 ms | 6 ms | 709 ms |
 
 ### Saltar a una página (infinito)
 
@@ -131,6 +135,7 @@ Abrir el documento y dibujar directamente una página lejana, sin pasar por la p
 | Poppler 24.04.0 (Evince, Okular) | > 5 min | > 5 min |
 | Ghostscript 10.08.1 | [N/A](#mediciones-de-referencia "No pasa de la página 340 del árbol de páginas. GPL Ghostscript 10.08.1: Unrecoverable error, exit code 255") | [N/A](#mediciones-de-referencia "No pasa de la página 340 del árbol de páginas. GPL Ghostscript 10.08.1: Unrecoverable error, exit code 255") |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | > 5 min |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 713 ms · 342 MB | 312 ms · 337 MB |
 
 ### Zoom profundo (babel)
 
@@ -146,6 +151,7 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 | Poppler 24.04.0 (Evince, Okular) | > 5 min |
 | Ghostscript 10.08.1 | [N/A](#mediciones-de-referencia "Página en blanco (9 ms)") |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min |
+| El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 59 ms · 7 MB |
 
 ### Lo que dibuja cada lector
 
@@ -153,5 +159,5 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 
-Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
+Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs y las dibuja con algoritmos propios, aproximando lo que mide menos de un píxel, y deja el resto a MuPDF. No mira el nombre del fichero ni lleva imágenes precalculadas, pero depende de cómo estén escritas las órdenes de dibujo: con seis de los monstruos reescritos con `mutool clean -s`, pierde el atajo y se queda en lo que haga MuPDF. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 <!-- arena:fin -->
