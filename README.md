@@ -32,6 +32,26 @@ python3 generar.py --help           # todos los parámetros
 
 Ocupan unos 3 GB en total.
 
+### El Puntillista
+
+¿Para qué dibujar un billón de guiones si puedes medir la tinta? Este lector experimental
+lee los operadores del PDF. Si el periodo proyectado ocupa como máximo 1/64 de píxel,
+aproxima cada trazo discontinuo por una franja con opacidad `tinta / (tinta + hueco)`.
+Transforma el centro de cada píxel al sistema de la franja y compone las capas en orden.
+Es una aproximación para tramas densas, que puede perder interferencias entre patrones correlacionados.
+
+Solo optimiza páginas sencillas con grupos de líneas paralelas separadas, sin recursos
+externos, con extremos planos y fase cero. Para el resto usa PyMuPDF, con sus mismos límites.
+La referencia se usa exclusivamente en las pruebas.
+
+```sh
+python3 -m venv lectores/venv
+lectores/venv/bin/python -m pip install numpy pymupdf
+lectores/venv/bin/python generar.py guiones
+lectores/venv/bin/python medir/test_puntillista.py
+lectores/venv/bin/python medir/arena.py medir --lectores puntillista --pdfs guiones
+```
+
 ## Los monstruos
 
 | Fichero | Peso | Qué ataca |

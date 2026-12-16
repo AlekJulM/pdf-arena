@@ -81,6 +81,7 @@ LECTORES = {
     'poppler': 'Evince, Okular',
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
+    'puntillista': 'tramas subpíxel + MuPDF',
 }
 
 
@@ -90,6 +91,10 @@ def comando(lector, fichero, prefijo, paginas):
     if lector in ('pdfium', 'mupdf', 'poppler', 'pdfkit'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
+    if lector == 'puntillista':
+        python = os.path.join(LECT, 'venv', 'bin', 'python')
+        return [python, '-I', os.path.join(ADAPT, 'puntillista.py'), fichero,
+                str(LADO), prefijo, *pags] if os.path.exists(python) else None
     if lector == 'pdfjs':
         ok = os.path.exists(os.path.join(MEDIR, 'node_modules', 'pdfjs-dist')) and shutil.which('node')
         return ['node', '--max-old-space-size=16000', os.path.join(ADAPT, 'pdfjs.mjs'),
