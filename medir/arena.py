@@ -16,6 +16,7 @@ out/medidas/. "Termina bien" no es "dibuja bien": las páginas de un solo color 
 incompletos o erróneos que se ven a ojo se anotan en medir/veredictos.json.
 """
 import argparse
+import ctypes
 import datetime
 import glob
 import json
@@ -43,8 +44,9 @@ VEREDICTOS = os.path.join(MEDIR, 'veredictos.json')
 HOJA = os.path.join(MEDIR, 'hoja.png')
 README = os.path.join(RAIZ, 'README.md')
 LADO = 1000
+MEMORIA_GB = 24  # si un lector pasa de aquí se corta, para no tumbar la máquina
 
-PDFS = ['fractal', 'gigapixel', 'abismo', 'malla', 'infinito']
+PDFS = ['fractal', 'gigapixel', 'abismo', 'malla', 'infinito', 'babel', 'oraculo', 'guiones', 'ovillo']
 # Una página "aleatoria" del infinito, fija para que las mediciones se puedan repetir.
 PAGINA_ALEATORIA = random.Random('pdf-arena').randrange(2, 1_000_000)
 PAGINA_HONDA = 999_999
@@ -53,6 +55,7 @@ PAGINA_HONDA = 999_999
 SESIONES = [(pdf, 'portada', [1]) for pdf in PDFS] + [
     ('infinito', 'aleatoria', [PAGINA_ALEATORIA]),
     ('infinito', 'honda', [PAGINA_HONDA]),
+    ('babel', 'zoom', [2]),
 ]
 
 
@@ -165,6 +168,21 @@ def maquina():
         return '?'
 
 
+def huella_grupo(pgid):
+    """Memoria (bytes) de un grupo de procesos en macOS, contando la comprimida y la paginada a disco."""
+    if sys.platform != 'darwin':
+        return 0
+    libproc = ctypes.CDLL('/usr/lib/libproc.dylib')
+    pids = (ctypes.c_int * 256)()
+    n = libproc.proc_listpids(2, pgid, pids, ctypes.sizeof(pids)) // 4  # 2 = PROC_PGRP_ONLY
+    total = 0
+    for pid in pids[:max(n, 0)]:
+        info = (ctypes.c_uint64 * 64)()  # rusage_info_v0: uuid (2 palabras) y contadores; [9] = ri_phys_footprint
+        if pid and libproc.proc_pid_rusage(pid, 0, ctypes.byref(info)) == 0:
+            total += info[9]
+    return total
+
+
 def sesion(lector, pdf, nombre, paginas, limite):
     fichero = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
     prefijo = os.path.join(IMAGENES, f'{lector}_{pdf}')
@@ -203,10 +221,24 @@ def sesion(lector, pdf, nombre, paginas, limite):
             except ProcessLookupError:
                 pass
         reloj = threading.Timer(limite, cortar)
+        sin_memoria = threading.Event()
+        terminado = threading.Event()
+
+        def vigilar():
+            while not terminado.wait(0.25):
+                if huella_grupo(proc.pid) > MEMORIA_GB * 2**30:
+                    sin_memoria.set()
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    return
+        threading.Thread(target=vigilar, daemon=True).start()
         t0 = time.perf_counter()
         reloj.start()
         _, estado_proc, uso = os.wait4(proc.pid, 0)
         real = time.perf_counter() - t0
+        terminado.set()
         reloj.cancel()
         proc.returncode = os.waitstatus_to_exitcode(estado_proc)
         lector_hilo.join()
@@ -224,7 +256,9 @@ def sesion(lector, pdf, nombre, paginas, limite):
             if (img == img[0, 0]).all():
                 p['uniforme'] = True
     codigo = proc.returncode
-    if cortado.is_set():
+    if sin_memoria.is_set():
+        estado = 'memoria'
+    elif cortado.is_set():
         estado = 'limite'
     elif codigo != 0 or any('error' in p for p in pasos):
         estado = 'error'
@@ -234,7 +268,7 @@ def sesion(lector, pdf, nombre, paginas, limite):
         'fecha': datetime.datetime.now().isoformat(timespec='seconds'),
         'maquina': maquina(), 'lector': lector, 'pdf': pdf, 'sesion': nombre, 'paginas': paginas,
         'lado': LADO, 'limite': limite, 'estado': estado, 'codigo': codigo,
-        'senal': signal.Signals(-codigo).name if codigo < 0 and not cortado.is_set() else None,
+        'senal': signal.Signals(-codigo).name if codigo < 0 and estado == 'error' else None,
         'real': round(real, 3), 'cpu': round(uso.ru_utime + uso.ru_stime, 3),
         'rss_mb': round(uso.ru_maxrss / 2**20, 1),  # en macOS, ru_maxrss va en bytes
         'motor': {k: v for k, v in motor.items() if k != 'paso'}, 'pasos': pasos, 'stderr': stderr,
@@ -300,6 +334,8 @@ def na(msg):
 
 
 def fin_anormal(r):
+    if r['estado'] == 'memoria':
+        return f'Pasa de {MEMORIA_GB} GB de memoria y se corta'
     if r['senal']:
         return f'El proceso muere con {r["senal"]}'
     ultimo = r['stderr'][-1] if r['stderr'] else ''
@@ -363,7 +399,7 @@ def tablas(reg, veredictos):
     def acumulado(r, valor, fmt):
         if r is None:
             return '—'
-        return ('≥ ' if r['estado'] == 'limite' else '') + fmt(r[valor])
+        return ('≥ ' if r['estado'] in ('limite', 'memoria') else '') + fmt(r[valor])
 
     port = {l: {pdf: reg.get((l, pdf, 'portada')) for pdf in PDFS} for l in lectores}
     t_abrir = tabla(PDFS, [[nombre(l)] + [celda_paso(port[l][p], veredictos, 'abrir') for p in PDFS] for l in lectores])
@@ -379,16 +415,21 @@ def tablas(reg, veredictos):
                     [[nombre(l), salto(l, 'aleatoria', PAGINA_ALEATORIA), salto(l, 'honda', PAGINA_HONDA)]
                      for l in lectores])
 
+    def zoom(l):
+        r = reg.get((l, 'babel', 'zoom'))
+        return celda_paso(r, veredictos, 'pagina', 2, extra=fmt_mb(r['rss_mb']) if r else None)
+    t_zoom = tabla(['babel × 10^20'], [[nombre(l), zoom(l)] for l in lectores])
+
     seccion_hoja = '''
 ### Lo que dibuja cada lector
 
-Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A de las tablas, y donde no hay imagen se indica por qué.
+Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A de las tablas, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`). La especificación permite pintar entero todo píxel que una figura toque, así que el disco macizo del `ovillo` y las líneas continuas de los `guiones` se dan por buenos en los lectores que siguen siempre esa regla.
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 ''' if os.path.exists(HOJA) else ''
 
     r0 = next(iter(reg.values()))
-    return f'''En un {r0["maquina"]}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a {r0["lado"]} px. Si no ha terminado en {fmt_lim(r0)[2:]}, se corta, y se conserva lo que haya dado tiempo a medir. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
+    return f'''En un {r0["maquina"]}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a {r0["lado"]} px. Si no ha terminado en {fmt_lim(r0)[2:]}, se corta, y se conserva lo que haya dado tiempo a medir. También se corta si pasa de {MEMORIA_GB} GB de memoria. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
 
 "N/A" significa que el lector falla o dibuja la página mal: pasa el ratón por encima para ver el error. "—" significa que aún no se ha medido. "≥" indica que la prueba se cortó y el valor siguió creciendo hasta ese momento.
 
@@ -421,6 +462,12 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 Abrir el documento y dibujar directamente una página lejana, sin pasar por la primera. Se indica el tiempo de dibujar la página y la memoria máxima.
 
 {t_salto}
+
+### Zoom profundo (babel)
+
+La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se indica el tiempo de dibujarla y la memoria máxima.
+
+{t_zoom}
 {seccion_hoja}
 Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
 
@@ -450,12 +497,14 @@ def hoja(_args):
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
         raise SystemExit('la hoja necesita Pillow: pip install pillow')
+    if not glob.glob(os.path.join(IMAGENES, 'referencia_*.ppm')):
+        print('aviso: faltan las respuestas correctas (python3 medir/referencia.py)', file=sys.stderr)
     reg = ultimos()
     veredictos = cargar_veredictos()
     cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
     lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
     M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
-    im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + len(lectores) * (M + SEP)), (40, 40, 44))
+    im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + (len(lectores) + 1) * (M + SEP)), (40, 40, 44))
     d = ImageDraw.Draw(im)
 
     def fuente(tam):
@@ -483,7 +532,16 @@ def hoja(_args):
         x = IZQ + j * (M + SEP)
         d.text((x, 6), pdf, font=f_cab, fill='white')
         d.text((x, 25), f'pág. {p:,}'.replace(',', '.'), font=f_txt, fill=(170, 170, 170))
-    for i, l in enumerate(lectores):
+    envolver('Respuesta correcta', 10, CAB + M // 2 - 18, IZQ - 20, (150, 220, 150), f_cab)
+    for j, (pdf, ses, p) in enumerate(cols):
+        ruta = os.path.join(IMAGENES, f'referencia_{pdf}_p{p}.ppm')
+        if os.path.exists(ruta):
+            mini = Image.fromarray(leer_ppm(ruta))
+            mini.thumbnail((M - 2 * BORDE, M - 2 * BORDE))
+            im.paste(mini, (IZQ + j * (M + SEP) + BORDE, CAB + BORDE))
+        else:
+            d.text((IZQ + j * (M + SEP) + 10, CAB + 10), 'no calculada', font=f_txt, fill=(120, 120, 126))
+    for i, l in enumerate(lectores, 1):
         y = CAB + i * (M + SEP)
         envolver(nombre_motor(reg, l), 10, y + M // 2 - 18, IZQ - 20, 'white', f_cab)
         for j, (pdf, ses, p) in enumerate(cols):
@@ -514,7 +572,7 @@ def main():
     m = sub.add_parser('medir')
     m.add_argument('--lectores', nargs='+', default=list(LECTORES), choices=list(LECTORES))
     m.add_argument('--pdfs', nargs='+', default=PDFS, choices=PDFS)
-    m.add_argument('--sesiones', nargs='+', choices=['portada', 'aleatoria', 'honda'])
+    m.add_argument('--sesiones', nargs='+', choices=['portada', 'aleatoria', 'honda', 'zoom'])
     m.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
     m.set_defaults(f=medir)
     sub.add_parser('tabla').set_defaults(f=tabla_cmd)

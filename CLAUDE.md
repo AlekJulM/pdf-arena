@@ -9,6 +9,7 @@ Historia breve:
 2. El usuario pidió algo que "haga temblar los confines del universo", así que se escribió `generar.py` con cinco "monstruos" sintéticos.
 3. Se midieron con Poppler, Apple (qlmanage) y pdf.js. `infinito` resultaba demasiado fácil y se rehízo como un laberinto.
 4. Se publicó en GitHub (ver la sección Git).
+5. El usuario pidió algo aún más bestia y se añadieron `babel`, `oraculo`, `guiones` y `ovillo`. Criterio: brutales por fuerza bruta, pero con respuesta correcta calculable, para poder juzgar el dibujo.
 
 ## Decisiones del usuario (respetarlas)
 
@@ -22,14 +23,15 @@ Historia breve:
 - `generar.py`: el único generador. Python 3 + numpy, sin más dependencias.
   - `class PDF`: escritor PDF propio que escribe en streaming. Por defecto usa una tabla xref clásica. Con `objstm=K` mete los objetos de `obj_c()` en object streams comprimidos (repartidos al azar si `nbuckets>1`) y cierra con un xref stream (`W [1 6 2]`).
   - `fractal_forms(p, profundidad, curvas)`: la cadena de Form XObjects del fractal. La reutilizan `fractal` e `infinito`.
-  - `python3 generar.py {fractal|abismo|gigapixel|infinito|malla|todos} [--out DIR] [--sufijo S]`. Parámetros: `--profundidad`, `--curvas`, `--niveles`, `--profundo`, `--lado`, `--paginas`, `--sin-marcadores`, `--fractal-pagina`, `--objstm`, `--rejilla`.
+  - `python3 generar.py {fractal|abismo|gigapixel|infinito|malla|babel|oraculo|guiones|ovillo|todos} [--out DIR] [--sufijo S]`. Parámetros: `--profundidad`, `--curvas`, `--niveles`, `--profundo`, `--lado`, `--paginas`, `--sin-marcadores`, `--fractal-pagina`, `--objstm`, `--rejilla`, `--pisos`, `--iteraciones`, `--lineas`, `--periodo`, `--agujas`.
 - `out/`: PDFs generados, unos 3 GB y fuera de git. Para regenerarlos: `python3 generar.py todos`, que tarda unos 3 minutos; el gigapixel es lo lento.
 - `medir/`: la arena. Para pdf.js, antes hay que hacer `cd medir && npm install`.
-  - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar.
-  - Sesiones: `portada` (página 1 de cada PDF), y en el infinito `aleatoria` (página fija sacada con la semilla 'pdf-arena': 982.335) y `honda` (999.999). Cada sesión es un proceso nuevo.
+  - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar. Corta también si el grupo de procesos pasa de 24 GB de huella (`MEMORIA_GB`), para no tumbar la máquina.
+  - Sesiones: `portada` (página 1 de cada PDF), y en el infinito `aleatoria` (página fija sacada con la semilla 'pdf-arena': 982.335) y `honda` (999.999); en babel, `zoom` (página 2). Cada sesión es un proceso nuevo.
   - `adaptadores/`: uno por lector, todos con el mismo protocolo (ver `comun.h`): abren una vez, dibujan las páginas pedidas a PPM y emiten una línea JSON por paso. Son `pdfium.c`, `mupdf.c` (enlazado estático), `poppler.cpp` (poppler-cpp), `pdfkit.swift`, `pdfjs.mjs`, `ghostscript.ps` (PostScript con `runpdfbegin`/`pdfgetpage`/`pdfshowpage`; sus variables llevan el prefijo `arena_`, porque runpdfbegin abre el diccionario del intérprete) y `xpdf.py` (Xpdf no tiene librería: un proceso por paso).
   - `resultados.jsonl`: versionado, con una línea por sesión; cuenta la última. Las rutas locales se limpian antes de guardar.
   - `veredictos.json`: dibujos erróneos vistos a ojo, o contexto para los N/A, con la clave `lector:pdf:página`. Las páginas de un solo color se detectan solas.
+  - `referencia.py`: respuestas correctas de los cuatro monstruos nuevos, con numpy, en `out/medidas/referencia_*.ppm`. Usa las constantes de `generar.py`; si cambian los parámetros por defecto, hay que cambiarlos también ahí. Ejecutarlo antes de `arena.py hoja`.
   - `estructura_pdfjs.mjs` y `paginas_pdfjs.mjs`: abrir, leer el índice y el tamaño de todas las páginas con pdf.js.
 - `lectores/`: está fuera de git. El usuario pidió **no usar brew**. Contiene:
   - Binarios oficiales de PDFium (bblanchon/pdfium-binaries, chromium/8206, mac-arm64) y de Xpdf 4.06 (carpeta `binARM`).
@@ -48,12 +50,16 @@ Historia breve:
 | `singularidad_abismo.pdf` | 92 MB | Página de 14400×14400 con `/UserUnit 75000`, es decir, 381 km de lado. Quadtree de 10 niveles: cada nivel es un único path con 4^n rectángulos. Además, 1 M de edificios rellenos y 1,4 M de rótulos en Helvetica sin incrustar. Una cadena de zoom baja hasta el nivel 32 (~0,1 mm) con el texto "SINGULARIDAD"; ahí la precisión float32 deja de servir. |
 | `singularidad_malla.pdf` | 106 MB | Dos sombreados tipo 5 (malla de Gouraud en retícula) de 3000×3000 vértices, plegados. La segunda lleva BM Hue y usa la primera como SMask de luminancia. |
 | `singularidad_infinito.pdf` | 266 MB | 1 M de páginas. El árbol de páginas es **degenerado**: el nodo k contiene `[página k, nodo k+1]`, con profundidad 1 M. Todo va en object streams de 2000 objetos repartidos al azar, con xref stream. `/MediaBox` y `/Rotate` se heredan de nodos que pueden estar miles de niveles arriba; `/Resources` solo existe en la raíz; el 15 % de las páginas tiene `/MediaBox` propio. Cada página dibuja el fractal de profundidad 5 con rotación y escala distintas. Tamaños de 30 pt a 381 km (113 páginas con `/UserUnit`). 1 M de marcadores y `/PageMode /UseOutlines`. |
+| `singularidad_babel.pdf` | 44 KB | 42 niveles de patrones de mosaico anidados, 10×10 celdas por nivel: 10^84 celdas. Dos variantes por nivel, cada una con las dos del siguiente (2^42 caminos); con una sola, cinco lectores lo hacían en milisegundos. Todas las matrices fijan el origen, que cae en el cielo de una celda; por eso la página 2 (×10^20) se puede calcular. |
+| `singularidad_oraculo.pdf` | 7 KB | Sombreado tipo 1 con función tipo 4: Mandelbrot con 10.000 iteraciones desenrolladas, 410.000 operadores por píxel. |
+| `singularidad_guiones.pdf` | 10 KB | 999 líneas en tres direcciones con periodo de guion de 2e-6 pt. La proporción de guion y hueco de cada línea codifica el dibujo. |
+| `singularidad_ovillo.pdf` | 8 MB | Un path con 333.334 triángulos finísimos (0,06 pt en 14400) del ángulo t al 7t: la envolvente es una epicicloide. |
 
 ## Mediciones (Mac de 32 GB; las pruebas se cortan con un tiempo límite)
 
 macOS no trae `timeout`. Se usa `perl -e 'alarm shift; exec @ARGV' SEGUNDOS comando...` junto con `/usr/bin/time -lp` para medir la memoria.
 
-La tabla completa está en el README: 7 lectores × 7 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
+La tabla completa está en el README: 7 lectores × 12 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
 - **Nadie termina el fractal en 5 minutos.**
 - **MuPDF es el único que dibuja páginas hondas del infinito** (~3 min 30 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
 - **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error. En el gigapixel aborta con SIGABRT. En el abismo su imagen es incoherente: el cuarto superior sale distinto del resto, como si el último nivel (un único path de 1 M de rectángulos) se quedara a medias.
@@ -63,6 +69,9 @@ La tabla completa está en el README: 7 lectores × 7 pruebas, con un límite de
 - **Poppler** deja en blanco el gigapixel ("Bad image parameters") y la malla ("vertices size overflow").
 - **Xpdf** da "Out of memory" en el abismo y en la malla, y su `pdfinfo` no termina de abrir el infinito en 5 minutos.
 - **Abismo, ojo al juzgar**: pdf.js y PDFKit engordan las líneas finísimas hasta 1 px, así que la rejilla del último nivel (celdas de ~1 px) tapa los rótulos y sale un color liso parecido al de esas líneas. Es una política de dibujo legítima, no un fallo; MuPDF y Poppler dibujan el grosor real. No marcarlo como N/A.
+- **babel**: solo Ghostscript dibuja la página 1 (15 ms); nadie dibuja el zoom de 10^20. **oraculo**: solo MuPDF (32 s); pdf.js no consigue compilar la función a wasm. **guiones**: nadie reproduce el tono medio. **ovillo**: MuPDF es el único fiel a la referencia (3 min 46 s).
+- **guiones y ovillo, ojo al juzgar**: se probó con guiones de 0,7 a 0,02 px. PDFium, MuPDF y PDFKit promedian el tono y lo abandonan cuando el guion es fino (N/A). Ghostscript, Poppler y Xpdf pintan todo píxel tocado, como permite la especificación, y ahí el resultado macizo es legítimo.
+- El lienzo de pdf.js en Node aplaza el dibujo hasta leer los píxeles; el adaptador ya incluye esa lectura en el tiempo. En las mediciones anteriores la diferencia era de menos de 0,5 s.
 
 Pendiente: desplazamiento y páginas lejanas en Vista Previa (necesita la interfaz); pdf.js en un navegador real; los tiempos de apertura por separado. Tampoco se sabe aún **qué motor usa el lector del usuario**: conviene preguntarlo y medir con ese motor.
 

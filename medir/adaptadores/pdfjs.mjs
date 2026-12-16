@@ -37,8 +37,9 @@ for (const p of paginas.map(Number)) {
     const w = Math.max(1, Math.round(viewport.width)), h = Math.max(1, Math.round(viewport.height));
     const { canvas, context } = doc.canvasFactory.create(w, h);
     await page.render({ canvas, canvasContext: context, viewport }).promise;
-    evento({ paso: 'pagina', n: p, s: ahora() - t, pt: [v1.width, v1.height], px: [w, h] });
+    // El lienzo aplaza el dibujo hasta que se leen los píxeles: la lectura entra en la medición.
     const rgba = context.getImageData(0, 0, w, h).data;
+    evento({ paso: 'pagina', n: p, s: ahora() - t, pt: [v1.width, v1.height], px: [w, h] });
     const rgb = Buffer.alloc(w * h * 3);
     for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
       // pdf.js deja transparente lo que no pinta: se compone sobre blanco, como en un visor.

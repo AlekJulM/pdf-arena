@@ -39,6 +39,21 @@ Cada monstruo ataca un punto débil distinto:
              (36 millones de triángulos, plegados sobre sí mismos), uno de ellos
              usando al otro como máscara de luminancia con modo de fusión Hue.
 
+  babel      Patrones de mosaico anidados 42 veces, cada uno con 10x10 celdas de
+             los dos siguientes: 10^84 celdas, más que átomos el universo observable. Las
+             últimas son menores que la longitud de Planck. La página 2 es la
+             primera ampliada 10^20 veces.
+
+  oraculo    Conjunto de Mandelbrot calculado por el propio PDF, con una función
+             PostScript sin bucles que lleva 10.000 iteraciones desenrolladas y se
+             evalúa en cada píxel.
+
+  guiones    Mil líneas discontinuas con guiones de una millonésima de punto: unos
+             10^13 guiones. Lo que hay que ver es el tono medio de cada línea.
+
+  ovillo     Un único path relleno con un millón de aristas que cruzan la página de
+             lado a lado y se cortan entre sí.
+
 Uso:
   python3 generar.py todos
   python3 generar.py fractal --profundidad 11
@@ -46,6 +61,10 @@ Uso:
   python3 generar.py gigapixel --lado 46341
   python3 generar.py infinito --paginas 1000000
   python3 generar.py malla --rejilla 3000
+  python3 generar.py babel --pisos 42
+  python3 generar.py oraculo --iteraciones 10000
+  python3 generar.py guiones --lineas 1000 --periodo 2e-6
+  python3 generar.py ovillo --agujas 333334
 
 Sin dependencias salvo numpy.
 """
@@ -630,9 +649,210 @@ def gen_malla(out, rejilla=3000):
 
 
 # --------------------------------------------------------------------------
+# 6. BABEL
+# --------------------------------------------------------------------------
+def tono(h, v=1.0):
+    """Color RGB de tono h (0..1) y brillo v, como operandos PDF."""
+    return " ".join(f"{v * (0.5 + 0.5 * math.cos(2 * math.pi * (h - k / 3))):.3f}" for k in range(3))
+
+
+BABEL_GIROS = (17.0, -29.0)  # giro de cada una de las dos variantes respecto a la celda que las contiene
+BABEL_ZOOM = 20        # la página 2 es la 1 ampliada 10^20 veces
+BABEL_ORIGEN = (12, 70)  # punto de la celda que queda fijo en todos los niveles: el cielo, junto a la torre
+# Zigurat y marco de cada celda de 100x100 (el resto de la celda lo llena el nivel siguiente)
+BABEL_TORRE = [(14, 8, 72, 16), (24, 24, 52, 16), (34, 40, 32, 16), (43, 56, 14, 22)]
+
+
+def babel_tono(k, v):
+    return k * 0.17 + v * 0.4
+
+
+def gen_babel(out, pisos=42):
+    """
+    Patrones de mosaico anidados: la celda de cada nivel se llena entera con los patrones del
+    nivel siguiente (10x10 celdas, giradas) y encima lleva una torre. 100^pisos celdas.
+    Cada nivel tiene dos patrones distintos, y cada uno usa los dos del nivel siguiente (uno en
+    cada mitad de la celda): dibujar una sola celda por patrón tampoco basta, porque son
+    2^pisos caminos. Hay que cortar al bajar del píxel o reutilizar lo ya dibujado.
+    Todas las matrices dejan fijo el origen, que está en el centro de la página y, en cada
+    nivel, en el cielo de una celda: ahí se puede ampliar sin límite, siempre aparecen torres
+    nuevas y el dibujo correcto sigue siendo calculable.
+    """
+    p = PDF(out)
+    catalog, pages, page1, page2 = p.ids(4)
+    pats = p.alloc(2 * pisos)  # nivel k, variante v -> pats + 2k + v
+    ox, oy = BABEL_ORIGEN
+    caja = f"{-ox} {-oy} {100 - ox} {100 - oy}"
+    torre = " ".join("%d %d %d %d re" % r for r in BABEL_TORRE)
+
+    def patron(num, k, v, matriz):
+        # La celda del último nivel es lisa; las demás se llenan con los patrones siguientes.
+        if k < pisos - 1:
+            res = f"<< /Pattern << /A {pats + 2 * k + 2} 0 R /B {pats + 2 * k + 3} 0 R >> >>"
+            fondo = (f"/Pattern cs /A scn {-ox} {-oy} 50 100 re f "
+                     f"/B scn {50 - ox} {-oy} 50 100 re f")
+        else:
+            res = "<< >>"
+            fondo = f"1 1 1 rg {-ox} {-oy} 100 100 re f"
+        p.stream(num, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2 "
+                      f"/BBox [{caja}] /XStep 100 /YStep 100 /Matrix [{matriz}] /Resources {res}",
+                 [f"{fondo} 1 0 0 1 {-ox} {-oy} cm {tono(babel_tono(k, v))} rg {torre} f "
+                  f"{tono(babel_tono(k, v) + 0.5, 0.35)} RG 3 w 1.5 1.5 97 97 re S"])
+
+    for k in range(pisos):
+        # Nivel 0: celdas de 60 pt en la página. Los demás: 1/10 de la celda que los contiene.
+        for v, giro in enumerate(BABEL_GIROS):
+            a = math.radians(giro)
+            c, s = math.cos(a) / 10, math.sin(a) / 10
+            patron(pats + 2 * k + v, k, v,
+                   "0.6 0 0 0.6 0 0" if k == 0 else f"{c:.17f} {s:.17f} {-s:.17f} {c:.17f} 0 0")
+    cerca = p.alloc()
+    e = f"6{'0' * (BABEL_ZOOM - 1)}.0"  # con punto: un entero así desborda el máximo de la especificación
+    patron(cerca, 0, 0, f"{e} 0 0 {e} 0 0")
+
+    for pg, pat in ((page1, pats), (page2, cerca)):
+        contents = p.alloc()
+        p.stream(contents, "", ["/Pattern cs /P scn -300 -300 600 600 re f"])
+        p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [-300 -300 300 300] "
+                  f"/Resources << /Pattern << /P {pat} 0 R >> >> /Contents {contents} 0 R >>")
+    p.obj(pages, f"<< /Type /Pages /Kids [{page1} 0 R {page2} 0 R] /Count 2 >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
+    size = p.close(catalog)
+    print(f"  babel: {pisos} niveles de patrones anidados -> 10^{2 * pisos} celdas; las últimas miden "
+          f"{60 / 10 ** (pisos - 1) * 0.0254 / 72:.1e} m (longitud de Planck: 1.6e-35 m); "
+          f"la página 2 amplía la 1 10^{BABEL_ZOOM} veces; fichero {human(size)}")
+
+
+# --------------------------------------------------------------------------
+# 7. ORACULO
+# --------------------------------------------------------------------------
+ORACULO_DOM = (-2.1, 0.7, -1.4, 1.4)
+# Pila: cx cy n zx zy. Si |z|^2 < 4: z = z^2 + c, n = n + 1.
+ORACULO_PASO = ("2 copy dup mul exch dup mul add 4 lt {2 copy mul 2 mul 3 1 roll dup mul exch dup mul "
+                "exch sub 4 index add exch 3 index add 3 -1 roll 1 add 3 1 roll} if\n")
+
+
+def gen_oraculo(out, iteraciones=10_000):
+    """
+    Conjunto de Mandelbrot calculado por el propio PDF: un sombreado tipo 1 cuya función
+    PostScript (tipo 4, un lenguaje sin bucles) lleva desenrolladas todas las iteraciones.
+    """
+    p = PDF(out)
+    catalog, pages, page = p.ids(3)
+    x0, x1, y0, y1 = ORACULO_DOM
+    fn = p.alloc()
+
+    def codigo():
+        yield "{ 0 0 0\n"
+        for i in range(0, iteraciones, 1000):
+            yield ORACULO_PASO * min(1000, iteraciones - i)
+        yield (f"pop pop 3 1 roll pop pop dup {iteraciones} ge {{pop 0 0 0}} "
+               "{sqrt 40 mul dup sin 1 add 2 div exch dup 50 add sin 1 add 2 div exch 110 add sin 1 add 2 div} ifelse }")
+    raw, _ = p.stream(fn, f"/FunctionType 4 /Domain [{x0} {x1} {y0} {y1}] /Range [0 1 0 1 0 1]", codigo(), level=9)
+    sh = p.alloc()
+    e = 1000 / (x1 - x0)
+    p.obj(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [{x0} {x1} {y0} {y1}] "
+              f"/Matrix [{e:.10f} 0 0 {e:.10f} {-x0 * e:.10f} {-y0 * e:.10f}] /Function {fn} 0 R >>")
+    contents = p.alloc()
+    p.stream(contents, "", ["/Sh sh"])
+    p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 1000 1000] "
+                f"/Resources << /Shading << /Sh {sh} 0 R >> >> /Contents {contents} 0 R >>")
+    p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
+    size = p.close(catalog)
+    ops = iteraciones * len(ORACULO_PASO.replace("{", " ").replace("}", " ").split())
+    print(f"  oraculo: función PostScript de {iteraciones:,} iteraciones y {ops:,} operadores "
+          f"({human(raw)} sin comprimir) que se evalúa en cada píxel; fichero {human(size)}")
+
+
+# --------------------------------------------------------------------------
+# 8. GUIONES
+# --------------------------------------------------------------------------
+GUIONES_FAMILIAS = [(0, "0 0.55 0.8"), (60, "0.85 0.1 0.45"), (120, "0.95 0.75 0")]
+
+
+def guiones_tinta(i, n, fam):
+    """Fracción pintada de la línea i de n: es el tono que debe verse en esa franja."""
+    return 0.5 + 0.45 * math.sin(2 * math.pi * (i / n) * (3 + 2 * fam))
+
+
+def gen_guiones(out, lineas=1000, periodo=2e-6):
+    """
+    Tres familias de líneas gruesas que tapizan la página, discontinuas con un periodo de
+    millonésimas de punto. Lo que se ve es la proporción de guion y hueco de cada línea.
+    """
+    p = PDF(out)
+    catalog, pages, page = p.ids(3)
+    W, L = W_ABISMO, W_ABISMO * 1.5
+    n = lineas // len(GUIONES_FAMILIAS)
+    contents = p.alloc()
+    ops = ["0 J"]
+    for f, (ang, color) in enumerate(GUIONES_FAMILIAS):
+        a = math.radians(ang)
+        c, s = math.cos(a), math.sin(a)
+        ancho = L / n
+        ops.append(f"q {c:.10f} {s:.10f} {-s:.10f} {c:.10f} {W / 2:g} {W / 2:g} cm {color} RG {ancho:.4f} w")
+        for i in range(n):
+            y = -L / 2 + (i + 0.5) * ancho
+            on = periodo * guiones_tinta(i, n, f)
+            ops.append(f"[{on:.12f} {periodo - on:.12f}] 0 d {-L / 2:g} {y:.4f} m {L / 2:g} {y:.4f} l S")
+        ops.append("Q")
+    p.stream(contents, "", ["\n".join(ops)])
+    p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {W:g} {W:g}] "
+                f"/Resources << >> /Contents {contents} 0 R >>")
+    p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
+    size = p.close(catalog)
+    print(f"  guiones: {n * len(GUIONES_FAMILIAS)} líneas con {n * len(GUIONES_FAMILIAS) * L / periodo:.1e} guiones "
+          f"de ~{periodo / 2:g} pt; fichero {human(size)}")
+
+
+# --------------------------------------------------------------------------
+# 9. OVILLO
+# --------------------------------------------------------------------------
+OVILLO_MULT = 7        # la aguja sale del ángulo t y llega al 7t: su envolvente es una epicicloide
+OVILLO_ANCHO = 0.06    # grosor de la base de cada aguja, en puntos, en una página de 14400
+
+
+def ovillo_agujas(n):
+    """Vértices (n, 3, 2) de n triángulos finísimos que cruzan el círculo de lado a lado."""
+    t = (np.arange(n) + 0.5) * 2 * math.pi / n
+    R, C = W_ABISMO * 0.48, W_ABISMO / 2
+    a = np.stack([np.cos(t), np.sin(t)], 1) * R
+    b = np.stack([np.cos(OVILLO_MULT * t), np.sin(OVILLO_MULT * t)], 1) * R
+    d = b - a
+    largo = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
+    normal = np.stack([-d[:, 1], d[:, 0]], 1) / largo * OVILLO_ANCHO / 2
+    return np.stack([a - normal, b, a + normal], 1) + C
+
+
+def gen_ovillo(out, agujas=333_334):
+    """Un único path relleno con un millón de aristas que cruzan la página y se cortan entre sí."""
+    p = PDF(out)
+    catalog, pages, page = p.ids(3)
+    contents = p.alloc()
+    v = ovillo_agujas(agujas).reshape(-1, 6)
+
+    def trozos():
+        yield "0.1 0.1 0.35 rg\n"
+        for i in range(0, agujas, 20_000):
+            yield "".join(["%.4f %.4f m %.4f %.4f l %.4f %.4f l h\n" % tuple(r) for r in v[i:i + 20_000].tolist()])
+        yield "f\n"
+    raw, _ = p.stream(contents, "", trozos())
+    p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 14400 14400] "
+                f"/Resources << >> /Contents {contents} 0 R >>")
+    p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
+    size = p.close(catalog)
+    print(f"  ovillo: un path de {3 * agujas:,} aristas que cruzan la página; "
+          f"{human(raw)} sin comprimir; fichero {human(size)}")
+
+
+# --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("monstruo", choices=["fractal", "abismo", "gigapixel", "infinito", "malla", "todos"])
+    ap.add_argument("monstruo", choices=["fractal", "abismo", "gigapixel", "infinito", "malla",
+                                         "babel", "oraculo", "guiones", "ovillo", "todos"])
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"))
     ap.add_argument("--sufijo", default="")
     ap.add_argument("--profundidad", type=int, default=11, help="fractal: niveles (coste 5^n)")
@@ -645,10 +865,16 @@ def main():
     ap.add_argument("--fractal-pagina", type=int, default=5, help="infinito: profundidad del fractal de cada página")
     ap.add_argument("--objstm", type=int, default=2000, help="infinito: objetos por object stream")
     ap.add_argument("--rejilla", type=int, default=3000, help="malla: vértices por lado")
+    ap.add_argument("--pisos", type=int, default=42, help="babel: patrones anidados (100^n celdas)")
+    ap.add_argument("--iteraciones", type=int, default=10_000, help="oraculo: iteraciones de la función")
+    ap.add_argument("--lineas", type=int, default=1000, help="guiones: número de líneas")
+    ap.add_argument("--periodo", type=float, default=2e-6, help="guiones: guion + hueco, en puntos")
+    ap.add_argument("--agujas", type=int, default=333_334, help="ovillo: triángulos (3 aristas cada uno)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
-    todo = ["fractal", "abismo", "malla", "infinito", "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
+    todo = ["fractal", "babel", "oraculo", "guiones", "ovillo", "abismo", "malla", "infinito",
+            "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
     for m in todo:
         path = os.path.join(a.out, f"singularidad_{m}{a.sufijo}.pdf")
         print(f"Generando {path} ...", flush=True)
@@ -663,6 +889,14 @@ def main():
             gen_infinito(path, a.paginas, not a.sin_marcadores, a.fractal_pagina, a.objstm)
         elif m == "malla":
             gen_malla(path, a.rejilla)
+        elif m == "babel":
+            gen_babel(path, a.pisos)
+        elif m == "oraculo":
+            gen_oraculo(path, a.iteraciones)
+        elif m == "guiones":
+            gen_guiones(path, a.lineas, a.periodo)
+        elif m == "ovillo":
+            gen_ovillo(path, a.agujas)
         print(f"  ({time.time() - t:.1f}s)", flush=True)
 
 
