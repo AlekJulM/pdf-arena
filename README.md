@@ -32,6 +32,8 @@ python3 generar.py --help           # todos los parámetros
 
 Ocupan unos 3 GB en total.
 
+Para añadir [El Puntillista](medir/adaptadores/puntillista/README.md) a la arena basta con compilarlo junto a MuPDF.
+
 ## Los monstruos
 
 | Fichero | Peso | Qué ataca |

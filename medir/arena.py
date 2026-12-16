@@ -82,13 +82,14 @@ LECTORES = {
     'poppler': 'Evince, Okular',
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
+    'puntillista': 'C con rutas especializadas + MuPDF',
 }
 
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit'):
+    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'pdfjs':
@@ -125,6 +126,12 @@ def compilar(_args):
         trabajos.append(('mupdf', ['cc', '-O2', '-Wall', '-I', ADAPT, '-I', os.path.join(mupdf, 'include'),
                                    os.path.join(ADAPT, 'mupdf.c'), os.path.join(rel, 'libmupdf.a'),
                                    os.path.join(rel, 'libmupdf-third.a'), '-lm', '-o', os.path.join(BIN, 'mupdf')]))
+        fuentes = sorted(glob.glob(os.path.join(ADAPT, 'puntillista', '*.c')))
+        trabajos.append(('puntillista', ['cc', '-std=c11', '-O3', '-Wall', '-Wextra',
+                                         '-I', os.path.join(mupdf, 'include'), *fuentes,
+                                         os.path.join(rel, 'libmupdf.a'), '-lz',
+                                         os.path.join(rel, 'libmupdf-third.a'), '-lm',
+                                         '-o', os.path.join(BIN, 'puntillista')]))
     # El MuPDF modificado que va en el repositorio de SumatraPDF (la versión sale del nombre de la carpeta).
     sumatra = primero('sumatrapdf/sumatrapdf-*')
     rel = os.path.join(LECT, 'sumatrapdf', 'motor', 'build/release')
@@ -135,8 +142,9 @@ def compilar(_args):
                                         os.path.join(ADAPT, 'sumatrapdf.c'), os.path.join(rel, 'libmupdf.a'),
                                         os.path.join(rel, 'libmupdf-third.a'), '-lm',
                                         '-o', os.path.join(BIN, 'sumatrapdf')]))
-    pc = subprocess.run(['pkg-config', '--cflags', '--libs', 'poppler-cpp'], capture_output=True, text=True)
-    if pc.returncode == 0:
+    pc = shutil.which('pkg-config') and subprocess.run(
+        ['pkg-config', '--cflags', '--libs', 'poppler-cpp'], capture_output=True, text=True)
+    if pc and pc.returncode == 0:
         trabajos.append(('poppler', ['c++', '-O2', '-std=c++17', '-I', ADAPT, os.path.join(ADAPT, 'poppler.cpp'),
                                      *pc.stdout.split(), '-o', os.path.join(BIN, 'poppler')]))
     if shutil.which('swiftc'):
