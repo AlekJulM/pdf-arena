@@ -28,7 +28,7 @@ Historia breve:
 - `medir/`: la arena. Para pdf.js, antes hay que hacer `cd medir && npm install`.
   - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar. Corta también si el grupo de procesos pasa de 24 GB de huella (`MEMORIA_GB`), para no tumbar la máquina.
   - Sesiones: `portada` (página 1 de cada PDF), y en el infinito `aleatoria` (página fija sacada con la semilla 'pdf-arena': 982.335) y `honda` (999.999); en babel, `zoom` (página 2). Cada sesión es un proceso nuevo.
-  - `adaptadores/`: uno por lector, todos con el mismo protocolo (ver `comun.h`): abren una vez, dibujan las páginas pedidas a PPM y emiten una línea JSON por paso. Son `pdfium.c`, `mupdf.c` (enlazado estático), `poppler.cpp` (poppler-cpp), `pdfkit.swift`, `pdfjs.mjs`, `ghostscript.ps` (PostScript con `runpdfbegin`/`pdfgetpage`/`pdfshowpage`; sus variables llevan el prefijo `arena_`, porque runpdfbegin abre el diccionario del intérprete) y `xpdf.py` (Xpdf no tiene librería: un proceso por paso).
+  - `adaptadores/`: uno por lector, todos con el mismo protocolo (ver `comun.h`): abren una vez, dibujan las páginas pedidas a PPM y emiten una línea JSON por paso. Son `pdfium.c`, `mupdf.c` (enlazado estático), `sumatrapdf.c` (el MuPDF modificado de SumatraPDF, con los pasos de su `EngineMupdf.cpp`), `poppler.cpp` (poppler-cpp), `pdfkit.swift`, `pdfjs.mjs`, `ghostscript.ps` (PostScript con `runpdfbegin`/`pdfgetpage`/`pdfshowpage`; sus variables llevan el prefijo `arena_`, porque runpdfbegin abre el diccionario del intérprete) y `xpdf.py` (Xpdf no tiene librería: un proceso por paso).
   - `resultados.jsonl`: versionado, con una línea por sesión; cuenta la última. Las rutas locales se limpian antes de guardar.
   - `veredictos.json`: dibujos erróneos vistos a ojo, o contexto para los N/A, con la clave `lector:pdf:página`. Las páginas de un solo color se detectan solas.
   - `referencia.py`: respuestas correctas de los cuatro monstruos nuevos, con numpy, en `out/medidas/referencia_*.ppm`. Usa las constantes de `generar.py`; si cambian los parámetros por defecto, hay que cambiarlos también ahí. Ejecutarlo antes de `arena.py hoja`.
@@ -36,6 +36,7 @@ Historia breve:
 - `lectores/`: está fuera de git. El usuario pidió **no usar brew**. Contiene:
   - Binarios oficiales de PDFium (bblanchon/pdfium-binaries, chromium/8206, mac-arm64) y de Xpdf 4.06 (carpeta `binARM`).
   - MuPDF 1.28.7, compilado con `make build=release HAVE_X11=no HAVE_GLUT=no tools`.
+  - SumatraPDF 3.6.1 (`sumatrapdf/`): repositorio clonado en `sumatrapdf-3.6.1`; el motor se compila en `motor/`, que es su carpeta `mupdf` con los CRLF convertidos, sin `source/fitz/load-jxr-win.c`, y con `thirdparty` y `generated` del MuPDF 1.27.0 oficial. Además, `ext/mujs` es un enlace a `motor/thirdparty/mujs`. Orden: `make build=release HAVE_X11=no HAVE_GLUT=no HAVE_OBJCOPY=no XCFLAGS="-fdeclspec -DTOFU_NOTO -DTOFU_CJK_LANG -DFZ_ENABLE_BARCODE=0 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_HYPHEN=0" libs`.
   - Ghostscript 10.08.1, compilado con `./configure --disable-fontconfig --without-x ...`; con fontconfig no compila.
   - Poppler 24.04 (pdftoppm y poppler-cpp) sí viene de brew, porque ya estaba instalado.
   - `bin/`: los adaptadores compilados.
@@ -59,9 +60,10 @@ Historia breve:
 
 macOS no trae `timeout`. Se usa `perl -e 'alarm shift; exec @ARGV' SEGUNDOS comando...` junto con `/usr/bin/time -lp` para medir la memoria.
 
-La tabla completa está en el README: 7 lectores × 12 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
+La tabla completa está en el README: 8 lectores × 12 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
 - **Nadie termina el fractal en 5 minutos.**
 - **MuPDF es el único que dibuja páginas hondas del infinito** (~3 min 30 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
+- **SumatraPDF se cae con SIGSEGV al abrir el infinito**: su MuPDF 1.27.0 recorre el árbol de páginas con recursión (`pdf_load_page_tree_imp`) y desborda la pila; con 64 MB de pila no se cayó en 100 s. Confirmado con el informe de fallo de macOS; en Windows no se ha probado.
 - **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error. En el gigapixel aborta con SIGABRT. En el abismo su imagen es incoherente: el cuarto superior sale distinto del resto, como si el último nivel (un único path de 1 M de rectángulos) se quedara a medias.
 - **PDFKit** (Apple) es el más rápido en lo que dibuja, pero muere con SIGSEGV en las páginas hondas del infinito y gasta 13,6 GB en la malla.
 - **Ghostscript no pasa de la página 340 del infinito** ("Unrecoverable error"). Con suavizado tarda más de 5 minutos en el abismo; sin suavizado lo dibuja en 24 s, pero como ruido. Su malla con suavizado coincide con la de MuPDF.

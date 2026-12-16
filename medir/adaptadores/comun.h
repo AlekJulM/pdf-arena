@@ -60,7 +60,7 @@ static void evento_pagina(int n, double s, double wpt, double hpt, int wpx, int 
 }
 
 // Tamaño en píxeles con el lado mayor a `lado`.
-static void encajar(double w, double h, int lado, int *wpx, int *hpx) {
+static inline void encajar(double w, double h, int lado, int *wpx, int *hpx) {
     if (w >= h) { *wpx = lado; *hpx = (int)(lado * h / w + 0.5); }
     else { *hpx = lado; *wpx = (int)(lado * w / h + 0.5); }
     if (*wpx < 1) *wpx = 1;

@@ -1,4 +1,4 @@
-// Adaptador de MuPDF (el motor de SumatraPDF, zathura-pdf-mupdf, PyMuPDF...). Protocolo: ver comun.h.
+// Adaptador de MuPDF (el motor de zathura-pdf-mupdf, PyMuPDF...; SumatraPDF usa una copia modificada: ver sumatrapdf.c). Protocolo: ver comun.h.
 // Se compila con `medir/arena.py compilar` contra las librerías estáticas que deja `make` en build/release.
 #include <stdlib.h>
 #include <mupdf/fitz.h>

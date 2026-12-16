@@ -75,7 +75,8 @@ def xpdf_dir():
 # Orden de las filas en las tablas, con dónde se usa cada motor.
 LECTORES = {
     'pdfium': 'Chrome, Edge',
-    'mupdf': 'SumatraPDF, zathura',
+    'mupdf': 'zathura',
+    'sumatrapdf': 'su motor, compilado en macOS',
     'pdfjs': 'Firefox; medido en Node',
     'pdfkit': 'Vista Previa, Safari',
     'poppler': 'Evince, Okular',
@@ -88,7 +89,7 @@ LECTORES = {
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'poppler', 'pdfkit', 'puntillista'):
+    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'pdfjs':
@@ -131,6 +132,16 @@ def compilar(_args):
                                          os.path.join(rel, 'libmupdf.a'), '-lz',
                                          os.path.join(rel, 'libmupdf-third.a'), '-lm',
                                          '-o', os.path.join(BIN, 'puntillista')]))
+    # El MuPDF modificado que va en el repositorio de SumatraPDF (la versión sale del nombre de la carpeta).
+    sumatra = primero('sumatrapdf/sumatrapdf-*')
+    rel = os.path.join(LECT, 'sumatrapdf', 'motor', 'build/release')
+    if sumatra and os.path.exists(os.path.join(rel, 'libmupdf.a')):
+        ver = os.path.basename(sumatra).split('-', 1)[1]
+        trabajos.append(('sumatrapdf', ['cc', '-O2', '-Wall', f'-DSUMATRA_VERSION="{ver}"', '-I', ADAPT,
+                                        '-I', os.path.join(LECT, 'sumatrapdf', 'motor', 'include'),
+                                        os.path.join(ADAPT, 'sumatrapdf.c'), os.path.join(rel, 'libmupdf.a'),
+                                        os.path.join(rel, 'libmupdf-third.a'), '-lm',
+                                        '-o', os.path.join(BIN, 'sumatrapdf')]))
     pc = shutil.which('pkg-config') and subprocess.run(
         ['pkg-config', '--cflags', '--libs', 'poppler-cpp'], capture_output=True, text=True)
     if pc and pc.returncode == 0:
@@ -477,7 +488,7 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 
 {t_zoom}
 {seccion_hoja}
-Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
+Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
 
 
 def tabla_cmd(_args):

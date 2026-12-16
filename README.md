@@ -82,7 +82,8 @@ Hasta que el lector sabe cuántas páginas tiene.
 | Lector | fractal | gigapixel | abismo | malla | infinito | babel | oraculo | guiones | ovillo |
 |---|---|---|---|---|---|---|---|---|---|
 | PDFium 8206 (Chrome, Edge) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 983 ms | 1 ms | < 1 ms | < 1 ms | < 1 ms |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | 2 ms | < 1 ms | < 1 ms | < 1 ms | 236 ms | 3 ms | < 1 ms | < 1 ms | < 1 ms |
+| MuPDF 1.28.7 (zathura) | 2 ms | < 1 ms | < 1 ms | < 1 ms | 236 ms | 3 ms | < 1 ms | < 1 ms | < 1 ms |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | < 1 ms | < 1 ms | < 1 ms | 5 ms |
 | pdf.js 6.5.438 (Firefox; medido en Node) | 42 ms | 47 ms | 47 ms | 45 ms | 27,2 s | 46 ms | 43 ms | 45 ms | 45 ms |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | 72 ms | 44 ms | 40 ms | 49 ms | 424 ms | 63 ms | 45 ms | 42 ms | 45 ms |
 | Poppler 24.04.0 (Evince, Okular) | 4 ms | 2 ms | 1 ms | 1 ms | 239 ms | 3 ms | 2 ms | 2 ms | 2 ms |
@@ -96,7 +97,8 @@ Desde que el documento está abierto hasta que la página 1 está dibujada.
 | Lector | fractal | gigapixel | abismo | malla | infinito | babel | oraculo | guiones | ovillo |
 |---|---|---|---|---|---|---|---|---|---|
 | PDFium 8206 (Chrome, Edge) | > 5 min | [N/A](#mediciones-de-referencia "El proceso muere con SIGABRT") | [N/A](#mediciones-de-referencia "Dibujo inconsistente: el cuarto superior del plano sale distinto del resto, como si el último nivel de manzanas (un único path) se quedara a medias (10,1 s)") | 5,2 s | 2,2 s | > 5 min | > 5 min | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (44 ms)") | [N/A](#mediciones-de-referencia "Solo dibuja un trozo pequeño de la figura (2,1 s)") |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | > 5 min | 29,7 s | 10,5 s | 10,7 s | 39,0 s | > 5 min | 32,2 s | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (253 ms)") | 3 min 46 s |
+| MuPDF 1.28.7 (zathura) | > 5 min | 29,7 s | 10,5 s | 10,7 s | 39,0 s | > 5 min | 32,2 s | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (253 ms)") | 3 min 46 s |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | > 5 min | 31,3 s | 15,9 s | 24,3 s | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | > 5 min | 31,7 s | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (302 ms)") | 3 min 2 s |
 | pdf.js 6.5.438 (Firefox; medido en Node) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (1 min 25 s)") | 1 min 35 s | 35,3 s | > 5 min | > 5 min | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (78 ms)") | [N/A](#mediciones-de-referencia "Sale un disco casi macizo y asimétrico, cuando la figura es simétrica y semitransparente (4 min 28 s)") |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | > 5 min | 19,5 s | 7,2 s | 11,3 s | 2,8 s | > 5 min | > 5 min | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (77 ms)") | > 5 min |
 | Poppler 24.04.0 (Evince, Okular) | > 5 min | [N/A](#mediciones-de-referencia "Página en blanco (2 ms). Avisa: poppler/error: Bad image parameters") | 17,8 s | [N/A](#mediciones-de-referencia "Página en blanco (2,1 s). Avisa: poppler/error: GfxGouraudTriangleShading::parse: vertices size overflow") | 21,0 s | > 5 min | > 5 min | > 5 min | 1 min 1 s |
@@ -110,7 +112,8 @@ Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera p�
 | Lector | fractal | gigapixel | abismo | malla | infinito | babel | oraculo | guiones | ovillo |
 |---|---|---|---|---|---|---|---|---|---|
 | PDFium 8206 (Chrome, Edge) | ≥ 3,0 GB | 10 MB | 2,4 GB | 322 MB | 462 MB | ≥ 16 MB | ≥ 31 MB | 16 MB | 240 MB |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | ≥ 42 MB | 2,5 GB | 825 MB | 1,2 GB | 517 MB | ≥ 8 MB | 14 MB | 7 MB | 44 MB |
+| MuPDF 1.28.7 (zathura) | ≥ 42 MB | 2,5 GB | 825 MB | 1,2 GB | 517 MB | ≥ 8 MB | 14 MB | 7 MB | 44 MB |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | ≥ 53 MB | 2,5 GB | 2,2 GB | 1,4 GB | 1,2 GB | ≥ 5 MB | 14 MB | 8 MB | 63 MB |
 | pdf.js 6.5.438 (Firefox; medido en Node) | ≥ 7,1 GB | 14,6 GB | 4,9 GB | 7,7 GB | ≥ 12,8 GB | ≥ 10,2 GB | ≥ 268 MB | 193 MB | 514 MB |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | ≥ 24 MB | 2,5 GB | 504 MB | 13,6 GB | 248 MB | ≥ 24 MB | ≥ 44 MB | 29 MB | ≥ 157 MB |
 | Poppler 24.04.0 (Evince, Okular) | ≥ 23 MB | 16 MB | 6,1 GB | 3,4 GB | 344 MB | ≥ 18 MB | ≥ 26 MB | ≥ 8,6 GB | 8,2 GB |
@@ -124,7 +127,8 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 | Lector | fractal | gigapixel | abismo | malla | infinito | babel | oraculo | guiones | ovillo |
 |---|---|---|---|---|---|---|---|---|---|
 | PDFium 8206 (Chrome, Edge) | ≥ 4 min 54 s | 25,4 s | 10,0 s | 5,1 s | 3,2 s | ≥ 4 min 59 s | ≥ 4 min 59 s | 51 ms | 2,1 s |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | ≥ 4 min 58 s | 29,4 s | 10,5 s | 10,6 s | 39,2 s | ≥ 4 min 59 s | 32,1 s | 257 ms | 3 min 45 s |
+| MuPDF 1.28.7 (zathura) | ≥ 4 min 58 s | 29,4 s | 10,5 s | 10,6 s | 39,2 s | ≥ 4 min 59 s | 32,1 s | 257 ms | 3 min 45 s |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | ≥ 4 min 59 s | 30,6 s | 15,9 s | 24,3 s | 10,0 s | ≥ 4 min 59 s | 31,7 s | 332 ms | 3 min 1 s |
 | pdf.js 6.5.438 (Firefox; medido en Node) | ≥ 6 min 51 s | 1 min 47 s | 1 min 39 s | 48,3 s | ≥ 14 min 35 s | ≥ 10 min 24 s | ≥ 4 min 59 s | 377 ms | 4 min 27 s |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | ≥ 4 min 59 s | 16,6 s | 7,1 s | 10,2 s | 3,1 s | ≥ 4 min 58 s | ≥ 4 min 59 s | 96 ms | ≥ 4 min 58 s |
 | Poppler 24.04.0 (Evince, Okular) | ≥ 4 min 59 s | 17 ms | 17,7 s | 2,1 s | 21,3 s | ≥ 4 min 56 s | ≥ 4 min 50 s | ≥ 4 min 53 s | 51,0 s |
@@ -138,7 +142,8 @@ Abrir el documento y dibujar directamente una página lejana, sin pasar por la p
 | Lector | pág. 982.335 (aleatoria) | pág. 999.999 (en lo más hondo del árbol) |
 |---|---|---|
 | PDFium 8206 (Chrome, Edge) | [N/A](#mediciones-de-referencia "No pasa de la página 1024 del árbol de páginas. Falla sin dar error (FPDF_GetLastError = 0)") | [N/A](#mediciones-de-referencia "No pasa de la página 1024 del árbol de páginas. Falla sin dar error (FPDF_GetLastError = 0)") |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | 3 min 25 s · 1,2 GB | 3 min 28 s · 1,2 GB |
+| MuPDF 1.28.7 (zathura) | 3 min 25 s · 1,2 GB | 3 min 28 s · 1,2 GB |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") |
 | pdf.js 6.5.438 (Firefox; medido en Node) | > 5 min | > 5 min |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") |
 | Poppler 24.04.0 (Evince, Okular) | > 5 min | > 5 min |
@@ -152,7 +157,8 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 | Lector | babel × 10^20 |
 |---|---|
 | PDFium 8206 (Chrome, Edge) | [N/A](#mediciones-de-referencia "Página en blanco (5 ms)") |
-| MuPDF 1.28.7 (SumatraPDF, zathura) | [N/A](#mediciones-de-referencia "Overly large image") |
+| MuPDF 1.28.7 (zathura) | [N/A](#mediciones-de-referencia "Overly large image") |
+| SumatraPDF 3.6.1 (su motor, compilado en macOS) | > 5 min |
 | pdf.js 6.5.438 (Firefox; medido en Node) | > 5 min |
 | PDFKit macOS 26.6.2 (Vista Previa, Safari) | [N/A](#mediciones-de-referencia "Página en blanco (1 ms)") |
 | Poppler 24.04.0 (Evince, Okular) | > 5 min |
@@ -165,5 +171,5 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 
-Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
+Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 <!-- arena:fin -->
