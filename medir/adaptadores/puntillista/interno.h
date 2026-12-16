@@ -1,6 +1,7 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <mupdf/fitz.h>
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
@@ -43,7 +44,13 @@ static inline int numero(const char **cursor, double *out) {
         }
         digitos |= p != dec;
     }
-    if (!digitos || p - ini > 18 || !separador(*p)) return 0;
+    if (!digitos || !separador(*p)) return 0;
+    if (p - ini > 18) {
+        if (p - ini > 32) return 0;
+        *out = strtod(ini, NULL) * (neg ? -1 : 1);
+        *cursor = p;
+        return 1;
+    }
     *out = (neg ? -(double)n : (double)n) / den;
     *cursor = p;
     return 1;

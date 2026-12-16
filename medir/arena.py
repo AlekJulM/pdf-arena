@@ -81,7 +81,7 @@ LECTORES = {
     'poppler': 'Evince, Okular',
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
-    'puntillista': 'tramas y agujas subpíxel + MuPDF',
+    'puntillista': 'C con rutas especializadas + MuPDF',
 }
 
 
@@ -125,7 +125,7 @@ def compilar(_args):
         trabajos.append(('mupdf', ['cc', '-O2', '-Wall', '-I', ADAPT, '-I', os.path.join(mupdf, 'include'),
                                    os.path.join(ADAPT, 'mupdf.c'), os.path.join(rel, 'libmupdf.a'),
                                    os.path.join(rel, 'libmupdf-third.a'), '-lm', '-o', os.path.join(BIN, 'mupdf')]))
-        fuentes = [os.path.join(ADAPT, 'puntillista', f) for f in ('lector.c', 'tramas.c', 'agujas.c')]
+        fuentes = sorted(glob.glob(os.path.join(ADAPT, 'puntillista', '*.c')))
         trabajos.append(('puntillista', ['cc', '-std=c11', '-O3', '-Wall', '-Wextra',
                                          '-I', os.path.join(mupdf, 'include'), *fuentes,
                                          os.path.join(rel, 'libmupdf.a'), '-lz',

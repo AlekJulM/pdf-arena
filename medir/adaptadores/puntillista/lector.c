@@ -1,5 +1,5 @@
 // El Puntillista. MuPDF abre el documento y se encarga de las páginas generales.
-#include "interno.h"
+#include "pdf.h"
 #include "../comun.h"
 #include <stdlib.h>
 #include <limits.h>
@@ -10,7 +10,7 @@
 enum { MAX_BYTES = 32 * 1024 * 1024, MAX_LADO = 16384 };
 
 // El límite se aplica también tras descomprimir. Solo texto plano o Flate sin predictor.
-static size_t leer(fz_context *ctx, pdf_obj *st, char *datos, size_t limite) {
+size_t leer(fz_context *ctx, pdf_obj *st, char *datos, size_t limite) {
     pdf_obj *filtro = pdf_dict_get(ctx, st, PDF_NAME(Filter));
     if (filtro && !pdf_name_eq(ctx, filtro, PDF_NAME(FlateDecode))) return 0;
     fz_buffer *raw = pdf_load_raw_stream(ctx, st);
@@ -25,6 +25,48 @@ static size_t leer(fz_context *ctx, pdf_obj *st, char *datos, size_t limite) {
     }
     fz_drop_buffer(ctx, raw);
     return dst;
+}
+
+int texto(fz_context *ctx, pdf_obj *st, char *buf, size_t cap) {
+    if (!pdf_is_stream(ctx, st) || pdf_dict_get(ctx, st, PDF_NAME(DecodeParms))) return 0;
+    int64_t longitud = pdf_dict_get_int64(ctx, st, PDF_NAME(Length));
+    if (longitud <= 0 || (uint64_t)longitud > cap) return 0;
+    size_t n = leer(ctx, st, buf, cap - 1);
+    if (!n || memchr(buf, 0, n)) return 0;
+    buf[n] = 0;
+    return 1;
+}
+
+static fz_pixmap *recursos(fz_context *ctx, pdf_page *pag, fz_rect r, int lado, double escala) {
+    pdf_obj *res = pdf_page_resources(ctx, pag), *st = pdf_page_contents(ctx, pag);
+    if (pdf_dict_getp(ctx, pdf_trailer(ctx, pag->doc), "Root/OCProperties") || !pdf_dict_len(ctx, res) ||
+        pdf_dict_get(ctx, pag->obj, PDF_NAME(Annots)) || !pdf_is_stream(ctx, st) ||
+        pdf_dict_get(ctx, res, PDF_NAME(ColorSpace)))
+        return NULL;
+    fz_rect caja;
+    fz_matrix m;
+    pdf_page_transform(ctx, pag, &caja, &m);
+    int w, h;
+    encajar(r.x1 - r.x0, r.y1 - r.y0, lado, &w, &h);
+    char ops[4096];
+    Escena e = {ctx, pag, res, ops, caja, w, h, escala};
+    if (pdf_dict_get(ctx, res, PDF_NAME(Font)) && !pdf_dict_get(ctx, res, PDF_NAME(XObject)) && m.a > 0 &&
+        m.d == -m.a && !m.b && !m.c && !m.e && caja.y0 == 0) {
+        e.escala *= m.a;
+        return plano(&e);
+    }
+    if (!texto(ctx, st, ops, sizeof ops)) return NULL;
+    if (pdf_dict_get(ctx, res, PDF_NAME(XObject))) {
+        fz_pixmap *pix = formas(&e);
+        if (pix) return pix;
+    }
+    if (m.a != 1 || m.d != -1 || m.b || m.c) return NULL;
+    if (pdf_dict_get(ctx, pag->obj, PDF_NAME(Group)) && !pdf_dict_gets(ctx, res, "ExtGState")) return NULL;
+    if (pdf_dict_get(ctx, res, PDF_NAME(Pattern))) return patron(&e);
+    if (caja.x0 || caja.y0) return NULL;
+    if (pdf_dict_get(ctx, res, PDF_NAME(Shading))) return *espacios(ops) == '/' ? funcion(&e) : mallas(&e);
+    if (pdf_dict_get(ctx, res, PDF_NAME(XObject))) return imagen(&e);
+    return NULL;
 }
 
 static fz_pixmap *filtrar(fz_context *ctx, pdf_page *pag, fz_rect r, int lado, double escala) {
@@ -72,7 +114,7 @@ int main(int argc, char **argv) {
     if (argc < 5) return 2;
     long lado = strtol(argv[2], NULL, 10);
     if (lado <= 0 || lado > MAX_LADO) return 2;
-    evento_motor("El Puntillista", "2 + MuPDF " FZ_VERSION);
+    evento_motor("El Puntillista", "3 + MuPDF " FZ_VERSION);
     fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
     if (!ctx) {
         evento_error("abrir", 0, "No se pudo crear el contexto");
@@ -93,6 +135,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     evento_abrir(ahora() - t, n);
+    Localizador *tabla = NULL;
+    fz_var(tabla);
     int errores = 0;
     fz_var(errores);
     for (int i = 4; i < argc; ++i) {
@@ -103,19 +147,23 @@ int main(int argc, char **argv) {
             errores++;
             continue;
         }
+        pdf_document *copia = NULL;
+        fz_var(copia);
         pdf_page *pag = NULL;
         fz_pixmap *pix = NULL;
         fz_var(pag);
         fz_var(pix);
         t = ahora();
         fz_try(ctx) {
-            pag = pdf_load_page(ctx, doc, p - 1);
+            copia = atajo(ctx, doc, p, n, &tabla);
+            pag = pdf_load_page(ctx, copia ? copia : doc, copia ? 0 : p - 1);
             fz_rect r = fz_bound_page(ctx, (fz_page *)pag);
             double w = r.x1 - r.x0, h = r.y1 - r.y0;
             if (!(w > 0 && h > 0 && isfinite(w) && isfinite(h)))
                 fz_throw(ctx, FZ_ERROR_FORMAT, "Caja de página inválida");
             double escala = lado / fmax(w, h);
-            pix = filtrar(ctx, pag, r, lado, escala);
+            pix = recursos(ctx, pag, r, lado, escala);
+            if (!pix) pix = filtrar(ctx, pag, r, lado, escala);
             if (!pix)
                 pix = fz_new_pixmap_from_page(ctx, (fz_page *)pag, fz_scale(escala, escala),
                                               fz_device_rgb(ctx), 0);
@@ -126,12 +174,14 @@ int main(int argc, char **argv) {
         fz_always(ctx) {
             fz_drop_pixmap(ctx, pix);
             pdf_drop_page(ctx, pag);
+            pdf_drop_document(ctx, copia);
         }
         fz_catch(ctx) {
             evento_error("pagina", p, fz_caught_message(ctx));
             errores++;
         }
     }
+    fz_free(ctx, tabla);
     pdf_drop_document(ctx, doc);
     fz_drop_context(ctx);
     return errores != 0;

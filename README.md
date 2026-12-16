@@ -34,27 +34,12 @@ Ocupan unos 3 GB en total.
 
 ### El Puntillista
 
-¿Para qué dibujar once billones de guiones si puedes medir la tinta? Este lector en C
-usa MuPDF para abrir y navegar. Antes de rasterizar prueba dos atajos en páginas
-sencillas con un único stream, sin anotaciones ni recursos externos.
+Lector experimental en C que interpreta los operadores y recursos de la página antes de
+rasterizar. Usa MuPDF para abrir el documento y para dibujar las páginas que no reconoce.
+No necesita Python para leer, ni ficheros auxiliares, ni imágenes precalculadas.
+[Algoritmos y límites de las aproximaciones](medir/adaptadores/puntillista/README.md).
 
-* **Tramas.** Si caben al menos 64 ciclos por píxel, cada línea discontinua se convierte
-  en una franja con opacidad `tinta / (tinta + hueco)`. En ARM64, cuando una capa
-  horizontal y dos oblicuas de proyección decreciente cubren la página, proyecta los
-  bordes por fila y compone ocho píxeles por iteración con NEON. Hay una ruta escalar
-  para otras disposiciones y arquitecturas.
-* **Agujas.** Para un relleno de al menos 1024 triángulos con el mismo sentido de giro
-  y bases de hasta 1/64 de píxel, recorre los píxeles de cada eje e integra el ancho
-  decreciente entre dos cruces. Estima la fracción de fondo visible como `exp(-área)`,
-  con el área en píxeles cuadrados.
-
-Son aproximaciones de cobertura. Pueden perder interferencias entre tramas o sobreestimar
-la tinta cuando las agujas se superponen de forma correlacionada. Si la página no encaja
-en la gramática del filtro, la dibuja MuPDF entera. El lector no consulta el generador
-ni las referencias. En macOS reparte el trabajo con Grand Central Dispatch.
-
-Para reproducirlo en macOS, con Python 3, numpy, las herramientas de Xcode y las mismas
-librerías estáticas de MuPDF que usa el adaptador de la arena, ejecuta desde la raíz
+En macOS, con las herramientas de Xcode y numpy, desde la raíz del repositorio
 (omite los tres primeros pasos si ya tienes MuPDF compilado):
 
 ```sh
@@ -62,10 +47,9 @@ mkdir -p lectores/mupdf
 curl -fL https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz | tar -xz -C lectores/mupdf
 make -C lectores/mupdf/mupdf-1.28.7-source -j6 build=release HAVE_X11=no HAVE_GLUT=no libs
 python3 medir/arena.py compilar
-python3 generar.py guiones
-python3 generar.py ovillo
-python3 medir/test_puntillista.py
-python3 medir/arena.py medir --lectores puntillista --pdfs guiones ovillo
+python3 generar.py todos
+python3 medir/test_puntillista.py -v
+python3 medir/arena.py medir --lectores puntillista
 ```
 
 ## Los monstruos

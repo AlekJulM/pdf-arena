@@ -1,15 +1,17 @@
-"""Pruebas del ejecutable. Generar antes guiones y ovillo y ejecutar arena.py compilar."""
+"""Pruebas del ejecutable. Generar antes todos los PDFs y ejecutar arena.py compilar."""
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 import arena
 import referencia
+import generar
 from generar import PDF
 
 
@@ -68,6 +70,88 @@ class Puntillista(unittest.TestCase):
         esperado = (np.clip(referencia_rgb(), 0, 1)*255 + .5).astype(np.int16)
         self.assertEqual(im.shape, esperado.shape)
         return abs(im - esperado)
+
+    def test_babel_ambas_paginas(self):
+        pdf = Path(arena.PDFS_DIR) / 'singularidad_babel.pdf'
+        zoom, portada = self.ejecutar(pdf, referencia.N, (2, 1))
+        for im, ampliada in [(zoom, True), (portada, False)]:
+            esperado = (referencia.ref_babel(ampliada)*255+.5).astype(np.int16)
+            self.assertLess(abs(esperado - im).mean(), .01)
+
+    def test_funcion(self):
+        # La aritmética de complejos de NumPy puede usar otra contracción en otras CPUs.
+        error = self.comparar('oraculo', referencia.ref_oraculo)
+        self.assertLess(error.mean(), .1)
+        self.assertLess((error > 1).mean(), .002)
+
+    def test_funcion_y_patron_con_otros_parametros(self):
+        # Mismo nombre de archivo, dos contenidos y otra resolución.
+        with patch.multiple(referencia, N=101, ITERACIONES=13, PISOS=1):
+            generar.gen_oraculo(self.ruta, iteraciones=referencia.ITERACIONES)
+            im, = self.ejecutar(self.ruta, referencia.N)
+            esperado = (referencia.ref_oraculo()*255+.5).astype(np.int16)
+            self.assertLess(abs(esperado - im).mean(), .1)
+
+            generar.gen_babel(self.ruta, pisos=referencia.PISOS)
+            portada, zoom = self.ejecutar(self.ruta, referencia.N, (1, 2))
+            esperado = (referencia.ref_babel(False)*255+.5).astype(np.int16)
+            self.assertLess(abs(esperado - portada).mean(), .01)
+            # Sin subpatrones el zoom cae enteramente en el fondo blanco.
+            np.testing.assert_equal(zoom, np.full_like(zoom, 255))
+
+    def test_reduccion_rgb(self):
+        # Bandas de tamaños distintos. El control calcula la media de cada caja
+        # directamente de la fuente, sin leer píxeles de ningún visor.
+        n, lado = 509, 23
+        generar.gen_gigapixel(self.ruta, lado=n)
+        rgb = np.frombuffer(b''.join(generar.gigapixel_chunks(n)), np.uint8).reshape(n,n,3)
+        im, = self.ejecutar(self.ruta, lado)
+        bordes = np.rint(np.arange(lado+1)*n/lado).astype(int)
+        for j, (y, fin_y) in enumerate(zip(bordes, bordes[1:])):
+            for i, (x, fin_x) in enumerate(zip(bordes, bordes[1:])):
+                media = rgb[y:fin_y, x:fin_x].mean((0,1))
+                self.assertLessEqual(abs(im[j,i]-media).max(), .50001)
+
+    def test_malla_distinta(self):
+        generar.gen_malla(self.ruta, rejilla=97)
+        im, = self.ejecutar(self.ruta, 461)
+        control, = self.ejecutar(self.ruta, 461, motor='mupdf')
+        self.assertLess(abs(im.astype(float)-control).mean(), 8)
+        self.assertGreater(im.std(), 35)
+
+    def test_formas_con_control_vectorial(self):
+        # A profundidad tres se puede terminar la expansión completa.
+        generar.gen_fractal(self.ruta, profundidad=3, curvas=50)
+        im, = self.ejecutar(self.ruta, 500)
+        control, = self.ejecutar(self.ruta, 500, motor='mupdf')
+        self.assertLess(abs(im.astype(float)-control).mean(), 12)
+        self.assertGreater(np.corrcoef(im.ravel(), control.ravel())[0,1], .9)
+
+    def test_arbol_distinto(self):
+        # Otras ubicaciones de objetos, tamaños, rotaciones y sin marcadores.
+        generar.gen_infinito(self.ruta, paginas=503, objstm=61, seed=37,
+                             fractal_pagina=0, marcadores=False)
+        paginas = (503, 271, 1, 502)
+        ims = self.ejecutar(self.ruta, 412, paginas)
+        controles = self.ejecutar(self.ruta, 412, paginas, motor='mupdf')
+        for im, control in zip(ims, controles):
+            np.testing.assert_equal(im, control)
+
+    def test_plano_cobertura(self):
+        # Con UserUnit positivo una línea de 1/8 de píxel centrada en
+        # una frontera aporta 1/16 a cada uno de los dos píxeles.
+        pdf = PDF(self.ruta)
+        catalogo, raiz, pagina, flujo, fuente = pdf.ids(5)
+        pdf.obj(fuente, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+        pdf.stream(flujo, '', ['1 J 1 j 1 1 1 rg 0 0 800 800 re f\n'
+                               '1 w 0 0 0 RG\n80 80 640 640 re\nS\n'])
+        pdf.obj(pagina, f'<< /Type /Page /Parent {raiz} 0 R /MediaBox [0 0 800 800] /UserUnit 500 '
+                         f'/Resources << /Font << /F1 {fuente} 0 R >> >> /Contents {flujo} 0 R >>')
+        pdf.obj(raiz, f'<< /Type /Pages /Kids [{pagina} 0 R] /Count 1 >>')
+        pdf.obj(catalogo, f'<< /Type /Catalog /Pages {raiz} 0 R >>')
+        pdf.close(catalogo)
+        im, = self.ejecutar(self.ruta, 100)
+        np.testing.assert_equal(im[50, 8:12, 0], [255, 239, 239, 255])
 
     def test_guiones(self):
         # El PDF redondea las coordenadas de las franjas, la referencia usa las ideales.
