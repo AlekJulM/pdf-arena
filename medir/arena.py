@@ -81,20 +81,16 @@ LECTORES = {
     'poppler': 'Evince, Okular',
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
-    'puntillista': 'tramas subpíxel + MuPDF',
+    'puntillista': 'tramas y agujas subpíxel + MuPDF',
 }
 
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'poppler', 'pdfkit'):
+    if lector in ('pdfium', 'mupdf', 'poppler', 'pdfkit', 'puntillista'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
-    if lector == 'puntillista':
-        python = os.path.join(LECT, 'venv', 'bin', 'python')
-        return [python, '-I', os.path.join(ADAPT, 'puntillista.py'), fichero,
-                str(LADO), prefijo, *pags] if os.path.exists(python) else None
     if lector == 'pdfjs':
         ok = os.path.exists(os.path.join(MEDIR, 'node_modules', 'pdfjs-dist')) and shutil.which('node')
         return ['node', '--max-old-space-size=16000', os.path.join(ADAPT, 'pdfjs.mjs'),
@@ -129,8 +125,15 @@ def compilar(_args):
         trabajos.append(('mupdf', ['cc', '-O2', '-Wall', '-I', ADAPT, '-I', os.path.join(mupdf, 'include'),
                                    os.path.join(ADAPT, 'mupdf.c'), os.path.join(rel, 'libmupdf.a'),
                                    os.path.join(rel, 'libmupdf-third.a'), '-lm', '-o', os.path.join(BIN, 'mupdf')]))
-    pc = subprocess.run(['pkg-config', '--cflags', '--libs', 'poppler-cpp'], capture_output=True, text=True)
-    if pc.returncode == 0:
+        fuentes = [os.path.join(ADAPT, 'puntillista', f) for f in ('lector.c', 'tramas.c', 'agujas.c')]
+        trabajos.append(('puntillista', ['cc', '-std=c11', '-O3', '-Wall', '-Wextra',
+                                         '-I', os.path.join(mupdf, 'include'), *fuentes,
+                                         os.path.join(rel, 'libmupdf.a'), '-lz',
+                                         os.path.join(rel, 'libmupdf-third.a'), '-lm',
+                                         '-o', os.path.join(BIN, 'puntillista')]))
+    pc = shutil.which('pkg-config') and subprocess.run(
+        ['pkg-config', '--cflags', '--libs', 'poppler-cpp'], capture_output=True, text=True)
+    if pc and pc.returncode == 0:
         trabajos.append(('poppler', ['c++', '-O2', '-std=c++17', '-I', ADAPT, os.path.join(ADAPT, 'poppler.cpp'),
                                      *pc.stdout.split(), '-o', os.path.join(BIN, 'poppler')]))
     if shutil.which('swiftc'):

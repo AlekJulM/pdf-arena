@@ -1,41 +1,132 @@
-"""Ejecutar tras generar guiones con los parámetros por defecto."""
+"""Pruebas del ejecutable. Generar antes guiones y ovillo y ejecutar arena.py compilar."""
+import json
 import os
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 import numpy as np
-import pymupdf as pdf
 
+import arena
 import referencia
-from adaptadores.puntillista import dibujar, tramas
+from generar import PDF
+
+
+def documento(ruta, contenidos, w=40, h=20):
+    pdf = PDF(ruta)
+    catalogo, raiz = pdf.ids(2)
+    hijos = []
+    for i, datos in enumerate(contenidos):
+        pagina, flujo = pdf.ids(2)
+        hijos.append(f'{pagina} 0 R')
+        if i % 2:
+            pdf.stream(flujo, '', [datos])
+        else:
+            pdf.small_stream(flujo, '', datos)
+        pdf.obj(pagina, f'<< /Type /Page /Parent {raiz} 0 R /MediaBox [0 0 {w} {h}] '
+                        f'/Resources << >> /Contents {flujo} 0 R >>')
+    pdf.obj(raiz, f'<< /Type /Pages /Kids [{" ".join(hijos)}] /Count {len(hijos)} >>')
+    pdf.obj(catalogo, f'<< /Type /Catalog /Pages {raiz} 0 R >>')
+    pdf.close(catalogo)
 
 
 class Puntillista(unittest.TestCase):
-    def test_oficial(self):
-        ruta = os.path.join(referencia.RAIZ, 'out', 'singularidad_guiones.pdf')
-        with pdf.open(ruta) as doc:
-            w, h, rgb = dibujar(doc[0], referencia.N)
-        esperado = (referencia.ref_guiones() * 255 + .5).astype(np.uint8)
-        obtenido = np.frombuffer(rgb, np.uint8).reshape(h, w, 3)
-        # La referencia usa coordenadas ideales. El PDF redondea las franjas.
-        error = abs(obtenido.astype(int) - esperado)
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.ruta = Path(tmp.name) / 'otro nombre.pdf'
+
+    def ejecutar(self, pdf, lado, paginas=(1,), motor='puntillista', error=False):
+        exe = Path(arena.BIN) / motor
+        if motor == 'puntillista':
+            exe = os.environ.get('PUNTILLISTA_BIN', exe)
+        prefijo = self.ruta.parent / motor
+        for n in paginas:
+            Path(f'{prefijo}_p{n}.ppm').unlink(missing_ok=True)
+        r = subprocess.run([exe, pdf, str(lado), prefijo, *map(str, paginas)], timeout=15,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, int(error), r.stderr)
+        eventos = [json.loads(l) for l in r.stdout.splitlines()]
+        self.assertEqual([e['paso'] for e in eventos], ['motor', 'abrir'] + ['pagina']*len(paginas))
+        self.assertEqual([e['n'] for e in eventos[2:]], list(paginas))
+        imagenes = []
+        for evento in eventos[2:]:
+            ruta = f"{prefijo}_p{evento['n']}.ppm"
+            if 'error' in evento:
+                self.assertTrue(error)
+                self.assertFalse(Path(ruta).exists())
+                continue
+            im = arena.leer_ppm(ruta)
+            self.assertEqual(evento['px'], list(im.shape[1::-1]))
+            imagenes.append(im)
+        return imagenes
+
+    def comparar(self, nombre, referencia_rgb):
+        ruta = Path(arena.PDFS_DIR) / f'singularidad_{nombre}.pdf'
+        im, = self.ejecutar(ruta, referencia.N)
+        esperado = (np.clip(referencia_rgb(), 0, 1)*255 + .5).astype(np.int16)
+        self.assertEqual(im.shape, esperado.shape)
+        return abs(im - esperado)
+
+    def test_guiones(self):
+        # El PDF redondea las coordenadas de las franjas, la referencia usa las ideales.
+        error = self.comparar('guiones', referencia.ref_guiones)
         self.assertLess(error.mean(), .001)
         self.assertLessEqual(error.max(), 8)
 
-    def test_otro_documento(self):
-        datos = (b'0 J q 1 0 0 1 0 0 cm 1 0 0 RG 20 w '
-                 b'[.001 .003] 0 d 0 10 m 40 10 l S Q')
-        self.assertIsNone(tramas(datos, 10))  # Supera el umbral del filtro.
-        self.assertIsNone(tramas(datos + b' 0 0 1 1 re f', 1))
-        with pdf.open() as doc:
-            doc.new_page(width=40, height=20)
-            p = doc.new_page(width=40, height=20)
-            ref = doc.get_new_xref()
-            doc.update_object(ref, '<<>>')
-            doc.update_stream(ref, datos)
-            p.set_contents(ref)
-            doc.xref_set_key(p.xref, 'Resources', '<<>>')
-            self.assertEqual(dibujar(doc[1], 80), (80, 40, bytes([255, 191, 191])*3200))
-            self.assertEqual(dibujar(doc[0], 40), (40, 20, b'\xff'*2400))
+    def test_ovillo(self):
+        # La referencia muestrea 2500 puntos por aguja, el lector integra entre bordes.
+        error = self.comparar('ovillo', referencia.ref_ovillo)
+        self.assertLess(error.mean(), 1)
+        self.assertLess(np.percentile(error, 99), 10)
+        self.assertLess(error.max(), 40)
+
+    def test_salto_fase_zoom_y_operadores_extra(self):
+        trama = '0 J q 1 0 0 1 0 0 cm 1 0 0 RG 20 w [.001 .003] 0 d 0 10 m 40 10 l S Q'
+        documento(self.ruta, ['0 0 1 rg 0 0 40 20 re f', trama,
+                              trama + ' 0 1 0 rg 0 0 20 20 re f', trama.replace('] 0 d', '] .001 d')])
+        rojo, azul = self.ejecutar(self.ruta, 80, (2, 5, 1), error=True)
+        np.testing.assert_equal(rojo, np.full((40, 80, 3), [255, 191, 191], np.uint8))
+        np.testing.assert_equal(azul, np.full((40, 80, 3), [0, 0, 255], np.uint8))
+        # A 400 px el periodo supera 1/64 px. Toda la página debe volver a MuPDF.
+        for lado, paginas in [(400, (2,)), (80, (3, 4))]:
+            real = self.ejecutar(self.ruta, lado, paginas)
+            control = self.ejecutar(self.ruta, lado, paginas, 'mupdf')
+            np.testing.assert_equal(real, control)
+
+    def test_bordes_y_colores(self):
+        # Dos grupos verticales con pasos distintos. Recorrer también la cola SIMD.
+        def capa(matriz, color, ancho, filas):
+            ops = [f'q {matriz} cm {color} RG {ancho} w']
+            for y, tinta in filas:
+                ops.append(f'[.0000{tinta} .0000{10-tinta}] 0 d -50 {y} m 50 {y} l S')
+            return ' '.join(ops) + ' Q'
+
+        datos = '0 J ' + capa('1 0 0 1 0 0', '0 1 0', 20, [(10, 4)])
+        datos += ' ' + capa('0 1 -1 0 40 0', '1 0 0', 20, [(10, 1), (30, 7)])
+        datos += ' ' + capa('0 1 -1 0 40 0', '0 0 1', 10, [(5, 2), (15, 3), (25, 6), (35, 9)])
+        documento(self.ruta, [datos])
+        for lado in (6, 8, 29, 63, 225):
+            im, = self.ejecutar(self.ruta, lado)
+            v = 40 - (np.arange(lado)+.5)*40/lado
+            b = np.where(v <= 20, .1, .7)[:, None]
+            c = np.array([.2, .3, .6, .9])[np.searchsorted([10, 20, 30], v), None]
+            rgb = ((1-b)*[.6, 1, .6] + b*[1, 0, 0])*(1-c) + c*[0, 0, 1]
+            np.testing.assert_allclose(im, np.broadcast_to(255*rgb, im.shape), atol=.501)
+
+    def test_agujas_horizontales(self):
+        # Una distribución independiente del generador. El área decrece linealmente.
+        lineas = ['0 1 0 rg']
+        for i in range(1024):
+            y = 2.05 + i*.0008
+            lineas.append(f'1 {y:.4f} m 9 {y+.0003:.4f} l 1 {y+.0006:.4f} l h')
+        documento(self.ruta, ['\n'.join(lineas) + '\nf'], 10, 5)
+        im, = self.ejecutar(self.ruta, 10)
+        esperado = np.full((5, 10, 3), 255.)
+        blanco = 255*np.exp(-1024*.0006*(1-(np.arange(8)+.5)/8))
+        esperado[2, 1:9, 0] = esperado[2, 1:9, 2] = blanco
+        np.testing.assert_allclose(im, esperado, atol=.501)
 
 
 if __name__ == '__main__':
