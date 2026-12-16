@@ -7,7 +7,7 @@ quieres, nos embadurnamos los dos en aceite, nos tiramos al barro y ganamos view
 ## ¿Pero qué es esto?
 
 Esto es el arena bench que vamos a usar para comparar los mejores lectores de PDF del mundo. Se aceptan PRs para añadir
-contrincantes.
+contrincantes. Si mandas uno, tu código entra bajo la [licencia MIT](LICENSE) del repo.
 
 El bench es un `generar.py` que escupe unos cuantos PDFs (ver más abajo para detalles). Tu lector los tiene que poder
 abrir, hacer zoom y saltar por las páginas. Medimos:
