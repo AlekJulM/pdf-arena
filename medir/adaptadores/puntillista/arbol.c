@@ -102,16 +102,18 @@ static void liberar(fz_context *ctx, Indice *a) {
 static int construir(fz_context *ctx, pdf_document *doc, Indice *a) {
     int n = a->limite = pdf_xref_len(ctx, doc);
     if (n > 8000000) return 0;
-    a->ubicacion = fz_calloc(ctx, n, sizeof(uint64_t));
     a->nodo = fz_calloc(ctx, n, sizeof(Nodo));
-    a->datos = fz_malloc(ctx, LOTE * (MAX_FLUJO + 1));
-    for (int i = 1; i < n; i++) {
-        pdf_xref_entry *x = pdf_get_xref_entry(ctx, doc, i);
-        if (x && x->type == 'o' && x->ofs > 0 && x->ofs < n)
-            a->ubicacion[i] = ((uint64_t)x->ofs << 16) | x->gen;
-    }
-    unsigned char *vistos = fz_calloc(ctx, n, 1);
+    unsigned char *vistos = NULL;
+    fz_var(vistos);
     fz_try(ctx) {
+        a->ubicacion = fz_calloc(ctx, n, sizeof(uint64_t));
+        a->datos = fz_malloc(ctx, LOTE * (MAX_FLUJO + 1));
+        for (int i = 1; i < n; i++) {
+            pdf_xref_entry *x = pdf_get_xref_entry(ctx, doc, i);
+            if (x && x->type == 'o' && x->ofs > 0 && x->ofs < n)
+                a->ubicacion[i] = ((uint64_t)x->ofs << 16) | x->gen;
+        }
+        vistos = fz_calloc(ctx, n, 1);
         int k = 0;
         for (int i = 1; i < n; i++) {
             int id = a->ubicacion[i] >> 16;
@@ -135,7 +137,13 @@ static int construir(fz_context *ctx, pdf_document *doc, Indice *a) {
         }
         if (k) paralelo(k, a, descomprimir);
     }
-    fz_always(ctx) fz_free(ctx, vistos);
+    fz_always(ctx) {
+        // Para construir la tabla de páginas ya solo hacen falta los nodos.
+        liberar(ctx, a);
+        fz_free(ctx, a->datos);
+        fz_free(ctx, a->ubicacion);
+        fz_free(ctx, vistos);
+    }
     fz_catch(ctx) fz_rethrow(ctx);
     return 1;
 }
@@ -217,10 +225,7 @@ pdf_document *atajo(fz_context *ctx, pdf_document *doc, int n, int total, Locali
         }
     }
     fz_always(ctx) {
-        liberar(ctx, a);
         fz_free(ctx, tabla);
-        fz_free(ctx, a->datos);
-        fz_free(ctx, a->ubicacion);
         fz_free(ctx, a->nodo);
         fz_free(ctx, a);
     }

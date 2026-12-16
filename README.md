@@ -32,25 +32,7 @@ python3 generar.py --help           # todos los parámetros
 
 Ocupan unos 3 GB en total.
 
-### El Puntillista
-
-Lector experimental en C que interpreta los operadores y recursos de la página antes de
-rasterizar. Usa MuPDF para abrir el documento y para dibujar las páginas que no reconoce.
-No necesita Python para leer, ni ficheros auxiliares, ni imágenes precalculadas.
-[Algoritmos y límites de las aproximaciones](medir/adaptadores/puntillista/README.md).
-
-En macOS, con las herramientas de Xcode y numpy, desde la raíz del repositorio
-(omite los tres primeros pasos si ya tienes MuPDF compilado):
-
-```sh
-mkdir -p lectores/mupdf
-curl -fL https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz | tar -xz -C lectores/mupdf
-make -C lectores/mupdf/mupdf-1.28.7-source -j6 build=release HAVE_X11=no HAVE_GLUT=no libs
-python3 medir/arena.py compilar
-python3 generar.py todos
-python3 medir/test_puntillista.py -v
-python3 medir/arena.py medir --lectores puntillista
-```
+Para añadir [El Puntillista](medir/adaptadores/puntillista/README.md) a la arena basta con compilarlo junto a MuPDF.
 
 ## Los monstruos
 

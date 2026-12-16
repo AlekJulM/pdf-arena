@@ -1,22 +1,61 @@
 # El Puntillista
 
-El ejecutable acepta el protocolo de `comun.h`. Por ejemplo, para saltar a tres páginas
-en la misma sesión, con el lado mayor a 1600 píxeles:
+Lector experimental en C sobre MuPDF. Examina los operadores y recursos de la página
+y calcula la cobertura de cada píxel para los tipos de contenido que reconoce.
+MuPDF se encarga de abrir el documento y de dibujar el resto.
+
+## Compilar en macOS
+
+Desde la raíz del repositorio, con las herramientas de línea de comandos de Xcode,
+Python 3 y NumPy. Si ya tienes las bibliotecas de MuPDF en `lectores/mupdf/`,
+basta con ejecutar la última orden.
+
+```sh
+mkdir -p lectores/mupdf
+curl -fL https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz | tar -xz -C lectores/mupdf
+make -C lectores/mupdf/mupdf-1.28.7-source -j6 build=release HAVE_X11=no HAVE_GLUT=no libs
+python3 medir/arena.py compilar
+```
+
+## Dibujar una página
+
+Este ejemplo genera solo Babel y guarda su zoom de 10²⁰ en `out/babel_p2.ppm`.
+Se puede ejecutar sin modificar los resultados de la arena.
+
+```sh
+python3 generar.py babel
+lectores/bin/puntillista out/singularidad_babel.pdf 1000 out/babel 2
+```
+
+## Reproducir la medición completa
+
+Omite la generación si ya tienes los nueve PDFs. La última orden añade las doce
+sesiones a `medir/resultados.jsonl` y guarda las imágenes en `out/medidas/`.
+
+```sh
+python3 generar.py todos
+python3 medir/test_puntillista.py -v
+python3 medir/arena.py medir --lectores puntillista
+```
+
+## Saltos y tiempos
+
+El ejecutable sigue el protocolo de `comun.h`. Para visitar tres páginas en una
+sesión con el lado mayor a 1600 píxeles, usa esta orden.
 
 ```sh
 lectores/bin/puntillista out/singularidad_infinito.pdf 1600 out/salto 982335 999999 1
 ```
 
-El lector examina la estructura del PDF, sus operadores, diccionarios y matrices.
-Toda la preparación específica de una página, incluida la construcción de índices,
-entra en el tiempo de dibujo. Solo se excluye la escritura del PPM. No hay caché
-en disco. El generador y las referencias solo intervienen en las pruebas.
+Toda la preparación específica de la página, incluida la construcción de índices,
+entra en el tiempo de dibujo. La escritura del PPM queda fuera. El lector funciona
+sin el generador, las referencias ni una caché en disco.
 
-En una sesión con varios saltos, el lector puede conservar en RAM las dos últimas
-imágenes de hasta 4 MiB cada una. El documento y el tamaño de salida son fijos en
-esa sesión. Al volver a una de esas páginas se reutiliza el RGB y se escribe de
-nuevo el PPM. La arena abre un proceso por prueba, así que siempre mide el primer
-dibujo. Para distinguirlo de dos consultas a la caché en el mismo proceso
+La arena inicia un proceso por sesión y mide el primer dibujo de cada página.
+Si se piden varias páginas en un mismo proceso, el documento y la resolución son
+fijos. El lector conserva en RAM hasta dos imágenes de 4 MiB como máximo cada una.
+En este ejemplo la primera petición dibuja la trama y las otras dos vuelven
+a escribir el PPM a partir del RGB guardado.
 
 ```sh
 lectores/bin/puntillista out/singularidad_guiones.pdf 1000 out/trama 1 1 1
