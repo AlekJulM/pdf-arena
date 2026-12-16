@@ -159,6 +159,25 @@ class Puntillista(unittest.TestCase):
         self.assertLess(error.mean(), .001)
         self.assertLessEqual(error.max(), 8)
 
+    def test_cruces_de_franjas(self):
+        # Más de 255 cruces, una cola de nueve píxeles y una fila central
+        # en la que coinciden las dos proyecciones oblicuas.
+        capas = [(0, "0.5 0 0.3"), (53, "0.05 0.3 1"), (127, "0.9 0.6 0.4")]
+        with patch.object(generar, 'GUIONES_FAMILIAS', capas), patch.multiple(referencia, N=857, LINEAS=801):
+            generar.gen_guiones(self.ruta, lineas=referencia.LINEAS, periodo=7e-6)
+            im, = self.ejecutar(self.ruta, referencia.N)
+            esperado = (referencia.ref_guiones()*255+.5).astype(np.int16)
+            self.assertLess(abs(esperado - im).mean(), .001)
+
+    def test_vuelta_y_expulsion(self):
+        # Comprobar la identidad del RGB tras cambiar de página, volver,
+        # expulsar la menos reciente y volver a solicitarla.
+        colores = np.eye(3, dtype=int)
+        documento(self.ruta, [f'{r} {g} {b} rg 0 0 40 20 re f' for r, g, b in colores])
+        paginas = (1, 2, 1, 3, 2, 2, 1)
+        for n, im in zip(paginas, self.ejecutar(self.ruta, 80, paginas)):
+            np.testing.assert_equal(im, np.full((40, 80, 3), 255*colores[n-1], np.uint8))
+
     def test_ovillo(self):
         # La referencia muestrea 2500 puntos por aguja, el lector integra entre bordes.
         error = self.comparar('ovillo', referencia.ref_ovillo)

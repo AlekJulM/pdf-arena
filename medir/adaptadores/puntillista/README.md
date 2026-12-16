@@ -12,6 +12,16 @@ Toda la preparación específica de una página, incluida la construcción de í
 entra en el tiempo de dibujo. Solo se excluye la escritura del PPM. No hay caché
 en disco. El generador y las referencias solo intervienen en las pruebas.
 
+En una sesión con varios saltos, el lector puede conservar en RAM las dos últimas
+imágenes de hasta 4 MiB cada una. El documento y el tamaño de salida son fijos en
+esa sesión. Al volver a una de esas páginas se reutiliza el RGB y se escribe de
+nuevo el PPM. La arena abre un proceso por prueba, así que siempre mide el primer
+dibujo. Para distinguirlo de dos consultas a la caché en el mismo proceso
+
+```sh
+lectores/bin/puntillista out/singularidad_guiones.pdf 1000 out/trama 1 1 1
+```
+
 ## Qué hace con cada tipo de contenido
 
 * **Formularios repetidos** (`formas.c`). En cadenas de grupos de transparencia
@@ -54,10 +64,16 @@ en disco. El generador y las referencias solo intervienen en las pruebas.
   descarte analítico de dos regiones interiores y una paleta por número de pasos.
   El redondeo de operaciones complejas puede cambiar puntos del borde.
 * **Tramas** (`tramas.c`). Cuando caben al menos 64 ciclos por píxel, la opacidad
-  de cada línea es la fracción de tinta del periodo. En ARM64 usa NEON para
-  componer ocho píxeles a la vez en tres capas continuas con la primera horizontal
-  y las demás de proyección decreciente. Hay una ruta escalar para otras geometrías
-  y arquitecturas. Se pueden perder interferencias entre patrones correlacionados.
+  de cada línea es la fracción de tinta del periodo. En ARM64 se leen en paralelo
+  los dígitos de dos decimales de formato fijo y se comprueba la geometría repetida.
+  En macOS el lector adelanta el primer acceso a la memoria de salida mientras
+  descomprime el contenido de páginas sencillas. Ambas tareas se cronometran.
+  Si la primera capa es horizontal y las otras dos tienen el mismo paso proyectado,
+  cada cruce de franjas selecciona una pareja de tintas. Se calcula una paleta por
+  fila y NEON expande los índices de 16 píxeles a RGB de una vez. Si el espaciado
+  o el redondeo impiden asegurar el orden de los cruces, se proyectan las dos capas
+  por separado. También hay una ruta escalar. Las interferencias entre tramas
+  correlacionadas pueden perderse al promediar el periodo.
 * **Agujas** (`agujas.c`). Para al menos 1024 triángulos del mismo sentido con
   bases de hasta 1/64 de píxel, integra el ancho decreciente entre los cruces
   del eje con los bordes de píxel. Estima la fracción de fondo visible como

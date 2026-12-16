@@ -15,7 +15,10 @@ static inline void paralelo(size_t n, void *datos, void (*tarea)(void *, size_t)
 #endif
 }
 
-fz_pixmap *tramas(fz_context *ctx, const char *p, int w, int h, double alto, double escala);
+typedef struct Reserva Reserva;
+fz_pixmap *salida_tramas(fz_context *ctx, Reserva *r, int w, int h);
+fz_pixmap *tramas(fz_context *ctx, const char *p, size_t n, int w, int h, double alto, double escala,
+                  Reserva *reserva);
 fz_pixmap *agujas(fz_context *ctx, const char *p, size_t n, int w, int h, double alto, double escala);
 
 // Gramática pequeña y cerrada. Se deja un centinela al final del stream.
