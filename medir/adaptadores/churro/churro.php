@@ -11,6 +11,7 @@ require __DIR__ . '/Funcion.php';
 require __DIR__ . '/Interp.php';
 require __DIR__ . '/Patrones.php';
 require __DIR__ . '/Paralelo.php';
+require __DIR__ . '/Malla.php';
 
 const CHURRO_VERSION = '1';
 

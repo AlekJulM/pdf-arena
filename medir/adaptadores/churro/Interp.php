@@ -793,12 +793,18 @@ final class Interp {
         $sh = $this->pdf->res($this->res['Shading'][$nombre] ?? null);
         if ($sh === null) return;
         $st = $this->st;
-        $p = $this->pintorSombreado($sh, $st->ctm);
-        if ($p === null) return;
+        $malla = $sh instanceof Stm && (int)$this->pdf->res($sh->d['ShadingType'] ?? 0) === 5;
+        $p = $malla ? null : $this->pintorSombreado($sh, $st->ctm);
+        if ($p === null && !$malla) return;
         $rc = $st->clip;
         $x0 = max($rc->x0, $this->L->x0); $y0 = max($rc->y0, $this->L->y0);
         $x1 = min($rc->x1, $this->L->x0 + $this->L->w); $y1 = min($rc->y1, $this->L->y0 + $this->L->h);
         if ($x1 <= $x0 || $y1 <= $y0) return;
+        if ($malla) {
+            $csn = $this->pdf->res($sh->d['ColorSpace'] ?? 'DeviceRGB');
+            $nc = is_string($csn) ? $this->espacio($csn) : 3;
+            $p = Malla::crear($this->pdf, $sh, $st->ctm, $x0, $y0, $x1 - $x0, $y1 - $y0, $nc);
+        }
         if ($p instanceof PintorFuncion && $p->coste > 3000 && ($x1 - $x0) * ($y1 - $y0) > 4000 && Paralelo::disponible()) {
             // La función es cara (oraculo): cada núcleo calcula unas filas.
             $w = $x1 - $x0;

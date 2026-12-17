@@ -17,12 +17,13 @@ Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar.
 | `Interp.php` | Estado gráfico, capas con grupos de transparencia aislados, modos de mezcla, máscaras de luminancia, recortes, formularios, imágenes y sombreados tipo 1, 2 y 3 |
 | `Funcion.php`, `Bucle.php` | Funciones tipo 0, 2, 3 y 4. Las de tipo 4 se compilan a PHP; los bloques repetidos (el Mandelbrot desenrollado) se reconocen de forma simbólica y se convierten en un bucle |
 | `Patrones.php` | Patrones de mosaico: se dibuja una celda a la resolución del dispositivo y se muestrea; si la celda es menor que un píxel se usa su color medio |
+| `Malla.php` | Sombreado tipo 5 (malla de Gouraud en retícula) en streaming: cada proceso descomprime el flujo, salta las filas que no son suyas y pinta su banda de triángulos, en el orden del flujo, con 2×2 muestras por píxel y color interpolado; después las bandas se superponen por orden (la última que toca una muestra gana) |
 | `Paralelo.php` | `pcntl_fork` y sockets para repartir los sombreados caros |
 | `churro.php` | El adaptador, con el protocolo de `comun.h` |
 
 ## Qué no hace (y lo dice)
 
-- **Sombreado tipo 5 (malla de Gouraud):** da error en la página en vez de dibujar algo falso. La malla es N/A.
+- **Mallas:** solo el tipo 5, sin `/Function`, con coordenadas de 8, 16, 24 o 32 bits y componentes de 8 o 16 (se usan los 8 bits altos). Los tipos 4, 6 y 7 dan error en la página en vez de dibujar algo falso.
 - **Patrones con celdas de más de 2048 px:** no se dibujan, así que el zoom de 10^20 de babel queda en blanco, con un aviso por stderr.
 - **Texto:** no tiene fuentes. Cada rótulo es una caja con la tinta media que le corresponde; sirve para el tono, no para leer.
 - **Imágenes:** solo ejes alineados, 8 bits, gris o RGB. Las del gigapixel se leen en streaming y se muestrean sin cargar la imagen.

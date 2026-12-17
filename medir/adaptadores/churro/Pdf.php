@@ -22,7 +22,16 @@ final class Pdf {
     private int $ostmBytes = 0;
     public int $aperturas = 0;
 
+    private string $ruta = '';
+
+    /** Un proceso hijo (tras pcntl_fork) comparte con su padre el descriptor y su posición: necesita el suyo. */
+    public function reabrir(): void {
+        $fp = fopen($this->ruta, 'rb');
+        if ($fp) $this->fp = $fp;
+    }
+
     public function __construct(string $path) {
+        $this->ruta = $path;
         $fp = fopen($path, 'rb');
         if (!$fp) throw new RuntimeException("no se puede abrir $path");
         $this->fp = $fp;
