@@ -76,6 +76,11 @@ def gs_bin():
     return primero('ghostscript/ghostscript-*/bin/gs')
 
 
+def php_bin():
+    """PHP compilado en lectores/php (ver CLAUDE.md) o, si no, el del PATH."""
+    return primero('php/instalado/bin/php') or shutil.which('php')
+
+
 def xpdf_dir():
     return primero('xpdf/xpdf-tools-mac-*/binARM')
 
@@ -106,7 +111,7 @@ def comando(lector, fichero, prefijo, paginas):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'churro':
-        php = shutil.which('php')
+        php = php_bin()
         return [php, '-d', 'memory_limit=-1', '-d', 'opcache.enable_cli=1', '-d', 'opcache.jit=tracing',
                 '-d', 'opcache.jit_buffer_size=128M', os.path.join(ADAPT, 'churro', 'churro.php'),
                 fichero, str(LADO), prefijo, *pags] if php else None
@@ -435,6 +440,9 @@ TEXTO_LECTORES = (
     'núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador '
     'corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, '
     'imágenes y mallas enormes) y deja el resto a MuPDF; también reparte el trabajo entre todos los núcleos. '
+    '[Churro](medir/adaptadores/churro/README.md) está escrito en PHP puro, sin librerías de dibujo (solo el zlib '
+    'de PHP): analizador, rasterizador e intérprete propios; se mide con PHP 8.6.0 compilado desde su código fuente, '
+    'con el JIT activado, y reparte los sombreados caros entre los núcleos con procesos (`pcntl_fork`). '
     'Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada '
     'paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'
 )
