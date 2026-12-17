@@ -108,7 +108,9 @@ final class Raster {
             if ($x < $x0) $x0 = $x; elseif ($x > $x1) $x1 = $x;
             if ($y < $y0) $y0 = $y; elseif ($y > $y1) $y1 = $y;
         }
-        return [$x0, $y0, $x1, $y1];
+        // (int) de un float fuera de rango no está definido: con coordenadas de 1e21 px se recorta a ±1e9
+        return [$x0 < -1e9 ? -1e9 : ($x0 > 1e9 ? 1e9 : $x0), $y0 < -1e9 ? -1e9 : ($y0 > 1e9 ? 1e9 : $y0),
+                $x1 < -1e9 ? -1e9 : ($x1 > 1e9 ? 1e9 : $x1), $y1 < -1e9 ? -1e9 : ($y1 > 1e9 ? 1e9 : $y1)];
     }
 
     /**
@@ -300,7 +302,7 @@ final class Raster {
      * Contorno de un trazo como aristas de cuadriláteros con el mismo sentido: su unión es el trazo (regla no nula).
      * $pts: x y x y ... de una polilínea; $w: grosor en píxeles; $cap: 0 butt, 1 redondo, 2 cuadrado; $join: 0 inglete, 1 redondo, 2 bisel.
      */
-    public static function trazo(array $pts, bool $cerrado, float $w, int $cap, int $join, array &$e): void {
+    public static function trazo(array $pts, bool $cerrado, float $w, int $cap, int $join, array &$e, float $miter = 10.0): void {
         $n = intdiv(count($pts), 2);
         // quita puntos repetidos
         $q = [$pts[0], $pts[1]];
@@ -347,8 +349,8 @@ final class Raster {
         $ini = $cerrado ? 0 : 1;
         $fin = $cerrado ? $n : $n - 1;
         for ($i = $ini; $i < $fin; $i++) {
-            $a = ($i - 1 + $m) % $m;
-            $b = $i % $m;
+            $a = $i === 0 ? $m - 1 : $i - 1;   // (sin %: el JIT de rastreo de PHP 8.6.0 lo compilaba mal)
+            $b = $i >= $m ? $i - $m : $i;
             if ($a >= count($nx) || $b >= count($nx)) continue;
             $vx = $q[2 * $i]; $vy = $q[2 * $i + 1];
             $cruz = $nx[$a] * $ny[$b] - $ny[$a] * $nx[$b];
@@ -358,6 +360,16 @@ final class Raster {
             $p1x = $vx + $s * $nx[$a] * $h; $p1y = $vy + $s * $ny[$a] * $h;
             $p2x = $vx + $s * $nx[$b] * $h; $p2y = $vy + $s * $ny[$b] * $h;
             self::triangulo($vx, $vy, $p1x, $p1y, $p2x, $p2y, $e);
+            if ($join === 0) {
+                // unión en inglete: la punta, si no pasa del límite (largo del inglete / ancho = 1 / cos(ángulo entre normales / 2))
+                $dot = $nx[$a] * $nx[$b] + $ny[$a] * $ny[$b];
+                if ($dot > -1.0 + 1e-9 && 1.0 / sqrt((1.0 + $dot) / 2.0) <= $miter) {
+                    $k = $s * $h / (1.0 + $dot);
+                    $tx = $vx + ($nx[$a] + $nx[$b]) * $k; $ty = $vy + ($ny[$a] + $ny[$b]) * $k;
+                    self::triangulo($vx, $vy, $p1x, $p1y, $tx, $ty, $e);
+                    self::triangulo($vx, $vy, $tx, $ty, $p2x, $p2y, $e);
+                }
+            }
         }
     }
 

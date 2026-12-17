@@ -19,6 +19,7 @@ final class PintorPatron {
         $sx = hypot($M[0] * $this->xstep, $M[1] * $this->xstep);
         $sy = hypot($M[2] * $this->ystep, $M[3] * $this->ystep);
         if ($this->tipoPintura !== 1) { $in->avisos['patrón sin color'] = 'patrón sin color no soportado'; return; }
+        if (max($sx, $sy) > 1024.0 && $in->patronDirecto($this, $e, $eo, $M, $alpha)) return;
         if (max($sx, $sy) > 2048.0) {
             $in->avisos['patrón enorme'] = 'celda de patrón de más de 2048 px: no se dibuja';
             return;

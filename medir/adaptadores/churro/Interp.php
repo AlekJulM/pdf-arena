@@ -417,12 +417,143 @@ final class Interp {
         return [min($p[0], $p[2], $p[4], $p[6]), min($p[1], $p[3], $p[5], $p[7]), max($p[0], $p[2], $p[4], $p[6]), max($p[1], $p[3], $p[5], $p[7])];
     }
 
+
+    /** Trazo de más de un millón de píxeles de ancho (celdas de patrón enormes): ¿queda todo lejos de la ventana? */
+    private function trazoLejano(array $pts, float $w): bool {
+        $rc = $this->st->clip;
+        $X0 = (float)max($rc->x0, $this->L->x0); $Y0 = (float)max($rc->y0, $this->L->y0);
+        $X1 = (float)min($rc->x1, $this->L->x0 + $this->L->w); $Y1 = (float)min($rc->y1, $this->L->y0 + $this->L->h);
+        $m = $w * 5.5 + 8.0; // medio ancho, con holgura para las puntas de las uniones en inglete
+        $n = intdiv(count($pts), 2);
+        for ($i = 0; $i < $n; $i++) {
+            $ax = $pts[2 * $i]; $ay = $pts[2 * $i + 1];
+            $j = $i + 1 < $n ? $i + 1 : $i;
+            $bx = $pts[2 * $j]; $by = $pts[2 * $j + 1];
+            if (min($ax, $bx) > $X1 + $m || max($ax, $bx) < $X0 - $m || min($ay, $by) > $Y1 + $m || max($ay, $by) < $Y0 - $m) continue;
+            // el segmento pasa a menos de $m de la ventana: no es lejano (comprobación conservadora por las esquinas)
+            $dx = $bx - $ax; $dy = $by - $ay;
+            $len = hypot($dx, $dy);
+            if ($len == 0.0) return false;
+            $mn = INF; $mx = -INF;
+            foreach ([[$X0, $Y0], [$X1, $Y0], [$X1, $Y1], [$X0, $Y1]] as [$cx, $cy]) {
+                $d = ($dx * ($cy - $ay) - $dy * ($cx - $ax)) / $len;
+                if ($d < $mn) $mn = $d;
+                if ($d > $mx) $mx = $d;
+            }
+            if (($mn <= 0.0 && $mx >= 0.0) || min(abs($mn), abs($mx)) <= $m) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Patrón de celda enorme (más de ~1000 px): en vez de una textura, el contenido de las pocas teselas que toca
+     * la ventana se dibuja directamente sobre la capa, recortado por el relleno. Las coordenadas de la celda
+     * son relativas a su origen, así que no se pierde precisión aunque midan 1e21 px.
+     * Solo vale para relleno opaco en modo Normal; devuelve false si no puede (y se usa la textura).
+     */
+    public function patronDirecto(PintorPatron $p, array $e, bool $eo, array $M, float $alpha): bool {
+        $st = $this->st;
+        if ($st->bm !== 'Normal' || $alpha < 0.999 || $st->sm !== null || $p->xstep <= 0.0 || $p->ystep <= 0.0 || $this->prof > 60) return false;
+        $inv = self::inv($M);
+        if ($inv === null) return false;
+        [$bx0, $by0, $bx1, $by1] = Raster::caja($e);
+        $rc = $st->clip;
+        $x0 = max((int)floor($bx0), $rc->x0, $this->L->x0); $y0 = max((int)floor($by0), $rc->y0, $this->L->y0);
+        $x1 = min((int)ceil($bx1), $rc->x1, $this->L->x0 + $this->L->w); $y1 = min((int)ceil($by1), $rc->y1, $this->L->y0 + $this->L->h);
+        if ($x1 <= $x0 || $y1 <= $y0) return true;
+        $rf = $this->recorteRelleno($e, $eo, new Recorte($x0, $y0, $x1, $y1, $rc->m, $rc->mx0, $rc->my0, $rc->mw));
+        if ($rf->vacio()) return true;
+        $cx0 = $rf->x0; $cy0 = $rf->y0; $cx1 = $rf->x1; $cy1 = $rf->y1;
+        $esq = [[$cx0, $cy0], [$cx1, $cy0], [$cx1, $cy1], [$cx0, $cy1]];
+        $umin = $vmin = INF; $umax = $vmax = -INF;
+        foreach ($esq as [$x, $y]) {
+            $u = $inv[0] * $x + $inv[2] * $y + $inv[4]; $v = $inv[1] * $x + $inv[3] * $y + $inv[5];
+            $umin = min($umin, $u); $umax = max($umax, $u); $vmin = min($vmin, $v); $vmax = max($vmax, $v);
+        }
+        $bb = $p->bbox; $xs = $p->xstep; $ys = $p->ystep;
+        $i0 = (int)floor(($umin - $bb[2]) / $xs); $i1 = (int)ceil(($umax - $bb[0]) / $xs);
+        $j0 = (int)floor(($vmin - $bb[3]) / $ys); $j1 = (int)ceil(($vmax - $bb[1]) / $ys);
+        if (($i1 - $i0 + 1) * ($j1 - $j0 + 1) > 64) return false;
+        $s = $this->salvar();
+        $base0 = $this->patronBase;
+        $this->prof++;
+        for ($j = $j0; $j <= $j1; $j++) {
+            for ($i = $i0; $i <= $i1; $i++) {
+                $Mt = self::mul([1.0, 0.0, 0.0, 1.0, $i * $xs, $j * $ys], $M);
+                $it = self::inv($Mt);
+                if ($it === null) continue;
+                // la ventana, en el espacio del patrón: ¿dentro del BBox, fuera o cortándolo?
+                $eps = 2.0 / sqrt(abs($Mt[0] * $Mt[3] - $Mt[1] * $Mt[2]));
+                $dentro = true; $fuera = [true, true, true, true];
+                foreach ($esq as [$x, $y]) {
+                    $u = $it[0] * $x + $it[2] * $y + $it[4]; $v = $it[1] * $x + $it[3] * $y + $it[5];
+                    if ($u < $bb[0] + $eps || $u > $bb[2] - $eps || $v < $bb[1] + $eps || $v > $bb[3] - $eps) $dentro = false;
+                    if ($u >= $bb[0]) $fuera[0] = false;
+                    if ($u <= $bb[2]) $fuera[1] = false;
+                    if ($v >= $bb[1]) $fuera[2] = false;
+                    if ($v <= $bb[3]) $fuera[3] = false;
+                }
+                if ($fuera[0] || $fuera[1] || $fuera[2] || $fuera[3]) continue;
+                if ($dentro) { $rct = $rf; }
+                else {
+                    [$pts, $e2] = $this->aristasCaja($Mt, $bb);
+                    $rct = $this->recorteCaja($pts, $e2, $rf);
+                    if ($rct->vacio()) continue;
+                }
+                $n = new Estado();
+                $n->ctm = $Mt;
+                $n->clip = $rct;
+                $this->st = $n;
+                $this->patronBase = $Mt;
+                $this->limpiar();
+                if ($p->recursos !== null) $this->ponerRecursos($p->recursos);
+                $this->flujos([$p->stm]);
+            }
+        }
+        $this->prof--;
+        $this->restaurar($s);
+        $this->patronBase = $base0;
+        return true;
+    }
+
+    /** Recorte que deja pasar la forma de relleno $e dentro de la ventana $rc; con un rectángulo grande no calcula máscara. */
+    private function recorteRelleno(array $e, bool $eo, Recorte $rc): Recorte {
+        if (count($e) !== 16) return $this->recorteDeAristas($e, $eo, $rc);
+        $pts = [$e[0], $e[1], $e[2], $e[3], $e[6], $e[7], $e[10], $e[11]];
+        $area = 0.0;
+        for ($k = 0; $k < 4; $k++) { $l = ($k + 1) % 4; $area += $pts[2 * $k] * $pts[2 * $l + 1] - $pts[2 * $l] * $pts[2 * $k + 1]; }
+        $o = $area >= 0 ? 1.0 : -1.0;
+        $esq = [[$rc->x0, $rc->y0], [$rc->x1, $rc->y0], [$rc->x1, $rc->y1], [$rc->x0, $rc->y1]];
+        $todoDentro = true;
+        for ($k = 0; $k < 4; $k++) {
+            $l = ($k + 1) % 4;
+            $dx = $pts[2 * $l] - $pts[2 * $k]; $dy = $pts[2 * $l + 1] - $pts[2 * $k + 1];
+            $len = hypot($dx, $dy);
+            if ($len == 0.0) return $this->recorteDeAristas($e, $eo, $rc);
+            $dentro = 0; $fuera = 0;
+            foreach ($esq as [$cx, $cy]) {
+                $d = $o * ($dx * ($cy - $pts[2 * $k + 1]) - $dy * ($cx - $pts[2 * $k])) / $len;
+                if ($d >= 2.0) $dentro++;
+                elseif ($d <= -2.0) $fuera++;
+            }
+            if ($fuera === 4) return new Recorte(0, 0, 0, 0); // la ventana entera queda fuera de este lado
+            if ($dentro < 4) $todoDentro = false;
+        }
+        if ($todoDentro) return $rc;
+        return $this->recorteCaja($pts, $e, $rc);
+    }
+
+    /** Entero más cercano, acotado a ±1e9 (un (int) fuera de rango no está definido). */
+    public static function ent(float $v): int {
+        return (int)floor(($v < -1e9 ? -1e9 : ($v > 1e9 ? 1e9 : $v)) + 0.5);
+    }
+
     private function recortar(bool $eo): void {
         $st = $this->st;
         $rc = $st->clip;
         $r = $this->ejesAlineados();
         if ($r !== null) {
-            $nx0 = (int)floor($r[0] + 0.5); $ny0 = (int)floor($r[1] + 0.5); $nx1 = (int)floor($r[2] + 0.5); $ny1 = (int)floor($r[3] + 0.5);
+            $nx0 = self::ent($r[0]); $ny0 = self::ent($r[1]); $nx1 = self::ent($r[2]); $ny1 = self::ent($r[3]);
             $st->clip = new Recorte(max($rc->x0, $nx0), max($rc->y0, $ny0), min($rc->x1, $nx1), min($rc->y1, $ny1), $rc->m, $rc->mx0, $rc->my0, $rc->mw);
             return;
         }
@@ -514,6 +645,7 @@ final class Interp {
             $b = $s + 1 < $ns ? $this->S[$s + 1] : $np;
             $pts = ($b - $a === $np) ? $this->P : array_slice($this->P, $a, $b - $a);
             if (count($pts) < 2) continue;
+            if ($w > 1e6 && $this->trazoLejano($pts, $w)) continue;
             if ($usaGuiones) {
                 $pd = array_map(fn($v) => $v * $escala, $dash[0]);
                 if (count($pd) & 1) $pd = array_merge($pd, $pd);
@@ -521,15 +653,15 @@ final class Interp {
                 for ($i = 0; $i + 3 < count($pts); $i += 2) $largo += hypot($pts[$i + 2] - $pts[$i], $pts[$i + 3] - $pts[$i + 1]);
                 if ($largo / ($per * $escala) > 200000) {
                     $e0 = [];
-                    Raster::trazo($pts, $this->Cl[$s], $w, $st->cap, $st->join, $e0);
+                    Raster::trazo($pts, $this->Cl[$s], $w, $st->cap, $st->join, $e0, $st->miter);
                     array_push($e, ...$e0);
                     continue;
                 }
                 foreach (Raster::guiones($pts, $this->Cl[$s], $pd, $dash[1] * $escala) as $g) {
-                    if (count($g) >= 4) Raster::trazo($g, false, $w, $st->cap, $st->join, $e);
+                    if (count($g) >= 4) Raster::trazo($g, false, $w, $st->cap, $st->join, $e, $st->miter);
                 }
             } else {
-                Raster::trazo($pts, $this->Cl[$s], $w, $st->cap, $st->join, $e);
+                Raster::trazo($pts, $this->Cl[$s], $w, $st->cap, $st->join, $e, $st->miter);
             }
         }
         if (!$e) return;
@@ -617,8 +749,8 @@ final class Interp {
         $ejes = (abs($pts[0] - $pts[2]) < 1e-6 && abs($pts[3] - $pts[5]) < 1e-6 && abs($pts[4] - $pts[6]) < 1e-6 && abs($pts[7] - $pts[1]) < 1e-6)
             || (abs($pts[1] - $pts[3]) < 1e-6 && abs($pts[2] - $pts[4]) < 1e-6 && abs($pts[5] - $pts[7]) < 1e-6 && abs($pts[6] - $pts[0]) < 1e-6);
         if ($ejes) {
-            $x0 = (int)floor(min($pts[0], $pts[2], $pts[4], $pts[6]) + 0.5); $y0 = (int)floor(min($pts[1], $pts[3], $pts[5], $pts[7]) + 0.5);
-            $x1 = (int)floor(max($pts[0], $pts[2], $pts[4], $pts[6]) + 0.5); $y1 = (int)floor(max($pts[1], $pts[3], $pts[5], $pts[7]) + 0.5);
+            $x0 = self::ent(min($pts[0], $pts[2], $pts[4], $pts[6])); $y0 = self::ent(min($pts[1], $pts[3], $pts[5], $pts[7]));
+            $x1 = self::ent(max($pts[0], $pts[2], $pts[4], $pts[6])); $y1 = self::ent(max($pts[1], $pts[3], $pts[5], $pts[7]));
             return new Recorte(max($rc->x0, $x0), max($rc->y0, $y0), min($rc->x1, $x1), min($rc->y1, $y1), $rc->m, $rc->mx0, $rc->my0, $rc->mw);
         }
         return $this->recorteDeAristas($e, false, $rc);
