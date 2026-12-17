@@ -83,6 +83,7 @@ Hasta que el lector sabe cuántas páginas tiene.
 | Ghostscript 10.08.1 | 3 ms | 2 ms | 2 ms | 2 ms | 254 ms | 2 ms | 3 ms | 3 ms | 3 ms |
 | Xpdf 4.06 (un proceso nuevo por paso) | 8 ms | 6 ms | 5 ms | 5 ms | > 5 min | 9 ms | 5 ms | 4 ms | 5 ms |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 2 ms | 2 ms | < 1 ms | < 1 ms | 212 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
+| LaminaPDF 0.1.0 | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 2,3 s | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
 
 ### Dibujar la primera página
 
@@ -99,6 +100,7 @@ Desde que el documento está abierto hasta que la página 1 está dibujada.
 | Ghostscript 10.08.1 | > 5 min | 30,4 s | > 5 min | 1 min 37 s | 10,4 s | 15 ms | > 5 min | 176 ms | > 5 min |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | 52,3 s | [N/A](#mediciones-de-referencia "Out of memory") | [N/A](#mediciones-de-referencia "Out of memory") | > 5 min | > 5 min | > 5 min | 134 ms | 4 min 41 s |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | > 5 min | 18,6 s | 10,9 s | 10,6 s | 40,6 s | > 5 min | 37,4 s | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (262 ms)") | 3 min 42 s |
+| LaminaPDF 0.1.0 | 1,9 s | 6,2 s | 3,2 s | 1,1 s | 140 ms | 7 ms | 4,9 s | 11 ms | 1,1 s |
 
 ### Memoria máxima
 
@@ -115,6 +117,7 @@ Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera p�
 | Ghostscript 10.08.1 | ≥ 22 MB | 24 MB | ≥ 4,9 GB | 87 MB | 199 MB | 26 MB | ≥ 25 MB | 25 MB | ≥ 1,1 GB |
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 61 MB | 16 MB | 4,2 GB | 1,1 GB | ≥ 255 MB | ≥ 1,5 GB | ≥ 36 MB | 16 MB | 262 MB |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | ≥ 39 MB | 2,5 GB | 846 MB | 1,2 GB | 231 MB | ≥ 8 MB | 13 MB | 7 MB | 46 MB |
+| LaminaPDF 0.1.0 | 49 MB | 2,7 GB | 581 MB | 438 MB | 597 MB | 12 MB | 33 MB | 26 MB | 164 MB |
 
 ### CPU
 
@@ -131,6 +134,7 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 | Ghostscript 10.08.1 | ≥ 4 min 58 s | 30,1 s | ≥ 4 min 50 s | 1 min 36 s | 10,7 s | 45 ms | ≥ 4 min 58 s | 203 ms | ≥ 4 min 54 s |
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 5 min 4 s | 52,0 s | 4,9 s | 416 ms | ≥ 4 min 58 s | ≥ 6 min 2 s | ≥ 4 min 58 s | 177 ms | 4 min 28 s |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | ≥ 4 min 58 s | 18,5 s | 10,8 s | 10,6 s | 40,6 s | ≥ 4 min 58 s | 37,1 s | 265 ms | 3 min 35 s |
+| LaminaPDF 0.1.0 | 10,0 s | 28,9 s | 8,9 s | 2,4 s | 2,6 s | 61 ms | 27,4 s | 57 ms | 5,9 s |
 
 ### Saltar a una página (infinito)
 
@@ -147,6 +151,7 @@ Abrir el documento y dibujar directamente una página lejana, sin pasar por la p
 | Ghostscript 10.08.1 | [N/A](#mediciones-de-referencia "No pasa de la página 340 del árbol de páginas. GPL Ghostscript 10.08.1: Unrecoverable error, exit code 255") | [N/A](#mediciones-de-referencia "No pasa de la página 340 del árbol de páginas. GPL Ghostscript 10.08.1: Unrecoverable error, exit code 255") |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | > 5 min |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 3 min 38 s · 1,3 GB | 3 min 44 s · 1,3 GB |
+| LaminaPDF 0.1.0 | 134 ms · 597 MB | 127 ms · 596 MB |
 
 ### Zoom profundo (babel)
 
@@ -163,6 +168,7 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 | Ghostscript 10.08.1 | [N/A](#mediciones-de-referencia "Página en blanco (9 ms)") |
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | [N/A](#mediciones-de-referencia "Overly large image") |
+| LaminaPDF 0.1.0 | 85 ms · 186 MB |
 
 ### Lo que dibuja cada lector
 
@@ -170,5 +176,5 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 
-Para repetir las mediciones: `python3 generar.py todos --semilla 860008013`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
+Para repetir las mediciones: `python3 generar.py todos --semilla 860008013`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los núcleos. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 <!-- arena:fin -->
