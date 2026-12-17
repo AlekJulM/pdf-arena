@@ -54,8 +54,14 @@ Cada monstruo ataca un punto débil distinto:
   ovillo     Un único path relleno con un millón de aristas que cruzan la página de
              lado a lado y se cortan entre sí.
 
+Cada vez que se ejecuta, los escribe de otra forma equivalente, según una semilla: otros nombres
+de recursos, otro orden de claves, otros operadores, los mismos números escritos de otra manera,
+contenidos partidos... El dibujo es siempre el mismo. Así un lector no puede hacerse el listo
+reconociendo cómo está escrito el fichero. La semilla queda en un comentario al principio del PDF.
+
 Uso:
   python3 generar.py todos
+  python3 generar.py todos --semilla 123    # para repetir unos PDFs concretos
   python3 generar.py fractal --profundidad 11
   python3 generar.py abismo --niveles 10
   python3 generar.py gigapixel --lado 46341
@@ -69,13 +75,268 @@ Uso:
 Sin dependencias salvo numpy.
 """
 import argparse
+import itertools
 import math
 import os
+import random
+import re
+import secrets
 import sys
 import time
 import zlib
+from decimal import Decimal
 
 import numpy as np
+
+
+# --------------------------------------------------------------------------
+# Pluma: el mismo dibujo, escrito de otra forma
+# --------------------------------------------------------------------------
+RECURSOS = ("F", "Fr", "F1", "G0", "G1", "G2", "G3", "Sh", "Sh0", "M", "S1", "S2", "GA", "GB", "P", "A", "B", "Im")
+GEOMETRIA = ("/MediaBox", "/BBox", "/Coords", "/Domain", "/Range", "/Matrix", "/Decode")
+
+
+class Pluma:
+    """
+    Escribe contenidos, diccionarios y funciones PostScript de formas distintas pero equivalentes
+    según la especificación, elegidas con una semilla. No toca la geometría, ni los colores, ni el
+    orden de lo que se solapa: cambia cómo está escrito el PDF, nunca lo que hay que ver.
+
+    En los textos puede haber huecos de str.format, como {0:.4f}: así se fabrican plantillas
+    para los monstruos con millones de elementos.
+    """
+    TROZOS = re.compile(r"\((?:[^()\\]|\\.)*\)|<<|>>|<[0-9A-Fa-f\s]*>|[\[\]]|/[^\s\[\]<>()/]+|\{[^}]*\}|[^\s\[\]<>()/{]+")
+
+    def __init__(self, semilla, monstruo):
+        self.semilla = semilla
+        self.r = random.Random(f"{semilla}:{monstruo}")
+        letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        usados = set(RECURSOS)
+        self.alias = {}
+        for n in RECURSOS:
+            while True:
+                a = self.r.choice(letras) + "".join(self.r.choices(letras + "0123456789", k=self.r.randint(1, 5)))
+                if a not in usados:
+                    break
+            usados.add(a)
+            self.alias["/" + n] = "/" + a
+
+    def si(self, p=0.5):
+        return self.r.random() < p
+
+    # ---- piezas
+    def numero(self, t, real=True):
+        """Otra forma de escribir exactamente el mismo número."""
+        if t[0] == "{":
+            return t + "0" if t.endswith("f}") and self.si(0.3) else t
+        signo, cifras = (t[0], t[1:]) if t[0] in "+-" else ("", t)
+        if not re.fullmatch(r"\d+\.?\d*|\.\d+", cifras) or len(cifras) > 15:
+            return t
+        if "." not in cifras:
+            if real and self.si(0.3):
+                cifras += self.r.choice([".", ".0", ".00"])
+        else:
+            if self.si():
+                cifras = cifras.rstrip("0")
+            elif self.si():
+                cifras += "0"
+            if self.si() and cifras.startswith("0.") and len(cifras) > 2:
+                cifras = cifras[1:]
+        if not signo and self.si(0.1):
+            signo = "+"
+        return signo + cifras
+
+    def unir(self, trozos, sobrio=False):
+        """Une los trozos con los separadores que admite la sintaxis."""
+        sal, previo = [], "["
+        for t in trozos:
+            if previo[-1] in "[]<>()" or t[0] in "[]<>()/":
+                s = self.r.choice(("", " ")) if previo != "[" or sal else ""
+            else:
+                s = " "
+            if s or t[0] == "/":
+                x = self.r.random()
+                if x < 0.12:
+                    s = "\n"
+                elif x < 0.2 and not sobrio:
+                    s = self.r.choice(("  ", "\t", "\r\n", " \n  "))
+                elif x < 0.21 and not sobrio:
+                    s = f" %{self.r.randrange(10 ** 6)}\n"
+            sal.append(s + t)
+            previo = t
+        return "".join(sal)
+
+    # ---- diccionarios
+    def dic(self, texto):
+        """Un objeto PDF con las claves en otro orden y los recursos con otros nombres."""
+        trozos = self.TROZOS.findall(texto)
+        pos = 0
+
+        def valor(clave):
+            nonlocal pos
+            t = trozos[pos]
+            pos += 1
+            if t == "<<":
+                pares = []
+                while trozos[pos] != ">>":
+                    k = trozos[pos]
+                    pos += 1
+                    pares.append([self.alias.get(k, k)] + valor(k))
+                pos += 1
+                self.r.shuffle(pares)
+                return ["<<"] + [x for par in pares for x in par] + [">>"]
+            if t == "[":
+                sal = [t]
+                while trozos[pos] != "]":
+                    sal += valor(clave)
+                pos += 1
+                return sal + ["]"]
+            if pos + 1 < len(trozos) and trozos[pos + 1] == "R":
+                pos += 2
+                return [t, trozos[pos - 2], "R"]
+            if clave in GEOMETRIA:
+                return [self.numero(t)]
+            return [t]
+        return self.unir(valor(None))
+
+    def dic_rapido(self, pares):
+        """Como dic(), para millones de objetos sencillos: pares (clave, valor) ya escritos."""
+        self.r.shuffle(pares)
+        s = self.r.choice((" ", "\n", "", " "))
+        return ("<<" + s + s.join([k + v if v[0] in "/[(<" and not s else k + " " + v for k, v in pares])
+                + s + ">>").encode("latin-1")
+
+    # ---- contenidos
+    def rect(self, x, y, w, h, x2=None, y2=None):
+        """Un rectángulo como `re` o con sus cuatro vértices, que según la especificación es lo mismo."""
+        if x2 is None:
+            x2, y2 = (format(Decimal(a) + Decimal(b), "f") for a, b in ((x, w), (y, h)))
+        if self.si():
+            return [([x, y, w, h], "re")]
+        v = [(x, y), (x2, y), (x2, y2), (x, y2)]
+        i = self.r.randrange(4)
+        v = v[i:] + v[:i]
+        if self.si():
+            v.reverse()
+        return [(list(v[0]), "m")] + [(list(p), "l") for p in v[1:]] + [([], "h")]
+
+    def operaciones(self, texto):
+        ops, args, nivel = [], [], 0
+        for t in self.TROZOS.findall(texto):
+            nivel += (t == "[") - (t == "]")
+            if nivel or t[0] in "/(<[]{+-.0123456789":
+                args.append(t)
+            else:
+                ops.append((args, t))
+                args = []
+        if args:
+            raise ValueError(f"operandos sin operador: {args[:5]}")
+        return ops
+
+    def matriz(self, args):
+        """Una `cm` como producto exacto de dos."""
+        lineal, (tx, ty) = args[:4], args[4:]
+        fijos = not any("{" in t for t in args)
+        if lineal == ["1", "0", "0", "1"]:
+            if fijos and self.si():
+                a, b = self.r.randint(-99, 99), self.r.randint(-99, 99)
+                return [(["1", "0", "0", "1", str(a), str(b)], "cm"),
+                        (["1", "0", "0", "1", format(Decimal(tx) - a, "f"), format(Decimal(ty) - b, "f")], "cm")]
+        elif (tx, ty) != ("0", "0") and self.si():
+            return [(["1", "0", "0", "1", tx, ty], "cm"), (lineal + ["0", "0"], "cm")]
+        elif fijos and self.si():
+            return [(["2", "0", "0", "2", "0", "0"], "cm"),
+                    ([format(Decimal(t) / 2, "f") for t in args], "cm")]
+        return [(args, "cm")]
+
+    def variar(self, ops):
+        sal = []
+        for args, op in ops:
+            fijos = not any("{" in t for t in args)
+            if op == "cm":
+                sal += self.matriz(args)
+            elif op == "re" and fijos:
+                sal += self.rect(*args)
+            elif op in ("rg", "RG") and self.si():
+                may = op == "RG"
+                sal += [(["/DeviceRGB"], "CS" if may else "cs"),
+                        (args, self.r.choice(("SC", "SCN") if may else ("sc", "scn")))]
+            elif op == "Td" and sal[-1][1] == "Tf" and self.si(0.3):
+                fuente, cuerpo = sal.pop()[0]
+                sal += [([fuente, "1"], "Tf"), ([cuerpo, "0", "0", cuerpo] + args, "Tm")]
+            elif op == "Td" and sal[-1][1] in ("Tf", "BT") and self.si():
+                sal.append((["1", "0", "0", "1"] + args, "Tm"))
+            elif op == "Tj":
+                t = args[0]
+                if fijos and self.si(0.4):
+                    t = "<" + t[1:-1].encode("latin-1").hex() + ">"
+                sal.append((["[", t, "]"], "TJ") if self.si(0.4) else ([t], "Tj"))
+            elif op == "d" and self.si():
+                sal.append((["["] + 2 * args[1:args.index("]")] + args[args.index("]"):], "d"))
+            elif op == "f" and sal and sal[-1][1] == "h" and self.si():
+                sal[-1] = (args, "f")  # rellenar ya cierra el path
+            elif op == "S" and sal and sal[-1][1] == "h" and self.si():
+                sal[-1] = (args, "s")
+            else:
+                sal.append((args, op))
+        return sal
+
+    def escribir(self, ops, sobrio=False):
+        trozos = []
+        for args, op in ops:
+            enteros = op in ("J", "j")
+            trozos += [self.alias.get(t, t) if t[0] == "/" else t if enteros or t[0] in "[](<" else self.numero(t)
+                       for t in args]
+            trozos.append(op)
+        return self.unir(trozos, sobrio)
+
+    def contenido(self, texto, sobrio=False):
+        """Un contenido completo, equilibrado en q/Q, escrito de otra forma."""
+        ops = self.variar(self.operaciones(texto))
+        if not sobrio and self.si():
+            ops = [([], "q")] + ops + [([], "Q")]
+        return self.escribir(ops, sobrio)
+
+    def plantillas(self, n, f):
+        """n formas distintas de una plantilla; f() devuelve cada vez una."""
+        return [f() for _ in range(n)]
+
+    def partir(self, texto, n):
+        """Corta un contenido en n trozos, siempre entre elementos léxicos."""
+        cortes = [m.start() for m in self.TROZOS.finditer(re.sub(r"%[^\n]*\n", lambda m: " " * len(m[0]), texto))][1:]
+        cortes = sorted(self.r.sample(cortes, min(n - 1, len(cortes))))
+        return [texto[a:b] for a, b in zip([0] + cortes, cortes + [len(texto)])]
+
+    # ---- funciones PostScript de tipo 4
+    def postscript(self, texto, p=0.35):
+        """Cambia operadores por otros equivalentes. Nunca deja menos trabajo que el original."""
+        t = re.findall(r"[{}]|[^\s{}]+", texto)
+        num = re.compile(r"[-+]?\d*\.?\d+$")
+        sal, i = [], 0
+        while i < len(t):
+            a, b, c = (t[i:i + 3] + ["", ""])[:3]
+            if num.match(a) and num.match(b) and c == "roll":
+                n, j = int(a), int(b)
+                sal += [a, str(j - n if j > 0 else j + n) if self.si() else b, c]
+                i += 3
+            elif num.match(a) and b in ("add", "mul", "sub", "lt", "ge") and self.si(p):
+                sal += {"add": [a, "exch", "add"], "mul": [a, "exch", "mul"], "sub": [a, "neg", "add"],
+                        "lt": [a, "exch", "gt"], "ge": [a, "exch", "le"]}[b]
+                i += 2
+            elif a in ("add", "mul") and not num.match(t[i - 1]) and self.si(p / 2):
+                sal += ["exch", a]
+                i += 1
+            elif a == "exch" and self.si(p / 2):
+                sal += ["2", self.r.choice(("1", "-1")), "roll"]
+                i += 1
+            elif a == "dup" and self.si(p / 2):
+                sal += self.r.choice((["0", "index"], ["1", "copy"]))
+                i += 1
+            else:
+                # Los operandos de copy, index y roll tienen que seguir siendo enteros.
+                sal.append(self.numero(a, False) if num.match(a) and "." in a else a)
+                i += 1
+        return " ".join(sal)
 
 
 # --------------------------------------------------------------------------
@@ -87,10 +348,14 @@ class PDF:
     obj_c() se empaquetan comprimidos en object streams de K objetos (PDF 1.5) y el
     índice final es un xref stream. Con nbuckets>1 cada objeto cae en un object
     stream elegido al azar, para destruir cualquier localidad.
+
+    Con una Pluma, los diccionarios y contenidos salen escritos de otra forma y la semilla queda
+    en un comentario al principio del fichero, donde la lee la arena.
     """
 
-    def __init__(self, path, version="1.7", objstm=0, nbuckets=1, seed=0):
+    def __init__(self, path, version="1.7", objstm=0, nbuckets=1, seed=0, pluma=None):
         self.path = path
+        self.pluma = pluma
         self.f = open(path, "wb", buffering=16 * 1024 * 1024)
         self.off = []  # int = offset (tipo 1); (stm, idx) = dentro de object stream (tipo 2)
         self.objstm = objstm
@@ -98,13 +363,14 @@ class PDF:
         self.brng = np.random.default_rng(seed)
         self.bpick = iter(())
         self.f.write(b"%PDF-" + version.encode() + b"\n%\xe2\xe3\xcf\xd3\n")
+        if pluma:
+            self.f.write(b"%%semilla %d\n" % pluma.semilla)
 
     def obj_c(self, num, body):
         """Objeto no-stream que puede ir comprimido dentro de un object stream."""
         if not self.objstm:
             return self.obj(num, body)
-        if isinstance(body, str):
-            body = body.encode("latin-1")
+        body = self.codificar(body)
         try:
             b = next(self.bpick)
         except StopIteration:
@@ -143,9 +409,21 @@ class PDF:
         start = self.alloc(k)
         return tuple(range(start, start + k))
 
+    def codificar(self, body):
+        """Los textos pasan por la pluma; los bytes ya vienen escritos."""
+        if isinstance(body, bytes):
+            return body
+        return (self.pluma.dic(body) if self.pluma else body).encode("latin-1")
+
+    def c(self, texto):
+        """Un contenido, escrito por la pluma si la hay."""
+        return self.pluma.contenido(texto) if self.pluma else texto
+
+    def ps(self, texto, p=0.35):
+        return self.pluma.postscript(texto, p) if self.pluma else texto
+
     def obj(self, num, body):
-        if isinstance(body, str):
-            body = body.encode("latin-1")
+        body = self.codificar(body)
         self.off[num - 1] = self.f.tell()
         self.f.write(b"%d 0 obj\n" % num)
         self.f.write(body)
@@ -157,13 +435,34 @@ class PDF:
         self.obj(num, b"<<" + dic.encode("latin-1") + b" /Length %d>>\nstream\n" % len(data)
                  + data + b"\nendstream")
 
+    def contenidos(self, chunks, level=6):
+        """Contenido de una página. Con pluma puede ir repartido en varios streams, que el lector
+        tiene que unir. Devuelve el valor de /Contents y los bytes sin comprimir."""
+        if not self.pluma:
+            num = self.alloc()
+            return f"{num} 0 R", self.stream(num, "", chunks, level=level)[0]
+        n = self.pluma.r.choice((1, 2, 3, 4))
+        if isinstance(chunks, list) and len(chunks) == 1:
+            partes = [[t] for t in self.pluma.partir(chunks[0], n)]
+        else:
+            it = iter(chunks)
+            partes = [itertools.islice(it, self.pluma.r.randint(1, 900)) for _ in range(n - 1)] + [it]
+        refs, total = [], 0
+        for parte in partes:
+            refs.append(self.alloc())
+            total += self.stream(refs[-1], "", parte, level=level)[0]
+        if n == 1 and self.pluma.si():
+            return f"{refs[0]} 0 R", total
+        return "[" + " ".join(f"{k} 0 R" for k in refs) + "]", total
+
     def stream(self, num, dic, chunks, compress=True, level=6):
         """Escribe un stream a partir de un iterable de trozos, con /Length indirecto."""
         lref = self.alloc()
         self.off[num - 1] = self.f.tell()
-        head = f"{num} 0 obj\n<<{dic} /Length {lref} 0 R"
-        head += " /Filter /FlateDecode" if compress else ""
-        head += ">>\nstream\n"
+        dic = f"<<{dic} /Length {lref} 0 R"
+        if compress:
+            dic += " /Filter [/FlateDecode]" if self.pluma and self.pluma.si() else " /Filter /FlateDecode"
+        head = f"{num} 0 obj\n{self.pluma.dic(dic + '>>') if self.pluma else dic + '>>'}\nstream\n"
         self.f.write(head.encode("latin-1"))
         start = self.f.tell()
         raw = 0
@@ -242,17 +541,22 @@ def human(nbytes):
         nbytes /= 1024
 
 
-def mat(scale, deg, cx, cy, child_c=500.0):
+def mat_valores(scale, deg, cx, cy, child_c=500.0):
     """Matriz que escala+rota un hijo de 1000x1000 y pone su centro en (cx, cy)."""
     a = math.radians(deg)
     c, s = math.cos(a) * scale, math.sin(a) * scale
     tx = cx - (c * child_c - s * child_c)
     ty = cy - (s * child_c + c * child_c)
+    return c, s, tx, ty
+
+
+def mat(*args):
+    c, s, tx, ty = mat_valores(*args)
     return f"{c:.6f} {s:.6f} {-s:.6f} {c:.6f} {tx:.4f} {ty:.4f} cm"
 
 
-def rosette(K, cx=500.0, cy=500.0, R=470.0, petals=7, wob=3):
-    """Path cerrado con K curvas Bézier cúbicas."""
+def rosette(K, cx=500.0, cy=500.0, R=470.0, petals=7, wob=3, pluma=None):
+    """Path cerrado con K curvas Bézier cúbicas. Con pluma empieza en otro punto o va en el otro sentido."""
     pts = []
     for i in range(K + 1):
         a = 2 * math.pi * i / K
@@ -273,6 +577,16 @@ def rosette(K, cx=500.0, cy=500.0, R=470.0, petals=7, wob=3):
             f"{cx + r1 * k2 * math.cos(c2a):.3f} {cy + r1 * k2 * math.sin(c2a):.3f} "
             f"{cx + r1 * math.cos(a1):.3f} {cy + r1 * math.sin(a1):.3f} c")
     out.append("h")
+    if pluma:
+        tramos = [c.split()[:6] for c in out[1:-1]]
+        ini = [out[0].split()[:2]] + [c[4:] for c in tramos[:-1]]  # punto inicial de cada tramo
+        i = pluma.r.randrange(K)
+        if pluma.si():
+            orden = [(tramos[j - 1], ini[j - 1]) for j in range(i, i - K, -1)]
+            curvas = [c[2:4] + c[:2] + p for c, p in orden]
+        else:
+            curvas = tramos[i:] + tramos[:i]
+        out = [" ".join(ini[i]) + " m"] + [" ".join(c) + " c" for c in curvas] + ["h"]
     return " ".join(out)
 
 
@@ -288,7 +602,7 @@ def fractal_forms(p, profundidad, curvas):
     """Construye la cadena de Form XObjects del fractal y devuelve el id del nivel superior."""
     fn = p.alloc()
     p.stream(fn, "/FunctionType 4 /Domain [0 1000 0 1000] /Range [0 1 0 1 0 1]",
-             [PS_FUNC], compress=False)
+             [p.ps(PS_FUNC)], compress=False)
     sh = p.alloc()
     p.obj_c(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1000 0 1000] "
                 f"/Function {fn} 0 R >>")
@@ -302,7 +616,7 @@ def fractal_forms(p, profundidad, curvas):
     mform = p.alloc()
     p.stream(mform, "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] "
                     "/Group << /S /Transparency /CS /DeviceGray >> "
-                    f"/Resources << /Shading << /M {msh} 0 R >> >>", ["/M sh"])
+                    f"/Resources << /Shading << /M {msh} 0 R >> >>", [p.c("/M sh")])
 
     gs = p.alloc(4)
     p.obj_c(gs + 0, "<< /Type /ExtGState /ca 0.75 /CA 0.75 /BM /Multiply >>")
@@ -312,11 +626,11 @@ def fractal_forms(p, profundidad, curvas):
     p.obj_c(gs + 3, "<< /Type /ExtGState /ca 0.85 /BM /Luminosity >>")
     gsdict = " ".join(f"/G{i} {gs + i} 0 R" for i in range(4))
 
-    path = rosette(curvas)
+    path, path2 = (rosette(curvas, pluma=p.pluma) for _ in range(2))
     leaf = p.alloc()
     p.stream(leaf, "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] "
                    f"/Resources << /Shading << /Sh0 {sh} 0 R >> >>",
-             [f"q {path} W n /Sh0 sh Q 0.8 w 0.12 0.05 0.25 RG 1 j {path} S"])
+             [p.c(f"q {path} W n /Sh0 sh Q 0.8 w 0.12 0.05 0.25 RG 1 j {path2} S")])
 
     placements = [("G0", 0.5, 2, 250, 250), ("G1", 0.5, -3, 750, 250),
                   ("G3", 0.5, 4, 250, 750), ("G0", 0.5, -2, 750, 750),
@@ -328,21 +642,20 @@ def fractal_forms(p, profundidad, curvas):
         p.stream(f, "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] "
                     "/Group << /S /Transparency /I true /CS /DeviceRGB >> "
                     f"/Resources << /XObject << /F {prev} 0 R >> /ExtGState << {gsdict} >> >>",
-                 [content])
+                 [p.c(content)])
         prev = f
     return prev
 
 
-def gen_fractal(out, profundidad=11, curvas=300):
-    p = PDF(out)
+def gen_fractal(out, profundidad=11, curvas=300, pluma=None):
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     prev = fractal_forms(p, profundidad, curvas)
 
-    contents = p.alloc()
-    p.stream(contents, "", ["q 5 0 0 5 0 0 cm /F Do Q"])
+    contents, _ = p.contenidos([p.c("q 5 0 0 5 0 0 cm /F Do Q")])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 5000 5000] "
                 f"/Group << /S /Transparency /CS /DeviceRGB >> "
-                f"/Resources << /XObject << /F {prev} 0 R >> >> /Contents {contents} 0 R >>")
+                f"/Resources << /XObject << /F {prev} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -359,10 +672,27 @@ def gen_fractal(out, profundidad=11, curvas=300):
 W_ABISMO = 14400.0
 
 
-def abismo_chunks(L, deep, seed=1):
+def abismo_chunks(L, deep, seed=1, pluma=None):
     rng = np.random.default_rng(seed)
     W = W_ABISMO
-    yield "1 J 1 j 0.96 0.95 0.90 rg 0 0 14400 14400 re f\n"
+    pl = pluma
+    c = pl.contenido if pl else lambda t, sobrio=False: t
+    fmt_r = "{0:.4f} {1:.4f} {2:.4f} {2:.4f} re\n"
+    fmt_b = "{0:.3f} {1:.3f} {2:.3f} rg {3:.4f} {4:.4f} m " + \
+        " ".join(f"{{{k}:.4f}} {{{k + 1}:.4f}} l" for k in range(5, 19, 2)) + " h f\n"
+    fmt_t = "BT /F1 {0:.5f} Tf {1:.4f} {2:.4f} Td (Z{3}-{4}-{5}) Tj ET\n"
+    rs, bs, ts = [fmt_r], [fmt_b], [fmt_t]
+    if pl:
+        # {3} y {4} son la esquina opuesta, para escribir el rectángulo con sus vértices
+        esquinas = ["{0:.4f}", "{1:.4f}", "{2:.4f}", "{2:.4f}", "{3:.4f}", "{4:.4f}"]
+        rs = pl.plantillas(60, lambda: pl.escribir(pl.rect(*esquinas), True) + "\n")
+        bs = pl.plantillas(60, lambda: pl.contenido(fmt_b, True) + "\n")
+        ts = pl.plantillas(60, lambda: pl.contenido(fmt_t, True) + "\n")
+    elegir = pl.r.choice if pl else lambda v: v[0]
+
+    def filas(n):
+        return range(n - 1, -1, -1) if pl and pl.si() else range(n)
+    yield c("1 J 1 j 0.96 0.95 0.90 rg 0 0 14400 14400 re f", True) + "\n"
     for lvl in range(L + 1):
         n = 2 ** lvl
         s = W / n
@@ -370,17 +700,18 @@ def abismo_chunks(L, deep, seed=1):
         lw = max(s * 0.004, 0.0005)
         g = 0.15 + 0.6 * lvl / max(L, 1)
         # Todas las manzanas del nivel en UN único path (n*n subpaths)
-        yield f"{lw:.5f} w {g:.3f} {g * 0.8:.3f} {g * 0.6:.3f} RG\n"
-        fmt_r = "%.4f %.4f %.4f %.4f re\n"
-        xs = (np.arange(n) * s + m).tolist()
-        for row in range(n):
+        yield c(f"{lw:.5f} w {g:.3f} {g * 0.8:.3f} {g * 0.6:.3f} RG", True) + "\n"
+        lado = s - 2 * m
+        xs = [(x, round(x, 4) + round(lado, 4)) for x in (np.arange(n) * s + m).tolist()]
+        for row in filas(n):
             y = row * s + m
-            yield "".join([fmt_r % (x, y, s - 2 * m, s - 2 * m) for x in xs])
+            y2 = round(y, 4) + round(lado, 4)
+            f = elegir(rs).format
+            yield "".join([f(x, y, lado, x2, y2) for x, x2 in (reversed(xs) if pl and pl.si() else xs)])
         yield "S\n"
 
         if lvl == L:
             # Un edificio (polígono de 8 vértices, relleno) por celda
-            fmt_b = "%.3f %.3f %.3f rg %.4f %.4f m " + "%.4f %.4f l " * 7 + "h f\n"
             ang = np.arange(8) * (np.pi / 4)
             for row in range(n):
                 cx = (np.arange(n) + 0.5) * s
@@ -390,41 +721,44 @@ def abismo_chunks(L, deep, seed=1):
                 px = cx[:, None] + rad * np.cos(a)
                 py = cy[:, None] + rad * np.sin(a)
                 col = 0.35 + 0.6 * rng.random((n, 3))
+                if pl:  # otro vértice inicial y otro sentido: el mismo polígono
+                    v = np.roll(np.arange(8), pl.r.randrange(8))[::pl.r.choice((1, -1))]
+                    px, py = px[:, v], py[:, v]
                 arr = np.empty((n, 19))
                 arr[:, :3] = col
                 arr[:, 3::2] = px
                 arr[:, 4::2] = py
-                yield "".join([fmt_b % tuple(r) for r in arr.tolist()])
+                f = elegir(bs).format
+                yield "".join([f(*r) for r in arr.tolist()])
 
         # Rótulos: uno por celda en todos los niveles
         fs = s * 0.06
-        yield f"0.05 0.05 0.1 rg\n"
-        fmt_t = "BT /F1 %.5f Tf %.4f %.4f Td (Z%d-%d-%d) Tj ET\n"
-        for row in range(n):
+        yield c("0.05 0.05 0.1 rg", True) + "\n"
+        for row in filas(n):
             y = row * s + m * 2
-            yield "".join([fmt_t % (fs, col * s + m * 2, y, lvl, row, col) for col in range(n)])
+            f = elegir(ts).format
+            yield "".join([f(fs, col * s + m * 2, y, lvl, row, col) for col in range(n)])
 
     # Cadena de zoom hacia la singularidad
     tx, ty = W * 0.6180339887, W * 0.3819660113
-    yield "0.6 0 0 RG 0.6 0 0 rg\n"
+    yield c("0.6 0 0 RG 0.6 0 0 rg", True) + "\n"
     for k in range(L + 1, deep + 1):
         s = W / 2 ** k
         x0 = math.floor(tx / s) * s
         y0 = math.floor(ty / s) * s
         txt = "SINGULARIDAD" if k == deep else f"nivel {k}: celda de {s * 75000 / 72 * 0.0254:.6g} m"
-        yield (f"{s * 0.01:.15f} w {x0:.15f} {y0:.15f} {s:.15f} {s:.15f} re S "
-               f"BT /F1 {s * 0.05:.15f} Tf {x0 + s * 0.05:.15f} {y0 + s * 0.05:.15f} Td ({txt}) Tj ET\n")
+        yield c(f"{s * 0.01:.15f} w {x0:.15f} {y0:.15f} {s:.15f} {s:.15f} re S "
+                f"BT /F1 {s * 0.05:.15f} Tf {x0 + s * 0.05:.15f} {y0 + s * 0.05:.15f} Td ({txt}) Tj ET", True) + "\n"
 
 
-def gen_abismo(out, niveles=10, profundo=32):
-    p = PDF(out)
+def gen_abismo(out, niveles=10, profundo=32, pluma=None):
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     font = p.alloc()
     p.obj(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-    contents = p.alloc()
-    raw, comp = p.stream(contents, "", abismo_chunks(niveles, profundo), level=6)
+    contents, raw = p.contenidos(abismo_chunks(niveles, profundo, pluma=pluma))
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 14400 14400] /UserUnit 75000 "
-                f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {contents} 0 R >>")
+                f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -464,18 +798,18 @@ def gigapixel_chunks(side, rows=128, seed=2):
             print(f"    gigapixel {pct:5.1f}%  ({el:.0f}s)", flush=True)
 
 
-def gen_gigapixel(out, lado=46341):
-    p = PDF(out)
+def gen_gigapixel(out, lado=46341, pluma=None):
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     img = p.alloc()
     raw, comp = p.stream(img, f"/Type /XObject /Subtype /Image /Width {lado} /Height {lado} "
-                              f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true",
+                              f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true"
+                              + (" /Decode [0 1 0 1 0 1]" if pluma and pluma.si() else ""),
                          gigapixel_chunks(lado), level=1)
     pt = lado * 72 / 300  # 300 ppp
-    contents = p.alloc()
-    p.stream(contents, "", [f"q {pt:.2f} 0 0 {pt:.2f} 0 0 cm /Im Do Q"])
+    contents, _ = p.contenidos([p.c(f"q {pt:.2f} 0 0 {pt:.2f} 0 0 cm /Im Do Q")])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {pt:.2f} {pt:.2f}] "
-                f"/Resources << /XObject << /Im {img} 0 R >> >> /Contents {contents} 0 R >>")
+                f"/Resources << /XObject << /Im {img} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -487,7 +821,7 @@ def gen_gigapixel(out, lado=46341):
 # --------------------------------------------------------------------------
 # 4. INFINITO
 # --------------------------------------------------------------------------
-def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objstm=2000, seed=3):
+def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objstm=2000, seed=3, pluma=None):
     """
     Laberinto de páginas:
       1. Árbol de páginas degenerado: cada nodo /Pages contiene una página y el
@@ -502,7 +836,7 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
     rng = np.random.default_rng(seed)
     N = paginas
     n_est = 3 * N + (N // 1000 + 2) + 100  # nodos + páginas + marcadores
-    p = PDF(out, objstm=objstm, nbuckets=max(1, n_est // objstm), seed=seed)
+    p = PDF(out, objstm=objstm, nbuckets=max(1, n_est // objstm), seed=seed, pluma=pluma)
     catalog = p.alloc()
     font = p.alloc()
     p.obj_c(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
@@ -511,7 +845,18 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
     p.obj_c(res, f"<< /XObject << /Fr {top} 0 R >> /Font << /F1 {font} 0 R >> >>")
 
     nodes = p.alloc(N)      # nodo k: /Kids [página k, nodo k+1]
-    base = p.alloc(2 * N)   # página k -> base+2k, contenido -> base+2k+1
+    base = p.alloc(2 * N)   # páginas y contenidos, alternados
+    nodo, pag, cont = range(nodes, nodes + N), range(base, base + 2 * N, 2), range(base + 1, base + 2 * N, 2)
+    cuerpo = ("q {0:.6f} {1:.6f} {2:.6f} {0:.6f} {3:.4f} {4:.4f} cm /Fr Do Q "
+              "0 0 0 rg BT /F1 {5:.2f} Tf {6:.2f} {7:.2f} Td (Pagina {8} de {9}) Tj ET")
+    cuerpos = [cuerpo]
+    if pluma:
+        # Los números de objeto no dicen nada: hay que seguir las referencias.
+        barajar = np.random.default_rng(pluma.r.randrange(2 ** 63))
+        nodo = (barajar.permutation(N) + nodes).tolist()
+        mezcla = (barajar.permutation(2 * N) + base).tolist()
+        pag, cont = mezcla[:N], mezcla[N:]
+        cuerpos = pluma.plantillas(300, lambda: pluma.contenido(cuerpo))
 
     sizes = [(30, 30), (595, 842), (842, 595), (2384, 3370), (14400, 150),
              (150, 14400), (14400, 14400), (200, 200), (612, 792)]
@@ -539,30 +884,36 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
     esc = rng.uniform(0.6, 1.0, N)
 
     t0 = time.time()
+    escribir = pluma.dic_rapido if pluma else lambda pares: ("<< " + " ".join(f"{a} {b}" for a, b in pares) + " >>").encode()
     for k in range(N):
-        node, pg, ct = nodes + k, base + 2 * k, base + 2 * k + 1
-        kids = f"{pg} 0 R {node + 1} 0 R" if k < N - 1 else f"{pg} 0 R"
-        attrs = f" /Parent {node - 1} 0 R" if k else ""
+        node, pg, ct = nodo[k], pag[k], cont[k]
+        pares = [("/Type", "/Pages"), ("/Kids", f"[{pg} 0 R {nodo[k + 1]} 0 R]" if k < N - 1 else f"[{pg} 0 R]"),
+                 ("/Count", str(N - k))]
+        if k:
+            pares.append(("/Parent", f"{nodo[k - 1]} 0 R"))
         if mb_def[k]:
             w, h = sizes[mb_val[k]]
-            attrs += f" /MediaBox [0 0 {w} {h}]"
+            pares.append(("/MediaBox", f"[0 0 {w} {h}]"))
         if rot_def[k]:
-            attrs += f" /Rotate {rot_val[k]}"
+            pares.append(("/Rotate", str(rot_val[k])))
         if k == 0:
-            attrs += f" /Resources {res} 0 R"
-        p.obj_c(node, f"<< /Type /Pages /Kids [{kids}] /Count {N - k}{attrs} >>")
+            pares.append(("/Resources", f"{res} 0 R"))
+        p.obj_c(node, escribir(pares))
 
         w, h = sizes[eff[k]]
-        pattrs = f" /MediaBox [0 0 {w} {h}]" if own[k] else ""
+        pares = [("/Type", "/Page"), ("/Parent", f"{node} 0 R")]
+        if own[k]:
+            pares.append(("/MediaBox", f"[0 0 {w} {h}]"))
         if huge[k]:
-            pattrs += " /UserUnit 75000"
-        p.obj_c(pg, f"<< /Type /Page /Parent {node} 0 R{pattrs} /Contents {ct} 0 R >>")
+            pares.append(("/UserUnit", "75000"))
+        pares.append(("/Contents", f"{ct} 0 R"))
+        p.obj_c(pg, escribir(pares))
 
         m = min(w, h)
         fs = max(m * 0.06, 2)
-        p.small_stream(ct, "", f"q {mat(m / 1000 * esc[k], ang[k], w / 2, h / 2)} /Fr Do Q "
-                               f"0 0 0 rg BT /F1 {fs:.2f} Tf {w * 0.03:.2f} {h * 0.03:.2f} Td "
-                               f"(Pagina {k + 1} de {N}) Tj ET")
+        texto = pluma.r.choice(cuerpos) if pluma else cuerpo
+        c, sn, tx, ty = mat_valores(m / 1000 * esc[k], ang[k], w / 2, h / 2)
+        p.small_stream(ct, "", texto.format(c, sn, -sn, tx, ty, fs, w * 0.03, h * 0.03, k + 1, N))
         if k % 100_000 == 0 and k:
             print(f"    infinito {k:,}/{N:,} páginas ({time.time() - t0:.0f}s)", flush=True)
 
@@ -579,16 +930,19 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
             nxt = f" /Next {ch + c + 1} 0 R" if c < C - 1 else ""
             p.obj_c(ch + c, f"<< /Title (Capitulo {c + 1}) /Parent {oroot} 0 R{prev}{nxt} "
                             f"/First {it + a} 0 R /Last {it + b - 1} 0 R /Count {-(b - a)} "
-                            f"/Dest [{base + 2 * a} 0 R /Fit] >>")
+                            f"/Dest [{pag[a]} 0 R /Fit] >>")
             for i in range(a, b):
-                prev = f" /Prev {it + i - 1} 0 R" if i > a else ""
-                nxt = f" /Next {it + i + 1} 0 R" if i < b - 1 else ""
-                p.obj_c(it + i, f"<< /Title (Pagina {i + 1}) /Parent {ch + c} 0 R{prev}{nxt} "
-                                f"/Dest [{base + 2 * i} 0 R /Fit] >>")
+                pares = [("/Title", f"(Pagina {i + 1})"), ("/Parent", f"{ch + c} 0 R")]
+                if i > a:
+                    pares.append(("/Prev", f"{it + i - 1} 0 R"))
+                if i < b - 1:
+                    pares.append(("/Next", f"{it + i + 1} 0 R"))
+                pares.append(("/Dest", f"[{pag[i]} 0 R /Fit]"))
+                p.obj_c(it + i, escribir(pares))
         p.obj_c(oroot, f"<< /Type /Outlines /First {ch} 0 R /Last {ch + C - 1} 0 R /Count {C} >>")
         outl = f" /Outlines {oroot} 0 R /PageMode /UseOutlines"
 
-    p.obj(catalog, f"<< /Type /Catalog /Pages {nodes} 0 R{outl} >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {nodo[0]} 0 R{outl} >>")
     size = p.close(catalog)
     print(f"  infinito: {N:,} páginas en un árbol de profundidad {N:,} ({int(huge.sum())} de 381 km), "
           f"fractal de {5 ** fractal_pagina:,} rosetas por página, "
@@ -616,29 +970,31 @@ def mesh_chunks(G, variant, rows=100):
         yield a.tobytes()
 
 
-def gen_malla(out, rejilla=3000):
+def gen_malla(out, rejilla=3000, pluma=None):
     G = rejilla
-    p = PDF(out)
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
+    # La escala 4 de la página se puede repartir entre la matriz y /Decode.
+    k1, k2 = (pluma.r.choice((1, 2, 4)), pluma.r.choice((1, 2, 4))) if pluma else (1, 1)
+    e1, e2 = 4 // k1, 4 // k2
     shd = "/ShadingType 5 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 " \
-          f"/VerticesPerRow {G} /Decode [-200 1200 -200 1200 0 1 0 1 0 1]"
+          f"/VerticesPerRow {G}"
     s1, s2 = p.ids(2)
-    raw1, _ = p.stream(s1, shd, mesh_chunks(G, 0))
-    raw2, _ = p.stream(s2, shd, mesh_chunks(G, 1))
+    raw1, _ = p.stream(s1, f"{shd} /Decode [{-200 * k1} {1200 * k1} {-200 * k1} {1200 * k1} 0 1 0 1 0 1]", mesh_chunks(G, 0))
+    raw2, _ = p.stream(s2, f"{shd} /Decode [{-200 * k2} {1200 * k2} {-200 * k2} {1200 * k2} 0 1 0 1 0 1]", mesh_chunks(G, 1))
     mform = p.alloc()
     p.stream(mform, "/Type /XObject /Subtype /Form /BBox [0 0 4000 4000] "
                     "/Group << /S /Transparency /CS /DeviceRGB >> "
-                    f"/Resources << /Shading << /S1 {s1} 0 R >> >>", ["4 0 0 4 0 0 cm /S1 sh"])
+                    f"/Resources << /Shading << /S1 {s1} 0 R >> >>", [p.c(f"{e1} 0 0 {e1} 0 0 cm /S1 sh")])
     ga, gb = p.ids(2)
     p.obj(ga, "<< /Type /ExtGState /BM /Normal >>")
     p.obj(gb, f"<< /Type /ExtGState /BM /Hue /ca 0.8 /SMask << /Type /Mask /S /Luminosity "
               f"/G {mform} 0 R >> >>")
-    contents = p.alloc()
-    p.stream(contents, "", ["q /GA gs 4 0 0 4 0 0 cm /S1 sh Q q /GB gs 4 0 0 4 0 0 cm /S2 sh Q"])
+    contents, _ = p.contenidos([p.c(f"q /GA gs {e1} 0 0 {e1} 0 0 cm /S1 sh Q q /GB gs {e2} 0 0 {e2} 0 0 cm /S2 sh Q")])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 4000 4000] "
                 f"/Group << /S /Transparency /CS /DeviceRGB >> "
                 f"/Resources << /Shading << /S1 {s1} 0 R /S2 {s2} 0 R >> "
-                f"/ExtGState << /GA {ga} 0 R /GB {gb} 0 R >> >> /Contents {contents} 0 R >>")
+                f"/ExtGState << /GA {ga} 0 R /GB {gb} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -667,7 +1023,7 @@ def babel_tono(k, v):
     return k * 0.17 + v * 0.4
 
 
-def gen_babel(out, pisos=42):
+def gen_babel(out, pisos=42, pluma=None):
     """
     Patrones de mosaico anidados: la celda de cada nivel se llena entera con los patrones del
     nivel siguiente (10x10 celdas, giradas) y encima lleva una torre. 100^pisos celdas.
@@ -678,26 +1034,31 @@ def gen_babel(out, pisos=42):
     nivel, en el cielo de una celda: ahí se puede ampliar sin límite, siempre aparecen torres
     nuevas y el dibujo correcto sigue siendo calculable.
     """
-    p = PDF(out)
+    p = PDF(out, pluma=pluma)
     catalog, pages, page1, page2 = p.ids(4)
     pats = p.alloc(2 * pisos)  # nivel k, variante v -> pats + 2k + v
     ox, oy = BABEL_ORIGEN
     caja = f"{-ox} {-oy} {100 - ox} {100 - oy}"
-    torre = " ".join("%d %d %d %d re" % r for r in BABEL_TORRE)
+
+    def torre():  # las piezas no se solapan: su orden da igual
+        return " ".join("%d %d %d %d re" % r for r in
+                        (pluma.r.sample(BABEL_TORRE, len(BABEL_TORRE)) if pluma else BABEL_TORRE))
 
     def patron(num, k, v, matriz):
         # La celda del último nivel es lisa; las demás se llenan con los patrones siguientes.
         if k < pisos - 1:
             res = f"<< /Pattern << /A {pats + 2 * k + 2} 0 R /B {pats + 2 * k + 3} 0 R >> >>"
-            fondo = (f"/Pattern cs /A scn {-ox} {-oy} 50 100 re f "
-                     f"/B scn {50 - ox} {-oy} 50 100 re f")
+            mitades = [f"/A scn {-ox} {-oy} 50 100 re f", f"/B scn {50 - ox} {-oy} 50 100 re f"]
+            if pluma and pluma.si():
+                mitades.reverse()
+            fondo = "/Pattern cs " + " ".join(mitades)
         else:
             res = "<< >>"
             fondo = f"1 1 1 rg {-ox} {-oy} 100 100 re f"
         p.stream(num, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2 "
                       f"/BBox [{caja}] /XStep 100 /YStep 100 /Matrix [{matriz}] /Resources {res}",
-                 [f"{fondo} 1 0 0 1 {-ox} {-oy} cm {tono(babel_tono(k, v))} rg {torre} f "
-                  f"{tono(babel_tono(k, v) + 0.5, 0.35)} RG 3 w 1.5 1.5 97 97 re S"])
+                 [p.c(f"{fondo} 1 0 0 1 {-ox} {-oy} cm {tono(babel_tono(k, v))} rg {torre()} f "
+                      f"{tono(babel_tono(k, v) + 0.5, 0.35)} RG 3 w 1.5 1.5 97 97 re S")])
 
     for k in range(pisos):
         # Nivel 0: celdas de 60 pt en la página. Los demás: 1/10 de la celda que los contiene.
@@ -711,10 +1072,9 @@ def gen_babel(out, pisos=42):
     patron(cerca, 0, 0, f"{e} 0 0 {e} 0 0")
 
     for pg, pat in ((page1, pats), (page2, cerca)):
-        contents = p.alloc()
-        p.stream(contents, "", ["/Pattern cs /P scn -300 -300 600 600 re f"])
+        contents, _ = p.contenidos([p.c("/Pattern cs /P scn -300 -300 600 600 re f")])
         p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [-300 -300 300 300] "
-                  f"/Resources << /Pattern << /P {pat} 0 R >> >> /Contents {contents} 0 R >>")
+                  f"/Resources << /Pattern << /P {pat} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page1} 0 R {page2} 0 R] /Count 2 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -732,20 +1092,29 @@ ORACULO_PASO = ("2 copy dup mul exch dup mul add 4 lt {2 copy mul 2 mul 3 1 roll
                 "exch sub 4 index add exch 3 index add 3 -1 roll 1 add 3 1 roll} if\n")
 
 
-def gen_oraculo(out, iteraciones=10_000):
+def gen_oraculo(out, iteraciones=10_000, pluma=None):
     """
     Conjunto de Mandelbrot calculado por el propio PDF: un sombreado tipo 1 cuya función
     PostScript (tipo 4, un lenguaje sin bucles) lleva desenrolladas todas las iteraciones.
     """
-    p = PDF(out)
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     x0, x1, y0, y1 = ORACULO_DOM
     fn = p.alloc()
 
+    # Con pluma, cada iteración sale de una de ocho formas equivalentes del mismo paso. Pocos cambios
+    # en cada una, porque casi todos añaden operadores y la dificultad no debe depender de la semilla.
+    pasos = [p.ps(ORACULO_PASO, 0.1) + "\n" for _ in range(8)] if pluma else [ORACULO_PASO]
+    ops = 0
+
     def codigo():
+        nonlocal ops
         yield "{ 0 0 0\n"
         for i in range(0, iteraciones, 1000):
-            yield ORACULO_PASO * min(1000, iteraciones - i)
+            n = min(1000, iteraciones - i)
+            trozo = "".join(pluma.r.choices(pasos, k=n)) if pluma else ORACULO_PASO * n
+            ops += len(trozo.replace("{", " ").replace("}", " ").split())
+            yield trozo
         yield (f"pop pop 3 1 roll pop pop dup {iteraciones} ge {{pop 0 0 0}} "
                "{sqrt 40 mul dup sin 1 add 2 div exch dup 50 add sin 1 add 2 div exch 110 add sin 1 add 2 div} ifelse }")
     raw, _ = p.stream(fn, f"/FunctionType 4 /Domain [{x0} {x1} {y0} {y1}] /Range [0 1 0 1 0 1]", codigo(), level=9)
@@ -753,14 +1122,12 @@ def gen_oraculo(out, iteraciones=10_000):
     e = 1000 / (x1 - x0)
     p.obj(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [{x0} {x1} {y0} {y1}] "
               f"/Matrix [{e:.10f} 0 0 {e:.10f} {-x0 * e:.10f} {-y0 * e:.10f}] /Function {fn} 0 R >>")
-    contents = p.alloc()
-    p.stream(contents, "", ["/Sh sh"])
+    contents, _ = p.contenidos([p.c("/Sh sh")])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 1000 1000] "
-                f"/Resources << /Shading << /Sh {sh} 0 R >> >> /Contents {contents} 0 R >>")
+                f"/Resources << /Shading << /Sh {sh} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
-    ops = iteraciones * len(ORACULO_PASO.replace("{", " ").replace("}", " ").split())
     print(f"  oraculo: función PostScript de {iteraciones:,} iteraciones y {ops:,} operadores "
           f"({human(raw)} sin comprimir) que se evalúa en cada píxel; fichero {human(size)}")
 
@@ -776,30 +1143,30 @@ def guiones_tinta(i, n, fam):
     return 0.5 + 0.45 * math.sin(2 * math.pi * (i / n) * (3 + 2 * fam))
 
 
-def gen_guiones(out, lineas=1000, periodo=2e-6):
+def gen_guiones(out, lineas=1000, periodo=2e-6, pluma=None):
     """
     Tres familias de líneas gruesas que tapizan la página, discontinuas con un periodo de
     millonésimas de punto. Lo que se ve es la proporción de guion y hueco de cada línea.
     """
-    p = PDF(out)
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     W, L = W_ABISMO, W_ABISMO * 1.5
     n = lineas // len(GUIONES_FAMILIAS)
-    contents = p.alloc()
     ops = ["0 J"]
     for f, (ang, color) in enumerate(GUIONES_FAMILIAS):
         a = math.radians(ang)
         c, s = math.cos(a), math.sin(a)
         ancho = L / n
         ops.append(f"q {c:.10f} {s:.10f} {-s:.10f} {c:.10f} {W / 2:g} {W / 2:g} cm {color} RG {ancho:.4f} w")
-        for i in range(n):
+        # Las líneas de una familia no se solapan y son del mismo color: su orden da igual.
+        for i in (pluma.r.sample(range(n), n) if pluma else range(n)):
             y = -L / 2 + (i + 0.5) * ancho
             on = periodo * guiones_tinta(i, n, f)
             ops.append(f"[{on:.12f} {periodo - on:.12f}] 0 d {-L / 2:g} {y:.4f} m {L / 2:g} {y:.4f} l S")
         ops.append("Q")
-    p.stream(contents, "", ["\n".join(ops)])
+    contents, _ = p.contenidos([p.c("\n".join(ops))])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {W:g} {W:g}] "
-                f"/Resources << >> /Contents {contents} 0 R >>")
+                f"/Resources << >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -826,21 +1193,40 @@ def ovillo_agujas(n):
     return np.stack([a - normal, b, a + normal], 1) + C
 
 
-def gen_ovillo(out, agujas=333_334):
+def gen_ovillo(out, agujas=333_334, pluma=None):
     """Un único path relleno con un millón de aristas que cruzan la página y se cortan entre sí."""
-    p = PDF(out)
+    p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
-    contents = p.alloc()
-    v = ovillo_agujas(agujas).reshape(-1, 6)
+    v = ovillo_agujas(agujas)
+    fmt = "{0:.4f} {1:.4f} m {2:.4f} {3:.4f} l {4:.4f} {5:.4f} l h\n"
+    fmts, paso = [fmt], 20_000
+    if pluma:
+        # Otra aguja y otro vértice inicial, y quizá el otro sentido, pero el mismo en todas: si no,
+        # con la regla de relleno no nula unas agujas borrarían a otras.
+        v = np.roll(v, pluma.r.randrange(agujas), axis=0)
+        if pluma.si():
+            v = v[::-1]
+        if pluma.si():
+            v = v[:, ::-1]
+        paso = 500
+
+        def plantilla():
+            t = pluma.contenido(fmt + "f", True).rstrip()
+            return t[:-1] + "\n"  # sin la f final: es un único path
+        fmts = pluma.plantillas(60, plantilla)
 
     def trozos():
-        yield "0.1 0.1 0.35 rg\n"
-        for i in range(0, agujas, 20_000):
-            yield "".join(["%.4f %.4f m %.4f %.4f l %.4f %.4f l h\n" % tuple(r) for r in v[i:i + 20_000].tolist()])
+        yield (pluma.contenido("0.1 0.1 0.35 rg", True) if pluma else "0.1 0.1 0.35 rg") + "\n"
+        for i in range(0, agujas, paso):
+            w = v[i:i + paso]
+            if pluma:
+                w = np.roll(w, pluma.r.randrange(3), axis=1)
+            f = (pluma.r.choice(fmts) if pluma else fmt).format
+            yield "".join([f(*r) for r in w.reshape(-1, 6).tolist()])
         yield "f\n"
-    raw, _ = p.stream(contents, "", trozos())
+    contents, raw = p.contenidos(trozos())
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 14400 14400] "
-                f"/Resources << >> /Contents {contents} 0 R >>")
+                f"/Resources << >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -870,7 +1256,10 @@ def main():
     ap.add_argument("--lineas", type=int, default=1000, help="guiones: número de líneas")
     ap.add_argument("--periodo", type=float, default=2e-6, help="guiones: guion + hueco, en puntos")
     ap.add_argument("--agujas", type=int, default=333_334, help="ovillo: triángulos (3 aristas cada uno)")
+    ap.add_argument("--semilla", type=int, help="cómo se escriben los PDFs (por defecto, una nueva al azar)")
     a = ap.parse_args()
+    semilla = secrets.randbelow(10 ** 9) if a.semilla is None else a.semilla
+    print(f"Semilla {semilla} (para repetirlos: --semilla {semilla})")
     os.makedirs(a.out, exist_ok=True)
 
     todo = ["fractal", "babel", "oraculo", "guiones", "ovillo", "abismo", "malla", "infinito",
@@ -879,24 +1268,25 @@ def main():
         path = os.path.join(a.out, f"singularidad_{m}{a.sufijo}.pdf")
         print(f"Generando {path} ...", flush=True)
         t = time.time()
+        pluma = Pluma(semilla, m)
         if m == "fractal":
-            gen_fractal(path, a.profundidad, a.curvas)
+            gen_fractal(path, a.profundidad, a.curvas, pluma)
         elif m == "abismo":
-            gen_abismo(path, a.niveles, a.profundo)
+            gen_abismo(path, a.niveles, a.profundo, pluma=pluma)
         elif m == "gigapixel":
-            gen_gigapixel(path, a.lado)
+            gen_gigapixel(path, a.lado, pluma=pluma)
         elif m == "infinito":
-            gen_infinito(path, a.paginas, not a.sin_marcadores, a.fractal_pagina, a.objstm)
+            gen_infinito(path, a.paginas, not a.sin_marcadores, a.fractal_pagina, a.objstm, pluma=pluma)
         elif m == "malla":
-            gen_malla(path, a.rejilla)
+            gen_malla(path, a.rejilla, pluma=pluma)
         elif m == "babel":
-            gen_babel(path, a.pisos)
+            gen_babel(path, a.pisos, pluma=pluma)
         elif m == "oraculo":
-            gen_oraculo(path, a.iteraciones)
+            gen_oraculo(path, a.iteraciones, pluma=pluma)
         elif m == "guiones":
-            gen_guiones(path, a.lineas, a.periodo)
+            gen_guiones(path, a.lineas, a.periodo, pluma=pluma)
         elif m == "ovillo":
-            gen_ovillo(path, a.agujas)
+            gen_ovillo(path, a.agujas, pluma=pluma)
         print(f"  ({time.time() - t:.1f}s)", flush=True)
 
 

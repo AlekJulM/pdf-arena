@@ -16,21 +16,24 @@ Historia breve:
 - **Nunca rebajar la dificultad.** No crear variantes "para que al menos renderice algo". Por eso se borró `malla_1000`, una malla de 1000×1000 que Poppler sí dibujaba.
 - **Todo debe ser PDF válido** según la especificación. Nada de ficheros corruptos ni xref rotas: la tortura tiene que ser legal.
 - Cada monstruo ataca **un punto débil distinto** del visor.
+- **La arena solo mide PDFs con semilla** (decidido el 16-12-2026, tras el PR de El Puntillista, que reconocía la forma exacta en que escribía `generar.py`). Es el único modo: no hay tabla con los originales.
 - El usuario habla en español; el código y la documentación están en español.
 
 ## Estructura
 
 - `generar.py`: el único generador. Python 3 + numpy, sin más dependencias.
   - `class PDF`: escritor PDF propio que escribe en streaming. Por defecto usa una tabla xref clásica. Con `objstm=K` mete los objetos de `obj_c()` en object streams comprimidos (repartidos al azar si `nbuckets>1`) y cierra con un xref stream (`W [1 6 2]`).
+  - `class Pluma`: con una semilla, escribe contenidos, diccionarios y funciones PostScript de formas equivalentes (nombres de recursos, orden de claves, `re` o sus vértices, `cm` partida en dos, `rg` o `cs`/`sc`, `Td` o `Tm`, números, `/Contents` en varios streams, operadores de tipo 4). **No debe cambiar ni el dibujo ni la dificultad**: comprobado con cinco lectores en versiones pequeñas (0,00-0,1 de diferencia media donde dibujan bien). Para los millones de elementos usa plantillas de `str.format`. La línea de comandos siempre usa semilla (al azar, o `--semilla N`), que queda en el comentario `%semilla N` del principio del PDF. Las funciones `gen_*` sin `pluma` dan la forma original, byte a byte; las usan las pruebas de El Puntillista.
+  - Al cambiar un monstruo, pasar sus contenidos por `p.c()` y `p.contenidos()` y comparar varias semillas con la forma original.
   - `fractal_forms(p, profundidad, curvas)`: la cadena de Form XObjects del fractal. La reutilizan `fractal` e `infinito`.
   - `python3 generar.py {fractal|abismo|gigapixel|infinito|malla|babel|oraculo|guiones|ovillo|todos} [--out DIR] [--sufijo S]`. Parámetros: `--profundidad`, `--curvas`, `--niveles`, `--profundo`, `--lado`, `--paginas`, `--sin-marcadores`, `--fractal-pagina`, `--objstm`, `--rejilla`, `--pisos`, `--iteraciones`, `--lineas`, `--periodo`, `--agujas`.
 - `out/`: PDFs generados, unos 3 GB y fuera de git. Para regenerarlos: `python3 generar.py todos`, que tarda unos 3 minutos; el gigapixel es lo lento.
 - `medir/`: la arena. Para pdf.js, antes hay que hacer `cd medir && npm install`.
-  - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar. Corta también si el grupo de procesos pasa de 24 GB de huella (`MEMORIA_GB`), para no tumbar la máquina.
+  - `arena.py`: el orquestador, en Python con numpy. Órdenes: `compilar` (adaptadores en `lectores/bin`), `ronda` (genera los PDFs con semilla nueva, mide todo, calcula las respuestas y rehace tablas y hoja; ~4 h, lanzar con `caffeinate -i`), `medir` (`--lectores`, `--pdfs`, `--sesiones`, `--limite`; exige que todos los PDFs sean de la misma semilla), `tabla` (regenera el README entre `<!-- arena:inicio -->` y `<!-- arena:fin -->`) y `hoja` (miniaturas en `out/medidas/hoja.png` para revisarlas a ojo). Mide CPU y RSS con `os.wait4`. Al cortar por tiempo manda SIGTERM al adaptador y, a los 3 s, SIGKILL al grupo; se conservan los pasos que llegaron a terminar. Corta también si el grupo de procesos pasa de 24 GB de huella (`MEMORIA_GB`), para no tumbar la máquina.
   - Sesiones: `portada` (página 1 de cada PDF), y en el infinito `aleatoria` (página fija sacada con la semilla 'pdf-arena': 982.335) y `honda` (999.999); en babel, `zoom` (página 2). Cada sesión es un proceso nuevo.
   - `adaptadores/`: uno por lector, todos con el mismo protocolo (ver `comun.h`): abren una vez, dibujan las páginas pedidas a PPM y emiten una línea JSON por paso. Son `pdfium.c`, `mupdf.c` (enlazado estático), `sumatrapdf.c` (el MuPDF modificado de SumatraPDF, con los pasos de su `EngineMupdf.cpp`), `poppler.cpp` (poppler-cpp), `pdfkit.swift`, `pdfjs.mjs`, `ghostscript.ps` (PostScript con `runpdfbegin`/`pdfgetpage`/`pdfshowpage`; sus variables llevan el prefijo `arena_`, porque runpdfbegin abre el diccionario del intérprete) y `xpdf.py` (Xpdf no tiene librería: un proceso por paso).
-  - `adaptadores/puntillista/`: El Puntillista, lector de un colaborador (PR n.º 1 de felipebasurto). C sobre la `libmupdf` ya compilada, con una ruta rápida por monstruo; `test_puntillista.py` son sus 15 pruebas (~1 min; necesitan los nueve PDFs en `out/`).
-  - `resultados.jsonl`: versionado, con una línea por sesión; cuenta la última. Las rutas locales se limpian antes de guardar.
+  - `adaptadores/puntillista/`: El Puntillista, lector de un colaborador (PR n.º 1 de felipebasurto). C sobre la `libmupdf` ya compilada, con una ruta rápida por monstruo; `test_puntillista.py` son sus 15 pruebas (~1 min; generan sus propios PDFs sin semilla).
+  - `resultados.jsonl`: versionado, con una línea por sesión; cuenta la última, y solo las de la última semilla de cada lector. Las líneas sin `semilla` son de antes del cambio y se ignoran. Las rutas locales se limpian antes de guardar.
   - `veredictos.json`: dibujos erróneos vistos a ojo, o contexto para los N/A, con la clave `lector:pdf:página`. Las páginas de un solo color se detectan solas.
   - `referencia.py`: respuestas correctas de los cuatro monstruos nuevos, con numpy, en `out/medidas/referencia_*.ppm`. Usa las constantes de `generar.py`; si cambian los parámetros por defecto, hay que cambiarlos también ahí. Ejecutarlo antes de `arena.py hoja`.
   - `estructura_pdfjs.mjs` y `paginas_pdfjs.mjs`: abrir, leer el índice y el tamaño de todas las páginas con pdf.js.
@@ -43,7 +46,7 @@ Historia breve:
   - `bin/`: los adaptadores compilados.
 - `README.md`: la cara pública del repo, para desarrolladores de visores.
 
-## Los monstruos (valores por defecto actuales)
+## Los monstruos (valores por defecto actuales; pesos sin semilla, con ella varían un poco)
 
 | Fichero | Peso | Diseño |
 |---|---|---|
@@ -62,18 +65,18 @@ Historia breve:
 macOS no trae `timeout`. Se usa `perl -e 'alarm shift; exec @ARGV' SEGUNDOS comando...` junto con `/usr/bin/time -lp` para medir la memoria.
 
 La tabla completa está en el README: 9 lectores × 12 pruebas, con un límite de 5 minutos. La genera `arena.py tabla` y `medir/hoja.png` muestra lo que dibujó cada uno. Lo que no es evidente y ya está comprobado:
-- **El Puntillista termina las 12 pruebas en unos 16 s en total.** Comprobado: babel, oraculo y guiones coinciden con la referencia (diferencia media 0,00) y ovillo casi (0,61). En el abismo su color medio (207, 202, 193) es el más cercano al exacto por Monte Carlo sin rótulos (209, 204, 193); los demás oscurecen, MuPDF da (186, 165, 143). El fractal es una aproximación (texturas por nivel): con rosetas de 0,6 a 0,8 px, como las del monstruo, difiere ~4 sobre 255 del MuPDF a 1000 px promediado. Está hecho a medida: al reescribir el contenido con `mutool clean -s` (fractal, malla, oraculo, guiones, ovillo, abismo) pierde la ruta rápida y cae en MuPDF. Lo que sigue se refiere a los otros ocho lectores.
+- **El Puntillista termina las 12 pruebas en unos 16 s en total.** Comprobado: babel, oraculo y guiones coinciden con la referencia (diferencia media 0,00) y ovillo casi (0,61). En el abismo su color medio (207, 202, 193) es el más cercano al exacto por Monte Carlo sin rótulos (209, 204, 193); los demás oscurecen, MuPDF da (186, 165, 143). El fractal es una aproximación (texturas por nivel): con rosetas de 0,6 a 0,8 px, como las del monstruo, difiere ~4 sobre 255 del MuPDF a 1000 px promediado. Todo eso es con los PDFs originales, sin semilla. Con semilla (ronda del 17-12-2026, semilla 860008013) pierde todas las rutas rápidas: dibuja lo mismo que MuPDF en los mismos tiempos, incluidos sus N/A. Lo que sigue se refiere a los otros ocho lectores.
 - **Nadie termina el fractal en 5 minutos.**
-- **MuPDF es el único que dibuja páginas hondas del infinito** (~3 min 30 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
+- **MuPDF es el único que dibuja páginas hondas del infinito** (~3 min 40 s). Avisa con un falso "cycle in page tree" y pasa a una búsqueda lenta.
 - **SumatraPDF se cae con SIGSEGV al abrir el infinito**: su MuPDF 1.27.0 recorre el árbol de páginas con recursión (`pdf_load_page_tree_imp`) y desborda la pila; con 64 MB de pila no se cayó en 100 s. Confirmado con el informe de fallo de macOS; en Windows no se ha probado.
 - **PDFium no pasa de la página 1024 del infinito**: `FPDF_LoadPage` devuelve NULL sin error. En el gigapixel aborta con SIGABRT. En el abismo su imagen es incoherente: el cuarto superior sale distinto del resto, como si el último nivel (un único path de 1 M de rectángulos) se quedara a medias.
-- **PDFKit** (Apple) es el más rápido en lo que dibuja, pero muere con SIGSEGV en las páginas hondas del infinito y gasta 13,6 GB en la malla.
+- **PDFKit** (Apple) es el más rápido en lo que dibuja, pero muere con SIGSEGV en las páginas hondas del infinito y gasta de 9,5 a 13,6 GB en la malla, según la ronda.
 - **Ghostscript no pasa de la página 340 del infinito** ("Unrecoverable error"). Con suavizado tarda más de 5 minutos en el abismo; sin suavizado lo dibuja en 24 s, pero como ruido. Su malla con suavizado coincide con la de MuPDF.
-- **pdf.js** (Node con @napi-rs/canvas) deja el gigapixel en blanco con 14,6 GB, tarda 27 s en abrir el infinito y no dibuja ninguna de sus páginas en 5 minutos.
+- **pdf.js** (Node con @napi-rs/canvas) deja el gigapixel en blanco con 10-15 GB de RSS, tarda 30 s en abrir el infinito y no dibuja ninguna de sus páginas: pasa de 24 GB de huella y se corta, igual que en el fractal. PDFium también se corta por memoria en el fractal. La huella (`ri_phys_footprint`) incluye la memoria comprimida, por eso el RSS máximo que sale en la tabla es mucho menor.
 - **Poppler** deja en blanco el gigapixel ("Bad image parameters") y la malla ("vertices size overflow").
 - **Xpdf** da "Out of memory" en el abismo y en la malla, y su `pdfinfo` no termina de abrir el infinito en 5 minutos.
 - **Abismo, ojo al juzgar**: pdf.js y PDFKit engordan las líneas finísimas hasta 1 px, así que la rejilla del último nivel (celdas de ~1 px) tapa los rótulos y sale un color liso parecido al de esas líneas. Es una política de dibujo legítima, no un fallo; MuPDF y Poppler dibujan el grosor real. No marcarlo como N/A.
-- **babel**: solo Ghostscript dibuja la página 1 (15 ms); nadie dibuja el zoom de 10^20. **oraculo**: solo MuPDF (32 s); pdf.js no consigue compilar la función a wasm. **guiones**: nadie reproduce el tono medio. **ovillo**: MuPDF es el único fiel a la referencia (3 min 46 s).
+- **babel**: solo Ghostscript dibuja la página 1 (15 ms); nadie dibuja el zoom de 10^20. **oraculo**: solo MuPDF y sus derivados (32 s sin semilla, 37 s con la semilla 860008013); pdf.js no consigue compilar la función a wasm. **guiones**: nadie reproduce el tono medio. **ovillo**: MuPDF es el único fiel a la referencia (3 min 46 s).
 - **guiones y ovillo, ojo al juzgar**: se probó con guiones de 0,7 a 0,02 px. PDFium, MuPDF y PDFKit promedian el tono y lo abandonan cuando el guion es fino (N/A). Ghostscript, Poppler y Xpdf pintan todo píxel tocado, como permite la especificación, y ahí el resultado macizo es legítimo.
 - El lienzo de pdf.js en Node aplaza el dibujo hasta leer los píxeles; el adaptador ya incluye esa lectura en el tiempo. En las mediciones anteriores la diferencia era de menos de 0,5 s.
 

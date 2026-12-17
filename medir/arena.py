@@ -3,6 +3,7 @@
 
     python3 medir/arena.py compilar                 # compila los adaptadores en lectores/bin
     python3 medir/arena.py medir [--lectores ...] [--pdfs ...] [--limite 300]
+    python3 medir/arena.py ronda                    # PDFs con semilla nueva, medir todo, tablas y hoja (~4 h)
     python3 medir/arena.py tabla                    # regenera las tablas del README
     python3 medir/arena.py hoja                     # hoja de miniaturas en medir/hoja.png, para revisarlas a ojo
 
@@ -10,6 +11,10 @@ Cada prueba es una sesión: un proceso nuevo del lector abre el PDF y dibuja una
 a 1000 px. El adaptador del lector (medir/adaptadores/) informa del tiempo de cada paso; el orquestador mide
 la CPU y la memoria máxima del proceso con wait4 y lo corta si pasa del límite, conservando los pasos que
 llegaron a terminar.
+
+Los PDFs tienen que llevar semilla: generar.py los escribe cada vez de otra forma, con el mismo dibujo, para que
+no sirva de nada reconocer cómo están escritos. La semilla se guarda con cada resultado, y las tablas solo usan
+la última de cada lector: los resultados de rondas distintas no se mezclan.
 
 Los resultados se añaden a medir/resultados.jsonl (cuenta el último de cada prueba). Las imágenes van a
 out/medidas/. "Termina bien" no es "dibuja bien": las páginas de un solo color se marcan solas, y los dibujos
@@ -202,6 +207,16 @@ def huella_grupo(pgid):
     return total
 
 
+def semilla_de(pdf):
+    """La semilla con la que generar.py escribió el PDF, o None."""
+    ruta = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
+    if not os.path.exists(ruta):
+        raise SystemExit(f'falta {os.path.relpath(ruta, RAIZ)}: python3 generar.py todos')
+    with open(ruta, 'rb') as f:
+        m = re.search(rb'^%semilla (\d+)$', f.read(200), re.M)
+    return int(m.group(1)) if m else None
+
+
 def sesion(lector, pdf, nombre, paginas, limite):
     fichero = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
     prefijo = os.path.join(IMAGENES, f'{lector}_{pdf}')
@@ -285,7 +300,7 @@ def sesion(lector, pdf, nombre, paginas, limite):
         estado = 'ok'
     return {
         'fecha': datetime.datetime.now().isoformat(timespec='seconds'),
-        'maquina': maquina(), 'lector': lector, 'pdf': pdf, 'sesion': nombre, 'paginas': paginas,
+        'maquina': maquina(), 'semilla': semilla_de(pdf), 'lector': lector, 'pdf': pdf, 'sesion': nombre, 'paginas': paginas,
         'lado': LADO, 'limite': limite, 'estado': estado, 'codigo': codigo,
         'senal': signal.Signals(-codigo).name if codigo < 0 and estado == 'error' else None,
         'real': round(real, 3), 'cpu': round(uso.ru_utime + uso.ru_stime, 3),
@@ -296,6 +311,9 @@ def sesion(lector, pdf, nombre, paginas, limite):
 
 def medir(args):
     os.makedirs(IMAGENES, exist_ok=True)
+    semillas = {semilla_de(pdf) for pdf in args.pdfs}
+    if None in semillas or len(semillas) > 1:
+        raise SystemExit('los PDFs tienen que salir todos de la misma semilla: python3 generar.py todos')
     for lector in args.lectores:
         for pdf, nombre, paginas in SESIONES:
             if pdf not in args.pdfs or (args.sesiones and nombre not in args.sesiones):
@@ -319,12 +337,12 @@ INICIO, FIN = '<!-- arena:inicio -->', '<!-- arena:fin -->'
 
 
 def ultimos():
-    reg = {}
-    if os.path.exists(RESULTADOS):
-        for linea in open(RESULTADOS):
-            r = json.loads(linea)
-            reg[(r['lector'], r['pdf'], r['sesion'])] = r
-    return reg
+    """El último resultado de cada prueba, solo con la última semilla de cada lector."""
+    if not os.path.exists(RESULTADOS):
+        return {}
+    filas = [r for r in map(json.loads, open(RESULTADOS)) if r.get('semilla') is not None]
+    semilla = {r['lector']: r['semilla'] for r in filas}
+    return {(r['lector'], r['pdf'], r['sesion']): r for r in filas if r['semilla'] == semilla[r['lector']]}
 
 
 def fmt_s(s):
@@ -448,7 +466,13 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 ''' if os.path.exists(HOJA) else ''
 
     r0 = next(iter(reg.values()))
+    semillas = {l: next(r['semilla'] for k, r in reg.items() if k[0] == l) for l in lectores}
+    comun = max(set(semillas.values()), key=list(semillas.values()).count)
+    otras = ', '.join(f'{nombre_motor(reg, l)}, {s}' for l, s in semillas.items() if s != comun)
+    t_semilla = f'la semilla de esta ronda es `{comun}`' + (f' (medidos aparte: {otras})' if otras else '')
     return f'''En un {r0["maquina"]}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a {r0["lado"]} px. Si no ha terminado en {fmt_lim(r0)[2:]}, se corta, y se conserva lo que haya dado tiempo a medir. También se corta si pasa de {MEMORIA_GB} GB de memoria. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
+
+Cada ronda usa PDFs recién escritos con una semilla nueva, que no se conoce hasta que se publican los resultados: {t_semilla}. El dibujo y la dificultad son siempre los mismos, pero cambian los nombres, el orden, los operadores y los números con los que está escrito. Reconocer el fichero no sirve: hay que entenderlo.
 
 "N/A" significa que el lector falla o dibuja la página mal: pasa el ratón por encima para ver el error. "—" significa que aún no se ha medido. "≥" indica que la prueba se cortó y el valor siguió creciendo hasta ese momento.
 
@@ -488,7 +512,7 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 
 {t_zoom}
 {seccion_hoja}
-Para repetir las mediciones: `python3 medir/arena.py compilar` y después `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs y las dibuja con algoritmos propios, aproximando lo que mide menos de un píxel, y deja el resto a MuPDF. No mira el nombre del fichero ni lleva imágenes precalculadas, pero depende de cómo estén escritas las órdenes de dibujo: con seis de los monstruos reescritos con `mutool clean -s`, pierde el atajo y se queda en lo que haga MuPDF. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
+Para repetir las mediciones: `python3 generar.py todos --semilla {comun}`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
 
 
 def tabla_cmd(_args):
@@ -584,6 +608,15 @@ def hoja(_args):
     print(f'{HOJA}: {os.path.getsize(HOJA) / 1024:.0f} KB')
 
 
+def ronda(args):
+    """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas y tablas."""
+    subprocess.run([sys.executable, os.path.join(RAIZ, 'generar.py'), 'todos'], check=True)
+    medir(argparse.Namespace(lectores=list(LECTORES), pdfs=PDFS, sesiones=None, limite=args.limite))
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'referencia.py')], check=True)
+    hoja(args)
+    tabla_cmd(args)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='orden', required=True)
@@ -594,6 +627,9 @@ def main():
     m.add_argument('--sesiones', nargs='+', choices=['portada', 'aleatoria', 'honda', 'zoom'])
     m.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
     m.set_defaults(f=medir)
+    o = sub.add_parser('ronda')
+    o.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
+    o.set_defaults(f=ronda)
     sub.add_parser('tabla').set_defaults(f=tabla_cmd)
     sub.add_parser('hoja').set_defaults(f=hoja)
     args = ap.parse_args()

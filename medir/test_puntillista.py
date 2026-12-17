@@ -1,4 +1,7 @@
-"""Pruebas del ejecutable. Generar antes todos los PDFs y ejecutar arena.py compilar."""
+"""Pruebas del ejecutable. Ejecutar antes arena.py compilar.
+
+Usan los PDFs en su forma original, sin semilla: comprueban las rutas especializadas, no la arena.
+"""
 import json
 import os
 from pathlib import Path
@@ -65,15 +68,15 @@ class Puntillista(unittest.TestCase):
         return imagenes
 
     def comparar(self, nombre, referencia_rgb):
-        ruta = Path(arena.PDFS_DIR) / f'singularidad_{nombre}.pdf'
-        im, = self.ejecutar(ruta, referencia.N)
+        getattr(generar, f'gen_{nombre}')(self.ruta)
+        im, = self.ejecutar(self.ruta, referencia.N)
         esperado = (np.clip(referencia_rgb(), 0, 1)*255 + .5).astype(np.int16)
         self.assertEqual(im.shape, esperado.shape)
         return abs(im - esperado)
 
     def test_babel_ambas_paginas(self):
-        pdf = Path(arena.PDFS_DIR) / 'singularidad_babel.pdf'
-        zoom, portada = self.ejecutar(pdf, referencia.N, (2, 1))
+        generar.gen_babel(self.ruta)
+        zoom, portada = self.ejecutar(self.ruta, referencia.N, (2, 1))
         for im, ampliada in [(zoom, True), (portada, False)]:
             esperado = (referencia.ref_babel(ampliada)*255+.5).astype(np.int16)
             self.assertLess(abs(esperado - im).mean(), .01)
