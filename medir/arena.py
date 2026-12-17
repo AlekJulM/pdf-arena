@@ -88,13 +88,14 @@ LECTORES = {
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
     'puntillista': 'hecho a medida para la arena',
+    'quijote': 'MuPDF más motores propios contra los molinos de viento',
 }
 
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista'):
+    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'quijote'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'pdfjs':
@@ -137,6 +138,12 @@ def compilar(_args):
                                          os.path.join(rel, 'libmupdf.a'), '-lz',
                                          os.path.join(rel, 'libmupdf-third.a'), '-lm',
                                          '-o', os.path.join(BIN, 'puntillista')]))
+        fuentes = sorted(glob.glob(os.path.join(ADAPT, 'quijote', '*.c')))
+        trabajos.append(('quijote', ['cc', '-std=c11', '-O3', '-Wall', '-Wextra',
+                                     '-I', os.path.join(mupdf, 'include'), *fuentes,
+                                     os.path.join(rel, 'libmupdf.a'), '-lz',
+                                     os.path.join(rel, 'libmupdf-third.a'), '-lm',
+                                     '-o', os.path.join(BIN, 'quijote')]))
     # El MuPDF modificado que va en el repositorio de SumatraPDF (la versión sale del nombre de la carpeta).
     sumatra = primero('sumatrapdf/sumatrapdf-*')
     rel = os.path.join(LECT, 'sumatrapdf', 'motor', 'build/release')
