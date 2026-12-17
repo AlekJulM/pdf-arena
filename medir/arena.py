@@ -97,6 +97,7 @@ LECTORES = {
     'xpdf': 'un proceso nuevo por paso',
     'puntillista': 'hecho a medida para la arena',
     'laminapdf': '',
+    'kret-pdf-engine': '',
     'quijote': 'MuPDF más motores propios contra los molinos de viento',
     'sioyek': 'su motor, MuPDF 1.20.0, con sus pasos',
     'churro': 'PHP puro: ni una extensión de dibujo, solo zlib',
@@ -109,13 +110,14 @@ AUTORES = {
     'laminapdf': 'NachE',
     'quijote': 'DVerdeV',
     'churro': 'williamgds',
+    'kret-pdf-engine': 'no0bie',
 }
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf', 'quijote',
-                  'sioyek'):
+    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
+                  'kret-pdf-engine', 'quijote', 'sioyek'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'churro':
@@ -204,6 +206,11 @@ def compilar(_args):
             cmake, '-S', os.path.join(ADAPT, 'laminapdf'), '-B', dir_lamina, '-DCMAKE_BUILD_TYPE=Release',
             f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
             cmake, '--build', dir_lamina, '--parallel'])]))
+        dir_kret = os.path.join(LECT, 'kret-pdf-engine')
+        trabajos.append(('kret-pdf-engine', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
+            cmake, '-S', os.path.join(ADAPT, 'kret-pdf-engine'), '-B', dir_kret, '-DCMAKE_BUILD_TYPE=Release',
+            f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
+            cmake, '--build', dir_kret, '--parallel'])]))
     for nombre, cmd in trabajos:
         r = subprocess.run(cmd, capture_output=True, text=True)
         print(f'{nombre}: {"ok" if r.returncode == 0 else "ERROR"}')
@@ -445,7 +452,8 @@ TEXTO_LECTORES = (
     '`generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los '
     'PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) '
     'lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los '
-    'núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador '
+    'núcleos. [kret-pdf-engine](https://github.com/no0bie/kret-pdf-engine), igual: motor propio en C11 (AGPL-3.0), '
+    'sin MuPDF ni PDFium, que también dibuja con todos los núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador '
     'corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, '
     'imágenes y mallas enormes) y deja el resto a MuPDF; también reparte el trabajo entre todos los núcleos. '
     '[Churro](medir/adaptadores/churro/README.md) está escrito en PHP puro, sin librerías de dibujo (solo el zlib '
