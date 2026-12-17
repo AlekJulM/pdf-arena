@@ -103,6 +103,14 @@ LECTORES = {
 }
 
 
+# Usuario de GitHub de quien aportó el lector a la arena (la web lo enlaza junto al nombre).
+AUTORES = {
+    'puntillista': 'felipebasurto',
+    'laminapdf': 'NachE',
+    'quijote': 'DVerdeV',
+    'churro': 'williamgds',
+}
+
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
@@ -665,7 +673,8 @@ def web(_args):
         'repo': REPO, 'maquina': r0['maquina'], 'lado': r0['lado'], 'limite': r0['limite'],
         'memoria_gb': MEMORIA_GB, 'semilla': comun, 'actualizado': max(r['fecha'] for r in reg.values())[:10],
         'metodo': md_html(TEXTO_LECTORES.format(semilla=comun)),
-        'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'semilla': semillas[l]}
+        'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'autor': AUTORES.get(l),
+                      'semilla': semillas[l]}
                      for l in lectores],
         'pruebas': pruebas, 'resultados': resultados,
     }

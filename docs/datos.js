@@ -13,78 +13,91 @@ window.ARENA = {
    "id": "pdfium",
    "nombre": "PDFium 8206",
    "nota": "Chrome, Edge",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "mupdf",
    "nombre": "MuPDF 1.28.7",
    "nota": "zathura",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "sumatrapdf",
    "nombre": "SumatraPDF 3.6.1",
    "nota": "su motor, compilado en macOS",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "pdfjs",
    "nombre": "pdf.js 6.5.438",
    "nota": "Firefox; medido en Node",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "pdfkit",
    "nombre": "PDFKit macOS 26.6.2",
    "nota": "Vista Previa, Safari",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "poppler",
    "nombre": "Poppler 24.04.0",
    "nota": "Evince, Okular",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "ghostscript",
    "nombre": "Ghostscript 10.08.1",
    "nota": "",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "xpdf",
    "nombre": "Xpdf 4.06",
    "nota": "un proceso nuevo por paso",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "puntillista",
    "nombre": "El Puntillista 4 + MuPDF 1.28.7",
    "nota": "hecho a medida para la arena",
+   "autor": "felipebasurto",
    "semilla": 860008013
   },
   {
    "id": "laminapdf",
    "nombre": "LaminaPDF 0.1.0",
    "nota": "",
+   "autor": "NachE",
    "semilla": 860008013
   },
   {
    "id": "quijote",
    "nombre": "Quijote 1 + MuPDF 1.28.7",
    "nota": "MuPDF más motores propios contra los molinos de viento",
+   "autor": "DVerdeV",
    "semilla": 860008013
   },
   {
    "id": "sioyek",
    "nombre": "Sioyek 2.0.0",
    "nota": "su motor, MuPDF 1.20.0, con sus pasos",
+   "autor": null,
    "semilla": 860008013
   },
   {
    "id": "churro",
    "nombre": "Churro 1 (PHP 8.6.0)",
    "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
+   "autor": "williamgds",
    "semilla": 860008013
   }
  ],

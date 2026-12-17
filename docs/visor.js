@@ -41,6 +41,9 @@ const barraLog = (v, min, max) => {
 
 const SESIONES = A.pruebas.flatMap(p => p.sesiones.map(s => ({ ...s, pdf: p.id })));
 const nombreLector = Object.fromEntries(A.lectores.map(l => [l.id, l.nombre]));
+// Nombre del lector y, si lo aportó alguien a la arena, su autor con enlace a GitHub.
+const conAutor = l => esc(l.nombre) + (l.autor
+  ? ` <a class="autor" href="https://github.com/${encodeURIComponent(l.autor)}" target="_blank" rel="noopener">(${esc(l.autor)})</a>` : '');
 const res = (l, pdf, ses) => A.resultados[`${l}:${pdf}:${ses}`];
 const titulo = s => (s.id === 'zoom' ? 'p. 2 × 10²⁰' : `p. ${miles(s.pagina)}`);
 
@@ -132,7 +135,7 @@ function seccionResumen() {
     return p.sesiones.length === 1 ? '' : cabeceraOrdenable(id, `s${i}`, titulo(s));
   }).join('');
   const cuerpo = ordenadas.map(f => `<tr>
-      <td class="izq lector fija">${esc(f.l.nombre)}</td>
+      <td class="izq lector fija">${conAutor(f.l)}</td>
       <td class="bien">${f.bien}/${SESIONES.length}</td>
       ${f.celdas.map((c, i) => {
         const v = c.s ?? c.v;
@@ -230,7 +233,7 @@ function seccionPrueba(p) {
         : `<td class="${f.abr.css}"${f.abr.motivo ? ` title="${esc(f.abr.motivo)}"` : ''}>${f.abr.html}</td>`;
       const best = (cond) => (cond ? ' mejor' : '');
       return `<tr>
-        <td class="izq lector">${esc(f.l.nombre)}${f.l.nota ? `<small>${esc(f.l.nota)}</small>` : ''}</td>
+        <td class="izq lector">${conAutor(f.l)}${f.l.nota ? `<small>${esc(f.l.nota)}</small>` : ''}</td>
         <td class="centro">${r ? mini(r.imagen, r, f.l.id, ses) : '<span class="sin-imagen">sin medir</span>'}</td>
         ${celdaPag}
         ${celdaAbr}
@@ -279,7 +282,7 @@ function seccionDibujos() {
   const ref = SESIONES.map(s => `<td>${s.referencia
     ? `<button class="mini ver-ref" data-src="${esc(s.referencia)}" data-titulo="${esc(`${s.pdf}, ${titulo(s)}: respuesta correcta`)}"><img src="${esc(s.referencia)}" alt="" loading="lazy"></button>`
     : '<span class="sin-imagen">no calculable</span>'}</td>`).join('');
-  const filas = ls.map(l => `<tr><td class="izq lector fija">${esc(l.nombre)}</td>${SESIONES.map(s => {
+  const filas = ls.map(l => `<tr><td class="izq lector fija">${conAutor(l)}</td>${SESIONES.map(s => {
     const r = res(l.id, s.pdf, s.id);
     if (!r) return '<td><span class="sin-imagen">sin medir</span></td>';
     if (r.imagen) return `<td>${mini(r.imagen, r, l.id, s)}</td>`;
