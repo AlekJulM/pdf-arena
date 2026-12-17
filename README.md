@@ -84,6 +84,7 @@ Hasta que el lector sabe cuántas páginas tiene.
 | Xpdf 4.06 (un proceso nuevo por paso) | 8 ms | 6 ms | 5 ms | 5 ms | > 5 min | 9 ms | 5 ms | 4 ms | 5 ms |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 2 ms | 2 ms | < 1 ms | < 1 ms | 212 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
 | LaminaPDF 0.1.0 | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 2,3 s | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | 92 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | < 1 ms | < 1 ms | < 1 ms | < 1 ms | [N/A](#mediciones-de-referencia "El proceso muere con SIGSEGV") | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
 
 ### Dibujar la primera página
@@ -102,6 +103,7 @@ Desde que el documento está abierto hasta que la página 1 está dibujada.
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | 52,3 s | [N/A](#mediciones-de-referencia "Out of memory") | [N/A](#mediciones-de-referencia "Out of memory") | > 5 min | > 5 min | > 5 min | 134 ms | 4 min 41 s |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | > 5 min | 18,6 s | 10,9 s | 10,6 s | 40,6 s | > 5 min | 37,4 s | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (262 ms)") | 3 min 42 s |
 | LaminaPDF 0.1.0 | 1,9 s | 6,2 s | 3,2 s | 1,1 s | 140 ms | 7 ms | 4,9 s | 11 ms | 1,1 s |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | 114 ms | 5,3 s | 974 ms | 382 ms | 52 ms | 4 ms | 113 ms | 3 ms | 168 ms |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | > 5 min | 33,5 s | 13,7 s | 10,5 s | [N/A](#mediciones-de-referencia "Desborda la pila del hilo principal al abrir: MuPDF 1.20 recorre el árbol de páginas con recursión. El proceso muere con SIGSEGV") | > 5 min | [N/A](#mediciones-de-referencia "Evalúa la función en una rejilla gruesa e interpola: el borde del conjunto sale borroso, a bloques, y se pierden los filamentos y los discos pequeños (2,5 s)") | [N/A](#mediciones-de-referencia "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco (325 ms)") | 3 min 17 s |
 
 ### Memoria máxima
@@ -120,6 +122,7 @@ Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera p�
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 61 MB | 16 MB | 4,2 GB | 1,1 GB | ≥ 255 MB | ≥ 1,5 GB | ≥ 36 MB | 16 MB | 262 MB |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | ≥ 39 MB | 2,5 GB | 846 MB | 1,2 GB | 231 MB | ≥ 8 MB | 13 MB | 7 MB | 46 MB |
 | LaminaPDF 0.1.0 | 49 MB | 2,7 GB | 581 MB | 438 MB | 597 MB | 12 MB | 33 MB | 26 MB | 164 MB |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | 33 MB | 57 MB | 176 MB | 144 MB | 121 MB | 14 MB | 26 MB | 12 MB | 80 MB |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | ≥ 23 MB | 2,5 GB | 2,2 GB | 1,1 GB | 1,5 GB | ≥ 10 MB | 22 MB | 8 MB | 51 MB |
 
 ### CPU
@@ -138,6 +141,7 @@ Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si e
 | Xpdf 4.06 (un proceso nuevo por paso) | ≥ 5 min 4 s | 52,0 s | 4,9 s | 416 ms | ≥ 4 min 58 s | ≥ 6 min 2 s | ≥ 4 min 58 s | 177 ms | 4 min 28 s |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | ≥ 4 min 58 s | 18,5 s | 10,8 s | 10,6 s | 40,6 s | ≥ 4 min 58 s | 37,1 s | 265 ms | 3 min 35 s |
 | LaminaPDF 0.1.0 | 10,0 s | 28,9 s | 8,9 s | 2,4 s | 2,6 s | 61 ms | 27,4 s | 57 ms | 5,9 s |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | 113 ms | 21,3 s | 3,0 s | 1,8 s | 143 ms | 13 ms | 530 ms | 15 ms | 850 ms |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | ≥ 9 min 21 s | 35,6 s | 20,4 s | 10,6 s | 54,0 s | ≥ 8 min 46 s | 5,0 s | 332 ms | 3 min 16 s |
 
 ### Saltar a una página (infinito)
@@ -156,6 +160,7 @@ Abrir el documento y dibujar directamente una página lejana, sin pasar por la p
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min | > 5 min |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | 3 min 38 s · 1,3 GB | 3 min 44 s · 1,3 GB |
 | LaminaPDF 0.1.0 | 134 ms · 597 MB | 127 ms · 596 MB |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | 411 ms · 177 MB | 328 ms · 172 MB |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | [N/A](#mediciones-de-referencia "Desborda la pila del hilo principal al abrir: MuPDF 1.20 recorre el árbol de páginas con recursión. El proceso muere con SIGSEGV") | [N/A](#mediciones-de-referencia "Desborda la pila del hilo principal al abrir: MuPDF 1.20 recorre el árbol de páginas con recursión. El proceso muere con SIGSEGV") |
 
 ### Zoom profundo (babel)
@@ -174,6 +179,7 @@ La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se i
 | Xpdf 4.06 (un proceso nuevo por paso) | > 5 min |
 | El Puntillista 4 + MuPDF 1.28.7 (hecho a medida para la arena) | [N/A](#mediciones-de-referencia "Overly large image") |
 | LaminaPDF 0.1.0 | 85 ms · 186 MB |
+| Quijote 1 + MuPDF 1.28.7 (MuPDF más motores propios contra los molinos de viento) | 54 ms · 16 MB |
 | Sioyek 2.0.0 (su motor, MuPDF 1.20.0, con sus pasos) | [N/A](#mediciones-de-referencia "malloc of 4503599627370496 bytes failed") |
 
 ### Lo que dibuja cada lector
@@ -182,5 +188,5 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 
-Para repetir las mediciones: `python3 generar.py todos --semilla 860008013`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Sioyek, igual: su versión publicada (2.0.0) usa MuPDF 1.20.0, y se mide con los pasos que da la aplicación al abrir (la página central, el índice) y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer todo el texto, y calculan el MD5 del fichero. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los núcleos. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
+Para repetir las mediciones: `python3 generar.py todos --semilla 860008013`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Sioyek, igual: su versión publicada (2.0.0) usa MuPDF 1.20.0, y se mide con los pasos que da la aplicación al abrir (la página central, el índice) y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer todo el texto, y calculan el MD5 del fichero. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, imágenes y mallas enormes) y deja el resto a MuPDF; también reparte el trabajo entre todos los núcleos. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 <!-- arena:fin -->
