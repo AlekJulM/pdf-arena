@@ -92,6 +92,7 @@ LECTORES = {
     'laminapdf': '',
     'quijote': 'MuPDF más motores propios contra los molinos de viento',
     'sioyek': 'su motor, MuPDF 1.20.0, con sus pasos',
+    'churro': 'PHP puro: ni una extensión de dibujo, solo zlib',
 }
 
 
@@ -102,6 +103,11 @@ def comando(lector, fichero, prefijo, paginas):
                   'sioyek'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
+    if lector == 'churro':
+        php = shutil.which('php')
+        return [php, '-d', 'memory_limit=-1', '-d', 'opcache.enable_cli=1', '-d', 'opcache.jit=tracing',
+                '-d', 'opcache.jit_buffer_size=128M', os.path.join(ADAPT, 'churro', 'churro.php'),
+                fichero, str(LADO), prefijo, *pags] if php else None
     if lector == 'pdfjs':
         ok = os.path.exists(os.path.join(MEDIR, 'node_modules', 'pdfjs-dist')) and shutil.which('node')
         return ['node', '--max-old-space-size=16000', os.path.join(ADAPT, 'pdfjs.mjs'),

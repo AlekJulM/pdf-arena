@@ -1,0 +1,471 @@
+<?php
+// Churro: lector de PDF en PHP puro. Parser: xref (tabla y stream), object streams, filtros y árbol de páginas.
+// Sin librerías: solo zlib, que viene con PHP.
+declare(strict_types=1);
+
+final class Ref { public function __construct(public int $n) {} }
+final class PStr { public function __construct(public string $s) {} }
+final class Stm {
+    // d: diccionario; off: dónde empiezan los datos en el fichero; len: su longitud (/Length)
+    public function __construct(public array $d, public int $off, public int $len) {}
+}
+final class Corto extends Exception {}
+
+final class Pdf {
+    /** @var resource */
+    public $fp;
+    public int $size;
+    public array $trailer = [];
+    private array $secs = [];
+    private array $cache = [];
+    private array $ostm = [];
+    private int $ostmBytes = 0;
+    public int $aperturas = 0;
+
+    public function __construct(string $path) {
+        $fp = fopen($path, 'rb');
+        if (!$fp) throw new RuntimeException("no se puede abrir $path");
+        $this->fp = $fp;
+        $this->size = (int)filesize($path);
+        $this->leerXref();
+    }
+
+    // ------------------------------------------------------------------ lectura de bajo nivel
+    public function leer(int $off, int $n): string {
+        fseek($this->fp, $off);
+        $s = fread($this->fp, $n);
+        return $s === false ? '' : $s;
+    }
+
+    // ------------------------------------------------------------------ léxico de objetos
+    private static function blancos(string $s, int $p): int {
+        $n = strlen($s);
+        for (;;) {
+            $p += strspn($s, " \t\r\n\f\0", $p);
+            if ($p < $n && $s[$p] === '%') {
+                $p += strcspn($s, "\r\n", $p);
+                continue;
+            }
+            return $p;
+        }
+    }
+
+    public function parse(string $s, int &$p): mixed {
+        $n = strlen($s);
+        $p = self::blancos($s, $p);
+        if ($p >= $n) throw new Corto();
+        $c = $s[$p];
+        switch ($c) {
+            case '<':
+                if (($s[$p + 1] ?? '') === '<') {
+                    $p += 2;
+                    $d = [];
+                    for (;;) {
+                        $p = self::blancos($s, $p);
+                        if ($p >= $n) throw new Corto();
+                        if ($s[$p] === '>') {
+                            if ($p + 1 >= $n) throw new Corto();
+                            $p += 2;
+                            return $d;
+                        }
+                        $k = $this->parse($s, $p);
+                        if (!is_string($k)) throw new RuntimeException('clave de diccionario no es un nombre');
+                        $d[$k] = $this->parse($s, $p);
+                    }
+                }
+                $e = strpos($s, '>', $p);
+                if ($e === false) throw new Corto();
+                $hex = preg_replace('/\s+/', '', substr($s, $p + 1, $e - $p - 1));
+                if (strlen($hex) & 1) $hex .= '0';
+                $p = $e + 1;
+                return new PStr((string)hex2bin($hex));
+            case '[':
+                $p++;
+                $a = [];
+                for (;;) {
+                    $p = self::blancos($s, $p);
+                    if ($p >= $n) throw new Corto();
+                    if ($s[$p] === ']') { $p++; return $a; }
+                    $a[] = $this->parse($s, $p);
+                }
+            case '(':
+                return new PStr(self::cadena($s, $p));
+            case '/':
+                $l = strcspn($s, " \t\r\n\f\0()<>[]{}/%", $p + 1);
+                if ($p + 1 + $l >= $n) throw new Corto();
+                $nom = substr($s, $p + 1, $l);
+                $p += 1 + $l;
+                if (strpos($nom, '#') !== false) {
+                    $nom = preg_replace_callback('/#([0-9a-fA-F]{2})/', fn($m) => chr(hexdec($m[1])), $nom);
+                }
+                return $nom;
+        }
+        $l = strcspn($s, " \t\r\n\f\0()<>[]{}/%", $p);
+        if ($l === 0) { $p++; return null; }
+        if ($p + $l >= $n) throw new Corto();
+        $t = substr($s, $p, $l);
+        $p += $l;
+        $c = $t[0];
+        if (($c >= '0' && $c <= '9') || $c === '-' || $c === '+' || $c === '.') {
+            if (ctype_digit($t)) {
+                // ¿referencia indirecta "n g R"?
+                if (preg_match('/\G(?:\s|%[^\r\n]*)+(\d+)(?:\s|%[^\r\n]*)+R(?![^\s\/\[\]<>()%])/', $s, $m, 0, $p)) {
+                    $p += strlen($m[0]);
+                    return new Ref((int)$t);
+                }
+                return (int)$t;
+            }
+            return is_numeric($t) ? (float)$t : 0;
+        }
+        return match ($t) { 'true' => true, 'false' => false, 'null' => null, default => $t };
+    }
+
+    private static function cadena(string $s, int &$p): string {
+        $n = strlen($s);
+        $p++;
+        $nivel = 1;
+        $o = '';
+        while ($p < $n) {
+            $l = strcspn($s, '()\\', $p);
+            $o .= substr($s, $p, $l);
+            $p += $l;
+            if ($p >= $n) break;
+            $c = $s[$p++];
+            if ($c === '(') { $nivel++; $o .= '('; }
+            elseif ($c === ')') { if (--$nivel === 0) return $o; $o .= ')'; }
+            else {
+                $e = $s[$p++] ?? '';
+                switch ($e) {
+                    case 'n': $o .= "\n"; break;
+                    case 'r': $o .= "\r"; break;
+                    case 't': $o .= "\t"; break;
+                    case 'b': $o .= "\x08"; break;
+                    case 'f': $o .= "\x0c"; break;
+                    case "\r": if (($s[$p] ?? '') === "\n") $p++; break;
+                    case "\n": break;
+                    default:
+                        if ($e >= '0' && $e <= '7') {
+                            $v = (int)$e;
+                            for ($i = 0; $i < 2 && $p < $n && $s[$p] >= '0' && $s[$p] <= '7'; $i++) $v = $v * 8 + (int)$s[$p++];
+                            $o .= chr($v & 255);
+                        } else $o .= $e;
+                }
+            }
+        }
+        throw new Corto();
+    }
+
+    // ------------------------------------------------------------------ xref
+    private function leerXref(): void {
+        $cola = $this->leer(max(0, $this->size - 2048), 2048);
+        $i = strrpos($cola, 'startxref');
+        if ($i === false) throw new RuntimeException('no hay startxref');
+        $pos = (int)trim(substr($cola, $i + 9, 30));
+        $vistos = [];
+        $primero = true;
+        while ($pos > 0 && !isset($vistos[$pos])) {
+            $vistos[$pos] = 1;
+            $buf = $this->leer($pos, 64);
+            $tr = null;
+            if (preg_match('/^\s*xref/', $buf)) {
+                $tr = $this->xrefClasico($pos);
+                if (isset($tr['XRefStm'])) $this->xrefStream((int)$tr['XRefStm']);
+            } else {
+                $tr = $this->xrefStream($pos);
+            }
+            if ($primero) { $this->trailer = $tr; $primero = false; }
+            $pos = isset($tr['Prev']) ? (int)$tr['Prev'] : 0;
+        }
+        if (!isset($this->trailer['Root'])) throw new RuntimeException('no hay /Root');
+    }
+
+    private function xrefClasico(int $pos): array {
+        $tam = 1 << 16;
+        for (;;) {
+            $buf = $this->leer($pos, $tam);
+            $t = strpos($buf, 'trailer');
+            if ($t !== false || strlen($buf) < $tam) break;
+            $tam *= 4;
+        }
+        if ($t === false) throw new RuntimeException('xref sin trailer');
+        $tab = [];
+        $p = strpos($buf, 'xref') + 4;
+        $p = self::blancos($buf, $p);
+        while ($p < $t) {
+            if (!preg_match('/\G(\d+)\s+(\d+)\s*/', $buf, $m, 0, $p)) break;
+            $p += strlen($m[0]);
+            $ini = (int)$m[1];
+            $cuantos = (int)$m[2];
+            if ($cuantos > 0 && preg_match_all('/(\d{10})\s(\d{5})\s([nf])/', substr($buf, $p, $cuantos * 20 + 40), $e, PREG_SET_ORDER, 0)) {
+                $k = 0;
+                foreach ($e as $x) {
+                    if ($k >= $cuantos) break;
+                    if ($x[3] === 'n') $tab[$ini + $k] = (int)$x[1];
+                    $k++;
+                }
+            }
+            $p = self::blancos($buf, $p + $cuantos * 20);
+        }
+        $this->secs[] = ['t' => 'tab', 'tab' => $tab];
+        $p = $t + 7;
+        $tr = $this->parse($buf, $p);
+        return is_array($tr) ? $tr : [];
+    }
+
+    private function xrefStream(int $pos): array {
+        $o = $this->cargarEn($pos);
+        if (!$o instanceof Stm) throw new RuntimeException('xref stream inválido');
+        $d = $o->d;
+        $datos = $this->decodificar($o);
+        $w = array_map('intval', $d['W']);
+        $fila = array_sum($w);
+        $idx = isset($d['Index']) ? array_map('intval', $d['Index']) : [0, (int)$d['Size']];
+        $rangos = [];
+        $base = 0;
+        for ($i = 0; $i + 1 < count($idx); $i += 2) {
+            $rangos[] = [$idx[$i], $idx[$i + 1], $base];
+            $base += $idx[$i + 1];
+        }
+        $this->secs[] = ['t' => 'stm', 'datos' => $datos, 'w' => $w, 'fila' => $fila, 'rangos' => $rangos];
+        return $d;
+    }
+
+    private static function be(string $s, int $o, int $n): int {
+        $v = 0;
+        for ($i = 0; $i < $n; $i++) $v = ($v << 8) | ord($s[$o + $i]);
+        return $v;
+    }
+
+    /** @return array{0:int,1:int,2:int}|null  [tipo, a, b]  (1: offset; 2: object stream y posición) */
+    public function localizar(int $n): ?array {
+        foreach ($this->secs as $s) {
+            if ($s['t'] === 'tab') {
+                if (isset($s['tab'][$n])) return [1, $s['tab'][$n], 0];
+                continue;
+            }
+            foreach ($s['rangos'] as [$ini, $cant, $base]) {
+                if ($n >= $ini && $n < $ini + $cant) {
+                    $o = ($base + $n - $ini) * $s['fila'];
+                    [$w0, $w1, $w2] = $s['w'];
+                    $tipo = $w0 ? self::be($s['datos'], $o, $w0) : 1;
+                    $a = self::be($s['datos'], $o + $w0, $w1);
+                    $b = $w2 ? self::be($s['datos'], $o + $w0 + $w1, $w2) : 0;
+                    return $tipo === 0 ? null : [$tipo, $a, $b];
+                }
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ objetos
+    private function cargarEn(int $off): mixed {
+        $tam = 8192;
+        for (;;) {
+            $buf = $this->leer($off, $tam);
+            try {
+                $p = 0;
+                if (!preg_match('/\G\s*\d+\s+\d+\s+obj\b/', $buf, $m)) throw new RuntimeException("no hay objeto en $off");
+                $p = strlen($m[0]);
+                $obj = $this->parse($buf, $p);
+                if (is_array($obj)) {
+                    $q = self::blancos($buf, $p);
+                    if (substr($buf, $q, 6) === 'stream') {
+                        $q += 6;
+                        if ($buf[$q] === "\r") $q += ($buf[$q + 1] ?? '') === "\n" ? 2 : 1;
+                        elseif ($buf[$q] === "\n") $q++;
+                        $len = $obj['Length'] ?? 0;
+                        if ($len instanceof Ref) $len = $this->obj($len->n);
+                        return new Stm($obj, $off + $q, (int)$len);
+                    }
+                    if ($q >= strlen($buf) && strlen($buf) === $tam) throw new Corto();
+                }
+                return $obj;
+            } catch (Corto $e) {
+                if (strlen($buf) < $tam) throw new RuntimeException("objeto truncado en $off");
+                $tam *= 8;
+            }
+        }
+    }
+
+    public function obj(int $n): mixed {
+        if (array_key_exists($n, $this->cache)) return $this->cache[$n];
+        $loc = $this->localizar($n);
+        if ($loc === null) return null;
+        if ($loc[0] === 1) {
+            $o = $this->cargarEn($loc[1]);
+        } else {
+            $os = $this->objStm($loc[1]);
+            $i = $loc[2];
+            if (!isset($os['off'][$i])) return null;
+            $p = $os['first'] + $os['off'][$i];
+            $o = $this->parse($os['datos'], $p);
+        }
+        if (++$this->aperturas > 400000) { $this->cache = []; $this->aperturas = 0; }
+        return $this->cache[$n] = $o;
+    }
+
+    private function objStm(int $sn): array {
+        if (isset($this->ostm[$sn])) return $this->ostm[$sn];
+        $s = $this->obj($sn);
+        if (!$s instanceof Stm) throw new RuntimeException("object stream $sn inválido");
+        $datos = $this->decodificar($s);
+        $first = (int)$this->res($s->d['First']);
+        preg_match_all('/\d+/', substr($datos, 0, $first), $m);
+        $nums = $m[0];
+        $off = [];
+        for ($i = 1; $i < count($nums); $i += 2) $off[] = (int)$nums[$i];
+        if ($this->ostmBytes > (3 << 30)) { $this->ostm = []; $this->ostmBytes = 0; }
+        $this->ostmBytes += strlen($datos);
+        return $this->ostm[$sn] = ['datos' => $datos, 'first' => $first, 'off' => $off];
+    }
+
+    public function res(mixed $v): mixed {
+        while ($v instanceof Ref) $v = $this->obj($v->n);
+        return $v;
+    }
+
+    /** Valor de una clave de un diccionario (o de un stream), con las referencias resueltas. */
+    public function get(mixed $d, string $k, mixed $def = null): mixed {
+        if ($d instanceof Stm) $d = $d->d;
+        if (!is_array($d) || !isset($d[$k])) return $def;
+        $v = $this->res($d[$k]);
+        return $v ?? $def;
+    }
+
+    // ------------------------------------------------------------------ filtros
+    private function filtros(Stm $s): array {
+        $f = $this->res($s->d['Filter'] ?? $s->d['F'] ?? null);
+        $dp = $this->res($s->d['DecodeParms'] ?? $s->d['DP'] ?? null);
+        if ($f === null) return [];
+        if (!is_array($f)) { $f = [$f]; $dp = [$dp]; }
+        elseif (!is_array($dp) || array_is_list($dp) === false) $dp = [$dp];
+        $o = [];
+        foreach ($f as $i => $nom) {
+            $p = $this->res($dp[$i] ?? null);
+            $o[] = [$this->res($nom), is_array($p) ? $p : []];
+        }
+        return $o;
+    }
+
+    public function decodificar(Stm $s): string {
+        $raw = $this->leer($s->off, $s->len);
+        foreach ($this->filtros($s) as [$nom, $par]) $raw = $this->filtro($nom, $par, $raw);
+        return $raw;
+    }
+
+    private function filtro(string $nom, array $par, string $raw): string {
+        switch ($nom) {
+            case 'FlateDecode': case 'Fl':
+                $o = @gzuncompress($raw);
+                if ($o === false) {
+                    $ctx = inflate_init(ZLIB_ENCODING_DEFLATE);
+                    $o = (string)@inflate_add($ctx, $raw);
+                }
+                $pred = (int)$this->res($par['Predictor'] ?? 1);
+                return $pred >= 10 ? $this->predictor($o, $par) : $o;
+            case 'ASCIIHexDecode': case 'AHx':
+                $h = preg_replace('/[^0-9a-fA-F]/', '', explode('>', $raw)[0]);
+                if (strlen($h) & 1) $h .= '0';
+                return (string)hex2bin($h);
+            default:
+                throw new RuntimeException("filtro no soportado: $nom");
+        }
+    }
+
+    private function predictor(string $d, array $par): string {
+        $cols = (int)$this->res($par['Columns'] ?? 1);
+        $colores = (int)$this->res($par['Colors'] ?? 1);
+        $bits = (int)$this->res($par['BitsPerComponent'] ?? 8);
+        $bpp = max(1, intdiv($colores * $bits + 7, 8));
+        $fila = intdiv($cols * $colores * $bits + 7, 8);
+        $n = intdiv(strlen($d), $fila + 1);
+        $o = '';
+        $prev = str_repeat("\0", $fila);
+        for ($r = 0; $r < $n; $r++) {
+            $t = ord($d[$r * ($fila + 1)]);
+            $x = array_values(unpack('C*', substr($d, $r * ($fila + 1) + 1, $fila)));
+            $u = array_values(unpack('C*', $prev));
+            for ($i = 0; $i < $fila; $i++) {
+                $a = $i >= $bpp ? $x[$i - $bpp] : 0;
+                $b = $u[$i];
+                $c = $i >= $bpp ? $u[$i - $bpp] : 0;
+                switch ($t) {
+                    case 1: $x[$i] = ($x[$i] + $a) & 255; break;
+                    case 2: $x[$i] = ($x[$i] + $b) & 255; break;
+                    case 3: $x[$i] = ($x[$i] + (($a + $b) >> 1)) & 255; break;
+                    case 4:
+                        $pa = abs($b - $c); $pb = abs($a - $c); $pc = abs($a + $b - 2 * $c);
+                        $pr = ($pa <= $pb && $pa <= $pc) ? $a : ($pb <= $pc ? $b : $c);
+                        $x[$i] = ($x[$i] + $pr) & 255;
+                        break;
+                }
+            }
+            $prev = pack('C*', ...$x);
+            $o .= $prev;
+        }
+        return $o;
+    }
+
+    /** Datos decodificados en trozos: no guarda en memoria streams de varios GB. */
+    public function trozos(Stm $s, int $paso = 1 << 18): Generator {
+        $fl = $this->filtros($s);
+        if (count($fl) === 1 && ($fl[0][0] === 'FlateDecode' || $fl[0][0] === 'Fl') && (int)$this->res($fl[0][1]['Predictor'] ?? 1) < 10) {
+            $ctx = inflate_init(ZLIB_ENCODING_DEFLATE);
+            $falta = $s->len;
+            $off = $s->off;
+            while ($falta > 0) {
+                $n = min($paso, $falta);
+                $in = $this->leer($off, $n);
+                $off += $n;
+                $falta -= $n;
+                $o = @inflate_add($ctx, $in, $falta > 0 ? ZLIB_NO_FLUSH : ZLIB_FINISH);
+                if ($o !== false && $o !== '') yield $o;
+            }
+            return;
+        }
+        yield $this->decodificar($s);
+    }
+
+    // ------------------------------------------------------------------ páginas
+    public function raiz(): array {
+        return $this->res($this->trailer['Root']);
+    }
+
+    public function numPaginas(): int {
+        $p = $this->res($this->raiz()['Pages'] ?? null);
+        return (int)$this->res($p['Count'] ?? 0);
+    }
+
+    /** Página n (desde 1) y los atributos heredados. Recorrido iterativo: el árbol puede tener millones de niveles. */
+    public function pagina(int $n): array {
+        $nodo = $this->res($this->raiz()['Pages']);
+        $her = [];
+        for (;;) {
+            foreach (['MediaBox', 'CropBox', 'Rotate', 'Resources'] as $k) {
+                if (isset($nodo[$k])) $her[$k] = $nodo[$k];
+            }
+            $kids = $this->res($nodo['Kids'] ?? null);
+            if (!is_array($kids)) throw new RuntimeException('nodo sin /Kids');
+            $sigue = null;
+            foreach ($kids as $kid) {
+                $k = $this->res($kid);
+                if (!is_array($k)) continue;
+                $esNodo = isset($k['Kids']);
+                $cuenta = $esNodo ? (int)$this->res($k['Count'] ?? 1) : 1;
+                if ($n <= $cuenta) {
+                    if (!$esNodo) {
+                        foreach (['MediaBox', 'CropBox', 'Rotate', 'Resources'] as $q) {
+                            if (isset($k[$q])) $her[$q] = $k[$q];
+                        }
+                        return [$k, $her];
+                    }
+                    $sigue = $k;
+                    break;
+                }
+                $n -= $cuenta;
+            }
+            if ($sigue === null) throw new RuntimeException('la página no existe');
+            $nodo = $sigue;
+        }
+    }
+}
