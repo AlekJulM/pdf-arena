@@ -490,6 +490,51 @@ class Mezclado(Quijote):
                 self.assertLess(abs(im - control).mean(), 1.2)
                 self.assertLess((abs(im - control).max(axis=2) > 48).mean(), .004)
 
+    def test_rectangulos_de_patron(self):
+        # El mismo dibujo con re, con líneas en otro orden y con cierres explícitos o implícitos.
+        # Probar tanto el área media de la celda subpíxel como el contorno visible.
+        dic = '/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>'
+        dibujos = [
+            '0 0 7 10 re f 1 1 8 8 re S',
+            '7 10 m 7 0 l 0 0 l 0 10 l f 9 9 m 1 9 l 1 1 l 9 1 l h S',
+            '0 10 m 0 0 l 7 0 l 7 10 l h f 1 1 m 1 9 l 9 9 l 9 1 l s',
+        ]
+        for lado in (8, 200):
+            for i, dibujo in enumerate(dibujos):
+                fondo = '0 0 100 100 re' if not i else '100 100 m 0 100 l 0 0 l 100 0 l h'
+                documento(self.ruta, [f'/Pattern cs /P scn {fondo} f'], 100, 100,
+                          '<< /Pattern << /P 3 0 R >> >>',
+                          objetos=[(dic, '1 0 0 rg 0 0 1 RG 1 w ' + dibujo)])
+                im, = self.ejecutar(self.ruta, lado)
+                self.vectorial()
+                if not i:
+                    control = im
+                else:
+                    np.testing.assert_equal(im, control)
+
+    def test_condicionales_equivalentes(self):
+        # El último bloque cambia de incremento. Debe ejecutarse aparte, no como otra vuelta.
+        pasos = [
+            'dup .75 lt { .03125 add } if',
+            '0 index .75 exch gt { .03125 exch add } if',
+            '1 copy .75 lt { .03125 add } if',
+            'dup .75 exch gt { .03125 add } if',
+            '1 copy .75 exch gt { .03125 exch add } if',
+            '0 index .75 lt { .03125 exch add } if',
+        ]
+        funcion = '{ pop ' + ' '.join(pasos) + ' dup .75 lt { .125 add } if dup dup }'
+        documento(self.ruta, ['/Sh sh'], 64, 64, '<< /Shading << /Sh 3 0 R >> >>', objetos=[
+            '<< /ShadingType 1 /ColorSpace /DeviceRGB /Matrix [64 0 0 64 0 0] /Function 4 0 R >>',
+            ('/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]', funcion)])
+        im, = self.ejecutar(self.ruta, 64)
+        self.assertIn('con bloque reenrollado', self.traza)
+        for i in range(64):
+            x = (i + .5) / 64
+            for paso in [.03125] * len(pasos) + [.125]:
+                if x < .75:
+                    x += paso
+            np.testing.assert_equal(im[:, i], int(255 * x + .5))
+
     def test_funciones_a_mano(self):
         # Funciones PostScript que no son un Mandelbrot, contra la misma cuenta hecha con numpy en doble
         # precisión: pila (copy, roll, index, exch), condicionales, trigonometría, y un texto que se repite
@@ -620,6 +665,25 @@ class Limites(Quijote):
         self.assertNotIn('descartada', self.traza)
         for k, im in enumerate(ims):
             np.testing.assert_equal(im, verde if k % 2 else esperado, f'desplazamiento {k}')
+
+    def test_lotes_con_varios_streams(self):
+        # Ninguna parte llega a 1 MiB por sí sola. El color y el camino cruzan los
+        # límites de stream, y hasta las coordenadas de una línea quedan partidas.
+        pdf = PDF(self.ruta)
+        catalogo, raiz, pagina, a, b, c = pdf.ids(6)
+        pdf.small_stream(a, '', ' ' * (1 << 19) + 'q 0 0 1 rg 5 5 m 35')
+        pdf.stream(b, '', [' 5 l 35 15 l 5 15 l h'])
+        pdf.small_stream(c, '', ' f Q' + ' ' * (1 << 19))
+        pdf.obj(pagina, f'<< /Type /Page /Parent {raiz} 0 R /MediaBox [0 0 40 20] '
+                        f'/Resources << >> /Contents [{a} 0 R {b} 0 R {c} 0 R] >>')
+        pdf.obj(raiz, f'<< /Type /Pages /Kids [{pagina} 0 R] /Count 1 >>')
+        pdf.obj(catalogo, f'<< /Type /Catalog /Pages {raiz} 0 R >>')
+        pdf.close(catalogo)
+        im, = self.ejecutar(self.ruta, 80)
+        self.vectorial()
+        esperado = np.full((40, 80, 3), 255)
+        esperado[10:30, 10:70] = [0, 0, 255]
+        np.testing.assert_equal(im, esperado)
 
     def test_apuesta_fallida(self):
         # Los tramos de un lote se traducen a la vez empezando cada uno donde parece que acaba un operador.

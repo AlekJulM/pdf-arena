@@ -62,7 +62,7 @@ Variables de entorno:
 ## Pruebas y mediciones
 
 Con Python 3, NumPy y los nueve PDF originales en `out/` (`python3 generar.py todos`),
-estas órdenes preparan las copias opcionales y ejecutan las 45 pruebas. Si no hay copias,
+estas órdenes preparan las copias opcionales y ejecutan las 48 pruebas. Si no hay copias,
 se omiten las comprobaciones que dependen de ellas. Las pruebas que crean sus propias variantes
 necesitan `mutool` igualmente.
 

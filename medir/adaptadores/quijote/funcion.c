@@ -295,6 +295,15 @@ static int aridad(int op) {
 
 // Nodo nuevo, o el ya existente con la misma operación y operandos. Las constantes se pliegan.
 static int nodo(Grafo *g, int op, int tipo, int a, int b, int c, double k) {
+    // Un único nodo para «a b add» y «b a add», o «a b lt» y «b a gt».
+    // No se reagrupan operaciones: cada producto y cada suma conserva su redondeo.
+    if (op == N_GT || op == N_GE || ((op == N_ADD || op == N_MUL || op == N_EQ || op == N_NE) && a > b)) {
+        int t = a;
+        a = b;
+        b = t;
+        if (op == N_GT) op = N_LT;
+        else if (op == N_GE) op = N_LE;
+    }
     int ar = aridad(op);
     if (ar >= 1 && g->v[a].op == N_K && (ar < 2 || g->v[b].op == N_K) && (ar < 3 || g->v[c].op == N_K)) {
         k = calcular(op, g->v[a].k, ar >= 2 ? g->v[b].k : 0, ar >= 3 ? g->v[c].k : 0);
@@ -543,6 +552,50 @@ static int ejecutar(Sim *s, Pila *p, const Item *it, int n) {
     }
     if (np) s->error = 1;
     return !s->error;
+}
+
+// Dos bloques con distinta longitud o distintas maniobras de pila pueden calcular lo mismo.
+// El primer condicional queda en el prefijo: fija los tipos de entrada y delimita el comienzo
+// del siguiente bloque. Ejecutamos cada candidato sobre las mismas entradas simbólicas.
+// nodo() asigna el mismo identificador a expresiones iguales, así que comparamos la pila
+// de salida completa, incluidas ambas ramas. Una diferencia deja el resto en el sufijo.
+static int repetir_condicionales(const Lista *l, const uint8_t *entradas, int nent,
+                                int *ini, int *periodo, int *desde) {
+    Grafo g = {0};
+    Sim s = {&g, entradas, nent, 0};
+    Pila p = {0};
+    int salida[MAX_PILA], inicio = 0, veces = 0, largo = 0, fin = 0;
+    uint8_t tipos[MAX_PILA];
+    for (int i = 0; i < l->n; i++) {
+        if (l->v[i].clase != 1 || (l->v[i].op != P_IF && l->v[i].op != P_IFELSE)) continue;
+        int n = i + 1 - fin;
+        if (!ejecutar(&s, &p, l->v + fin, n)) break;
+        if (!inicio) {
+            inicio = i + 1;
+            int profundidad = nent - p.ent + p.n;
+            if (!profundidad || !asegurar(&s, &p, profundidad)) break;
+            for (int j = 0; j < profundidad; j++) tipos[j] = g.v[p.v[profundidad - 1 - j]].tipo;
+            s.tipos = tipos;
+            s.max_ent = profundidad;
+        } else {
+            if (p.ent != p.n || !asegurar(&s, &p, s.max_ent)) break;
+            size_t bytes = (size_t)p.n * sizeof(int);
+            if (!veces) {
+                largo = n;
+                memcpy(salida, p.v, bytes);
+            } else if (memcmp(salida, p.v, bytes)) break;
+            veces++;
+        }
+        fin = i + 1;
+        p.n = p.ent = 0;
+    }
+    free(g.v);
+    free(g.tabla);
+    if (veces < 4 || fin - inicio <= *desde - *ini) return 0;
+    *ini = inicio;
+    *periodo = largo;
+    *desde = fin;
+    return veces;
 }
 
 // --------------------------------------------------------------------------------- programa lineal
@@ -1045,6 +1098,13 @@ Funcion *funcion_compilar(Doc *d, const Obj *o) {
     Grafo g = {0};
     Pila *pila = xcalloc(1, sizeof *pila);
     int ini = 0, periodo = 0, veces = ok ? buscar_repeticion(prog, &ini, &periodo) : 0;
+    // Si la repetición literal cubre poco del programa, buscar también bloques equivalentes.
+    // En ese caso `periodo` mide solo la primera vuelta y `desde` marca el inicio del sufijo.
+    int desde = ini + periodo * veces;
+    if (ok && desde - ini < prog->n / 2) {
+        int equivalentes = repetir_condicionales(prog, tipos_ent, f->m, &ini, &periodo, &desde);
+        if (equivalentes) veces = equivalentes;
+    }
     if (ok && veces) {
         // previo | cuerpo x veces | final
         Sim s = {&g, tipos_ent, f->m, 0};
@@ -1066,7 +1126,6 @@ Funcion *funcion_compilar(Doc *d, const Obj *o) {
             Grafo g2 = {0};
             Sim s2 = {&g2, tipos, D, 0};
             Pila *p2 = xcalloc(1, sizeof *p2);
-            int desde = ini + periodo * veces;
             bien = ejecutar(&s2, p2, prog->v + desde, prog->n - desde);
             // Las salidas son los últimos valores de la pila; si faltan, se toman de las ranuras de entrada.
             if (bien && p2->n < f->nsal) bien = asegurar(&s2, p2, f->nsal);

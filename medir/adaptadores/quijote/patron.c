@@ -70,10 +70,9 @@ typedef struct {
 typedef struct {
     VEC(double) pts;
     VEC(int) ini;
+    VEC(uint8_t) cerrado;
     int abierto;       // hay un contorno en curso
     double x, y, x0, y0;
-    int solo_re;       // el camino solo tiene rectángulos (`re`)
-    VEC(double) re;    // x, y, ancho y alto de cada uno
 } Camino;
 
 typedef struct {
@@ -94,6 +93,7 @@ static void punto(Camino *k, Mat m, double x, double y) {
 }
 static void mover(Camino *k, Mat m, double x, double y) {
     vec_push(k->ini, (int)(k->pts.n / 2));
+    vec_push(k->cerrado, 0);
     punto(k, m, x, y);
     k->abierto = 1;
     k->x = k->x0 = x;
@@ -140,19 +140,26 @@ static void figura_poli(Comp *k, const double *pts, const int *ini, int ncont, i
 
 static int alineada(Mat m) { return (m.b == 0 && m.c == 0) || (m.a == 0 && m.d == 0); }
 
-// ¿Se puede pintar cada rectángulo del camino por separado? Sí si no se solapan o si, con la regla del
-// número de vueltas, todos giran en el mismo sentido (entonces el relleno es su unión).
-static int rects_separables(const Camino *c, int par_impar) {
-    size_t n = c->re.n / 4;
-    int mismo = 1;
-    for (size_t i = 0; i < n; i++) mismo &= (c->re.v[4 * i + 2] * c->re.v[4 * i + 3] > 0) == (c->re.v[2] * c->re.v[3] > 0);
-    if (mismo && !par_impar) return 1;
+// Usar la geometría ya transformada tanto para «re» como para «m l l l h».
+// Un relleno cierra implícitamente; en un trazo hace falta que se haya pedido el cierre.
+static int rects_separables(const Camino *c, int par_impar, int trazo) {
+    size_t n = c->ini.n;
+    int giro = 0, mismo = 1;
+    for (size_t i = 0; i < n; i++) {
+        int ini = c->ini.v[i], fin = i + 1 < n ? c->ini.v[i + 1] : (int)(c->pts.n / 2);
+        int signo = giro_rectangulo(c->pts.v + 2 * ini, fin - ini);
+        if (!signo || (trazo && !c->cerrado.v[i])) return 0;
+        if (giro && signo != giro) mismo = 0;
+        giro = signo;
+    }
+    // Con giros opuestos o regla par-impar, separar rectángulos solapados taparía los huecos.
+    if (trazo || (mismo && !par_impar)) return 1;
     if (n > 64) return 0;
     for (size_t i = 0; i < n; i++)
         for (size_t j = i + 1; j < n; j++) {
-            const double *a = c->re.v + 4 * i, *b = c->re.v + 4 * j;
-            double ax0 = fmin(a[0], a[0] + a[2]), ax1 = fmax(a[0], a[0] + a[2]), ay0 = fmin(a[1], a[1] + a[3]), ay1 = fmax(a[1], a[1] + a[3]);
-            double bx0 = fmin(b[0], b[0] + b[2]), bx1 = fmax(b[0], b[0] + b[2]), by0 = fmin(b[1], b[1] + b[3]), by1 = fmax(b[1], b[1] + b[3]);
+            const double *a = c->pts.v + 2 * c->ini.v[i], *b = c->pts.v + 2 * c->ini.v[j];
+            double ax0 = fmin(a[0], a[4]), ax1 = fmax(a[0], a[4]), ay0 = fmin(a[1], a[5]), ay1 = fmax(a[1], a[5]);
+            double bx0 = fmin(b[0], b[4]), bx1 = fmax(b[0], b[4]), by0 = fmin(b[1], b[5]), by1 = fmax(b[1], b[5]);
             if (ax0 < bx1 && bx0 < ax1 && ay0 < by1 && by0 < ay1) return 0;
         }
     return 1;
@@ -161,12 +168,10 @@ static int rects_separables(const Camino *c, int par_impar) {
 // Relleno del camino actual.
 static void rellenar(Comp *k, Camino *c, const Estado *e, int par_impar) {
     if (!c->ini.n) return;
-    if (c->solo_re == 1 && alineada(e->ctm) && rects_separables(c, par_impar)) {
-        for (size_t i = 0; i < c->re.n; i += 4) {
-            double x0, y0, x1, y1;
-            mat_pt(e->ctm, c->re.v[i], c->re.v[i + 1], &x0, &y0);
-            mat_pt(e->ctm, c->re.v[i] + c->re.v[i + 2], c->re.v[i + 1] + c->re.v[i + 3], &x1, &y1);
-            figura_rect(k, x0, y0, x1, y1, e->rell_patron ? e->rell_hijo : NULL, e->rell);
+    if (rects_separables(c, par_impar, 0)) {
+        for (size_t i = 0; i < c->ini.n; i++) {
+            const double *p = c->pts.v + 2 * c->ini.v[i];
+            figura_rect(k, p[0], p[1], p[4], p[5], e->rell_patron ? e->rell_hijo : NULL, e->rell);
         }
         return;
     }
@@ -177,23 +182,20 @@ static void rellenar(Comp *k, Camino *c, const Estado *e, int par_impar) {
 
 // Trazo del camino actual, convertido en figuras: un cuadrilátero por segmento y las uniones.
 // Devuelve 0 si usa algo que aquí no se convierte (remates o uniones redondos, patrones).
-static int trazar(Comp *k, Camino *c, const Estado *e, int cerrar) {
+static int trazar(Comp *k, Camino *c, const Estado *e) {
     if (!c->ini.n) return 1;
     if (e->traz_patron || e->union_ == 1 || !(e->ancho > 0)) return 0;
     double r = e->ancho / 2;
-    if (c->solo_re == 1 && alineada(e->ctm) && e->union_ == 0 && e->inglete >= 1.415) {
+    if (alineada(e->ctm) && e->union_ == 0 && e->inglete >= 1.415 && rects_separables(c, 0, 1)) {
         // Marcos de rectángulos con uniones en inglete: cuatro barras exactas cada uno.
         double rx, ry, ox, oy;
         mat_pt(e->ctm, r, r, &rx, &ry);
         mat_pt(e->ctm, 0, 0, &ox, &oy);
         rx = fabs(rx - ox);
         ry = fabs(ry - oy);
-        for (size_t i = 0; i < c->re.n; i += 4) {
-            double x0, y0, x1, y1;
-            mat_pt(e->ctm, c->re.v[i], c->re.v[i + 1], &x0, &y0);
-            mat_pt(e->ctm, c->re.v[i] + c->re.v[i + 2], c->re.v[i + 1] + c->re.v[i + 3], &x1, &y1);
-            if (x0 > x1) { double t = x0; x0 = x1; x1 = t; }
-            if (y0 > y1) { double t = y0; y0 = y1; y1 = t; }
+        for (size_t i = 0; i < c->ini.n; i++) {
+            const double *p = c->pts.v + 2 * c->ini.v[i];
+            double x0 = fmin(p[0], p[4]), x1 = fmax(p[0], p[4]), y0 = fmin(p[1], p[5]), y1 = fmax(p[1], p[5]);
             if (x1 - x0 <= 2 * rx || y1 - y0 <= 2 * ry) {
                 figura_rect(k, x0 - rx, y0 - ry, x1 + rx, y1 + ry, NULL, e->traz);
                 continue;
@@ -214,7 +216,7 @@ static int trazar(Comp *k, Camino *c, const Estado *e, int cerrar) {
     for (size_t s = 0; s + 1 < c->ini.n; s++) {
         int a = c->ini.v[s], b = c->ini.v[s + 1], n = b - a;
         const double *p = c->pts.v + 2 * a;
-        int cerrado = cerrar || (n > 2 && p[0] == p[2 * (n - 1)] && p[1] == p[2 * (n - 1) + 1]);
+        int cerrado = c->cerrado.v[s] || (n > 2 && p[0] == p[2 * (n - 1)] && p[1] == p[2 * (n - 1) + 1]);
         int segs = cerrado ? n : n - 1;
         for (int i = 0; i < segs; i++) {
             const double *u = p + 2 * i, *v = p + 2 * ((i + 1) % n);
@@ -283,7 +285,6 @@ static int compilar_contenido(Comp *k, const uint8_t *datos, size_t n) {
     Estado pila[64], e = {.ctm = MAT_ID, .ancho = 1, .inglete = 10};
     int np = 0;
     Camino c = {0};
-    c.solo_re = -1;
     double v[16];
     int nv = 0, ok = 1;
     Token t, nombre = {0};
@@ -313,15 +314,13 @@ static int compilar_contenido(Comp *k, const uint8_t *datos, size_t n) {
         } else if (OP("cm") && nv == 6) {
             e.ctm = mat_mul((Mat){v[0], v[1], v[2], v[3], v[4], v[5]}, e.ctm);
         } else if (OP("re") && nv == 4) {
-            if (c.solo_re == -1) c.solo_re = 1;
-            for (int i = 0; i < 4; i++) vec_push(c.re, v[i]);
             mover(&c, e.ctm, v[0], v[1]);
             punto(&c, e.ctm, v[0] + v[2], v[1]);
             punto(&c, e.ctm, v[0] + v[2], v[1] + v[3]);
             punto(&c, e.ctm, v[0], v[1] + v[3]);
+            c.cerrado.v[c.ini.n - 1] = 1;
             c.abierto = 0;
         } else if (OP("m") && nv == 2) {
-            c.solo_re = 0;
             mover(&c, e.ctm, v[0], v[1]);
         } else if (OP("l") && nv == 2 && c.abierto) {
             punto(&c, e.ctm, v[0], v[1]);
@@ -334,6 +333,8 @@ static int compilar_contenido(Comp *k, const uint8_t *datos, size_t n) {
         } else if (OP("y") && nv == 4 && c.abierto) {
             curva(&c, e.ctm, v[0], v[1], v[2], v[3], v[2], v[3]);
         } else if (OP("h")) {
+            if (c.ini.n) c.cerrado.v[c.ini.n - 1] = 1;
+            c.abierto = 0;
             c.x = c.x0;
             c.y = c.y0;
         } else if (OP("f") || OP("F") || OP("f*") || OP("n") || OP("S") || OP("s") || OP("B") || OP("B*") || OP("b") ||
@@ -344,10 +345,10 @@ static int compilar_contenido(Comp *k, const uint8_t *datos, size_t n) {
                 if (e.rell_patron && !e.rell_hijo) ok = 0;
                 rellenar(k, &c, &e, t.n == 2);
             }
-            if (traza_ && !trazar(k, &c, &e, t.txt[0] == 's' || t.txt[0] == 'b')) ok = 0;
-            c.pts.n = c.ini.n = c.re.n = 0;
+            if (c.ini.n && (t.txt[0] == 's' || t.txt[0] == 'b')) c.cerrado.v[c.ini.n - 1] = 1;
+            if (traza_ && !trazar(k, &c, &e)) ok = 0;
+            c.pts.n = c.ini.n = c.cerrado.n = 0;
             c.abierto = 0;
-            c.solo_re = -1;
         } else if (OP("w") && nv == 1) {
             e.ancho = v[0];
         } else if (OP("J") && nv == 1) {
@@ -399,7 +400,7 @@ static int compilar_contenido(Comp *k, const uint8_t *datos, size_t n) {
     }
     free(c.pts.v);
     free(c.ini.v);
-    free(c.re.v);
+    free(c.cerrado.v);
     return ok;
 }
 

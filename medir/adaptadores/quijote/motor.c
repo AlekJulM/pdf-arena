@@ -1215,9 +1215,13 @@ static int estado_ext(Motor *m, Obj *g) {
 
 // ¿Es el camino un único rectángulo alineado que contiene todo el lienzo?
 static int cubre_lienzo(const Motor *m) {
-    const float *p = m->pts.v;
-    return m->subs.n == 1 && m->subs.v[0].rect == 2 && fminf(p[0], p[2]) <= 0 && fminf(p[1], p[3]) <= 0 &&
-           fmaxf(p[0], p[2]) >= (float)m->lienzo.w && fmaxf(p[1], p[3]) >= (float)m->lienzo.h;
+    if (m->subs.n != 1 || !m->con_exactos) return 0;
+    const double *p = m->exactos.v;
+    int diagonal = m->subs.v[0].rect == 2 ? 2 : 4;
+    if (diagonal == 4 && !giro_rectangulo(p, (int)(m->exactos.n / 2))) return 0;
+    const double *q = p + diagonal;
+    return fmin(p[0], q[0]) <= 0 && fmin(p[1], q[1]) <= 0 &&
+           fmax(p[0], q[0]) >= m->lienzo.w && fmax(p[1], q[1]) >= m->lienzo.h;
 }
 
 static inline void nuevo_sub(Motor *m, int rect) {
@@ -1642,6 +1646,19 @@ static void liberar(Motor *m) {
 
 enum { TAM_STREAMING = 1 << 20 };
 
+// /Contents es un solo programa. El tamaño es el de todas las partes juntas,
+// pero cada una debe admitir descompresión por lotes.
+static int admite_lotes(Doc *d, Obj *cont, int n) {
+    int64_t faltan = TAM_STREAMING;
+    for (int i = 0; i < n; i++) {
+        int64_t pos, len;
+        Obj *parte = es_lista(cont) ? lista_get(d, cont, i) : cont;
+        if (flujo_info(d, parte, &pos, &len) == FILTRO_OTRO) return 0;
+        if (faltan > 0) faltan -= len;
+    }
+    return faltan <= 0;
+}
+
 typedef struct {
     Lienzo *l;
     uint8_t *rgb;
@@ -1659,14 +1676,11 @@ static void tarea_blanco(void *datos, size_t y) {
 }
 
 int motor_dibujar(Doc *d, Puente *puente, const Pagina *pg, const Geo *g, Imagen *out) {
-    // Lo que esta ruta no mira: anotaciones, capas opcionales y contenido repartido en demasiados streams.
+    // Lo que esta ruta no mira: anotaciones y capas opcionales.
     if (dic_crudo(pg->pagina, "Annots") || dic_crudo(dic_get(d, doc_trailer(d), "Root"), "OCProperties")) return 0;
     Obj *cont = dic_get(d, pg->pagina, "Contents");
-    Obj *unico = es_flujo(cont) ? cont : es_lista(cont) && cont->lista.n == 1 ? lista_get(d, cont, 0) : NULL;
-    int64_t pos = 0, len = 0;
-    int filtro = unico ? flujo_info(d, unico, &pos, &len) : FILTRO_OTRO;
-    int por_lotes = unico && filtro != FILTRO_OTRO && len >= TAM_STREAMING;
     if (!cont) return 0;
+    int n = es_lista(cont) ? cont->lista.n : 1;
 
     Motor m = {.d = d, .puente = puente, .pagina = pg, .geo = g};
     m.crec = 256;
@@ -1677,11 +1691,11 @@ int motor_dibujar(Doc *d, Puente *puente, const Pagina *pg, const Geo *g, Imagen
     m.prim.franja = xcalloc((size_t)m.prim.nfranjas, sizeof *m.prim.franja);
     int hecho = 0;
     double t0 = reloj();
-    if (!por_lotes) {
+    if (!admite_lotes(d, cont, n)) {
         // Contenido pequeño: en memoria. Primero se tantea sin pintar, y solo si la página es de las que esta
         // ruta dibuja mejor (o de las que MuPDF no acaba) se pinta de verdad.
         VEC(uint8_t) todo = {0};
-        int n = es_lista(cont) ? cont->lista.n : 1, ok = 1;
+        int ok = 1;
         for (int i = 0; i < n && ok; i++) {
             size_t k;
             uint8_t *trozo = flujo_datos(d, es_lista(cont) ? lista_get(d, cont, i) : cont, &k, (size_t)64 << 20);
@@ -1729,9 +1743,20 @@ int motor_dibujar(Doc *d, Puente *puente, const Pagina *pg, const Geo *g, Imagen
         // caen en todas partes, también en mitad de un operador.
         const char *e = getenv("QUIJOTE_TROZO");
         long trozo = e ? atol(e) : 0;
-        FlujoCfg cfg = {.fd = doc_fd(d), .pos = pos, .len = len, .flate = filtro == FILTRO_FLATE, .holgura = 65536,
+        FlujoCfg cfg = {.fd = doc_fd(d), .holgura = 65536,
                         .trozo = trozo >= 256 ? (size_t)trozo : 96 * 1024};
-        int r = flujo_por_lotes(&cfg, lote_contenido, &m);
+        int r = 0;
+        for (int i = 0; i < n && !r && !m.motivo; i++) {
+            Obj *parte = es_lista(cont) ? lista_get(d, cont, i) : cont;
+            cfg.flate = flujo_info(d, parte, &cfg.pos, &cfg.len) == FILTRO_FLATE;
+            // Como en la ruta en memoria, separar los tokens sin reiniciar la pila gráfica,
+            // el camino ni los operandos pendientes de la última instrucción.
+            if (i && m.nresto) {
+                if (m.nresto == m.cresto) m.resto = xrealloc(m.resto, m.cresto += 64);
+                m.resto[m.nresto++] = '\n';
+            }
+            r = flujo_por_lotes(&cfg, lote_contenido, &m);
+        }
         if (r == 0 && !m.motivo) {
             // Lo pendiente al final: el último operador si no llevaba nada detrás, o blancos.
             if (!m.ncod) {

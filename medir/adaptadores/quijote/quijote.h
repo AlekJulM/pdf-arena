@@ -38,6 +38,17 @@ typedef struct {
 } Geo;
 int geometria(Doc *d, const Pagina *p, int lado, Geo *g);
 
+// Cuatro esquinas en orden de recorrido, sin exigir vértice inicial ni sentido.
+// Devuelve el signo del giro o cero si el contorno no es un rectángulo alineado.
+static inline int giro_rectangulo(const double *p, int n) {
+    if (n == 5 && p[8] == p[0] && p[9] == p[1]) n--;
+    if (n != 4 || p[0] == p[4] || p[1] == p[5]) return 0;
+    int signo = (p[4] > p[0]) == (p[5] > p[1]) ? 1 : -1;
+    if (p[1] == p[3] && p[2] == p[4] && p[5] == p[7] && p[6] == p[0]) return signo;
+    if (p[0] == p[2] && p[3] == p[5] && p[4] == p[6] && p[7] == p[1]) return -signo;
+    return 0;
+}
+
 // --- imagen.c
 // ¿Es una imagen que se puede reducir leyéndola por lotes? (Flate o sin filtro, 8 bits, gris o RGB, sin máscaras.)
 int imagen_admitida(Doc *d, const Obj *img);
