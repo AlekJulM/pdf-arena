@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""La arena: enfrenta lectores de PDF a los monstruos y escribe las tablas del README.
+"""La arena: enfrenta lectores de PDF a los monstruos y publica los resultados en una web (docs/).
 
     python3 medir/arena.py compilar                 # compila los adaptadores en lectores/bin
     python3 medir/arena.py medir [--lectores ...] [--pdfs ...] [--limite 300]
-    python3 medir/arena.py ronda                    # PDFs con semilla nueva, medir todo, tablas y hoja (~4 h)
-    python3 medir/arena.py tabla                    # regenera las tablas del README
+    python3 medir/arena.py ronda                    # PDFs con semilla nueva, medir todo, web, README y hoja (~4 h)
+    python3 medir/arena.py web                      # datos e imágenes de la web de resultados (docs/)
+    python3 medir/arena.py tabla                    # regenera el resumen del README
     python3 medir/arena.py hoja                     # hoja de miniaturas en medir/hoja.png, para revisarlas a ojo
 
 Cada prueba es una sesión: un proceso nuevo del lector abre el PDF y dibuja una página con el lado mayor
@@ -13,7 +14,7 @@ la CPU y la memoria máxima del proceso con wait4 y lo corta si pasa del límite
 llegaron a terminar.
 
 Los PDFs tienen que llevar semilla: generar.py los escribe cada vez de otra forma, con el mismo dibujo, para que
-no sirva de nada reconocer cómo están escritos. La semilla se guarda con cada resultado, y las tablas solo usan
+no sirva de nada reconocer cómo están escritos. La semilla se guarda con cada resultado, y la web solo usa
 la última de cada lector: los resultados de rondas distintas no se mezclan.
 
 Los resultados se añaden a medir/resultados.jsonl (cuenta el último de cada prueba). Las imágenes van a
@@ -24,6 +25,7 @@ import argparse
 import ctypes
 import datetime
 import glob
+import html
 import json
 import os
 import random
@@ -361,8 +363,82 @@ def medir(args):
 
 # --------------------------------------------------------------------------------------------- tabla
 
-ANCLA = 'mediciones-de-referencia'
 INICIO, FIN = '<!-- arena:inicio -->', '<!-- arena:fin -->'
+DOCS = os.path.join(RAIZ, 'docs')
+REPO = 'https://github.com/devruso-php-caca/pdf-arena'
+WEB = 'https://devruso-php-caca.github.io/pdf-arena/'
+
+# Lo que ataca cada monstruo, para la web (el README tiene su propia tabla).
+MONSTRUOS = {
+    'fractal': '11 niveles de Form XObjects anidados: 48,8 millones de rosetas, 29.000 millones de curvas Bézier y '
+               '12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con '
+               'función PostScript que se evalúa por píxel.',
+    'gigapixel': 'Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), '
+                 '6 GB sin comprimir.',
+    'abismo': 'Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en '
+              'quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón '
+              'de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la '
+              'precisión float32 deja de servir.',
+    'malla': '36 millones de triángulos en dos sombreados de malla de Gouraud plegados sobre sí mismos; uno sirve '
+             'además de máscara de luminancia del otro.',
+    'infinito': '1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, '
+                'diccionarios comprimidos en object streams repartidos al azar, `/MediaBox`, `/Rotate` y '
+                '`/Resources` heredados de nodos lejanos, un fractal distinto en cada página, tamaños de 30 × 30 pt '
+                'a 381 km y 1.000.000 de marcadores.',
+    'babel': 'Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el '
+             'universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos '
+             'patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos.',
+    'oraculo': 'Un conjunto de Mandelbrot que calcula el propio PDF: una función PostScript sin bucles, con 10.000 '
+               'iteraciones desenrolladas (más de 410.000 operadores), que se evalúa en cada píxel y otra vez con '
+               'cada zoom.',
+    'guiones': '999 líneas discontinuas con guiones de una millonésima de punto: 10^13 guiones. La proporción de '
+               'guion y hueco cambia de una línea a otra y forma un dibujo; quien pinte la línea continua lo pierde.',
+    'ovillo': 'Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre '
+              'sí: 333.334 agujas mucho más finas que un píxel.',
+}
+
+SESION_TEXTO = {
+    'portada': ('Página 1', 'Abrir el documento y dibujar la página 1.'),
+    'aleatoria': (f'Página {PAGINA_ALEATORIA:,}'.replace(',', '.'),
+                  'Abrir el documento y saltar directamente a una página lejana, sacada al azar una vez, sin pasar '
+                  'por la primera.'),
+    'honda': (f'Página {PAGINA_HONDA:,}'.replace(',', '.'),
+              'Abrir el documento y saltar directamente a la página que está en lo más hondo del árbol de páginas.'),
+    'zoom': ('Página 2 (× 10^20)', 'La página 2 es la primera ampliada 10^20 veces sobre su centro.'),
+}
+
+TEXTO_LECTORES = (
+    'Para repetir las mediciones: `python3 generar.py todos --semilla {semilla}`, `python3 medir/arena.py compilar` '
+    'y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace '
+    'una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl`; '
+    '`python3 medir/arena.py web` regenera los datos de la web (en `docs/`) y `python3 medir/arena.py tabla`, el '
+    'resumen del README. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. '
+    'Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de '
+    '[PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y '
+    'MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su '
+    'motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la '
+    'aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los '
+    'enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Sioyek, igual: su versión publicada '
+    '(2.0.0) usa MuPDF 1.20.0, y se mide con los pasos que da la aplicación al abrir (la página central, el índice) '
+    'y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer '
+    'todo el texto, y calculan el MD5 del fichero. [El Puntillista](medir/adaptadores/puntillista/README.md) no es '
+    'un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía '
+    '`generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los '
+    'PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) '
+    'lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los '
+    'núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador '
+    'corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, '
+    'imágenes y mallas enormes) y deja el resto a MuPDF; también reparte el trabajo entre todos los núcleos. '
+    'Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada '
+    'paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'
+)
+
+TEXTO_HOJA = (
+    'Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son '
+    'los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los '
+    'que se puede calcular sin ningún lector (`medir/referencia.py`).\n\n'
+    '![Miniaturas de cada lector en cada prueba](medir/hoja.png)\n'
+)
 
 
 def ultimos():
@@ -385,18 +461,9 @@ def fmt_s(s):
     return f'{m} min {s} s'
 
 
-def fmt_mb(mb):
-    return f'{mb:.0f} MB' if mb < 1000 else f'{mb / 1024:.1f} GB'.replace('.', ',')
-
-
 def fmt_lim(r):
     lim = r['limite']
     return f'> {lim / 60:g} min' if lim % 60 == 0 else f'> {lim:g} s'
-
-
-def na(msg):
-    msg = ' '.join(msg.replace('"', "'").split())
-    return f'[N/A](#{ANCLA} "{msg}")'
 
 
 def fin_anormal(r):
@@ -415,28 +482,29 @@ def unir(veredicto, motivo):
     return f'{veredicto}. {motivo[:1].upper()}{motivo[1:]}'
 
 
-def celda_paso(r, veredictos, paso, n=None, extra=None):
-    """Tiempo de un paso de la sesión r, o N/A con el motivo, o el límite si no le dio tiempo."""
+def valor_paso(r, veredictos, paso, n=None):
+    """(clase, segundos, motivo) de un paso de la sesión r.
+
+    clase: 'ok'; 'na' si falla o dibuja mal (motivo dice por qué; segundos, si llegó a terminar); 'limite' si no
+    le dio tiempo; None si no se ha medido.
+    """
     if r is None:
-        return '—'
+        return None, None, None
+    v = veredictos.get(f'{r["lector"]}:{r["pdf"]}:{n}') if paso == 'pagina' else None
     ev = next((p for p in r['pasos'] if p['paso'] == paso and (n is None or p.get('n') == n)), None)
     if ev is None:
         if r['estado'] == 'limite':
-            return fmt_lim(r)
+            return 'limite', None, None
         previo = next((p for p in r['pasos'] if 'error' in p), None)
-        motivo = previo['error'] if previo else fin_anormal(r)
-        v = veredictos.get(f'{r["lector"]}:{r["pdf"]}:{n}') if paso == 'pagina' else None
-        return na(unir(v, motivo))
-    v = veredictos.get(f'{r["lector"]}:{r["pdf"]}:{n}') if paso == 'pagina' else None
+        return 'na', None, unir(v, previo['error'] if previo else fin_anormal(r))
     if 'error' in ev:
-        return na(unir(v, ev['error']))
-    t = fmt_s(ev['s'])
+        return 'na', None, unir(v, ev['error'])
     if v:
-        return na(f'{v} ({t})')
+        return 'na', ev['s'], v
     if ev.get('uniforme'):
         aviso = next((l for l in reversed(r['stderr']) if l), '')
-        return na(f'Página en blanco ({t})' + (f'. Avisa: {aviso}' if aviso else ''))
-    return t + (f' · {extra}' if extra else '')
+        return 'na', ev['s'], 'Página en blanco' + (f'. Avisa: {aviso}' if aviso else '')
+    return 'ok', ev['s'], None
 
 
 def nombre_motor(reg, lector):
@@ -450,112 +518,149 @@ def cargar_veredictos():
     return {k: t for k, t in v.items() if not k.startswith('_')}
 
 
-def tablas(reg, veredictos):
-    lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
+def lectores_medidos(reg):
+    return [l for l in LECTORES if any(k[0] == l for k in reg)]
 
-    def nombre(l):
-        base = nombre_motor(reg, l)
-        return f'{base} ({LECTORES[l]})' if LECTORES[l] else base
 
-    def tabla(cabeceras, filas):
-        out = ['| Lector | ' + ' | '.join(cabeceras) + ' |', '|---' * (len(cabeceras) + 1) + '|']
-        out += ['| ' + ' | '.join(f) + ' |' for f in filas]
-        return '\n'.join(out)
-
-    def acumulado(r, valor, fmt):
-        if r is None:
-            return '—'
-        return ('≥ ' if r['estado'] in ('limite', 'memoria') else '') + fmt(r[valor])
-
-    port = {l: {pdf: reg.get((l, pdf, 'portada')) for pdf in PDFS} for l in lectores}
-    t_abrir = tabla(PDFS, [[nombre(l)] + [celda_paso(port[l][p], veredictos, 'abrir') for p in PDFS] for l in lectores])
-    t_pag = tabla(PDFS, [[nombre(l)] + [celda_paso(port[l][p], veredictos, 'pagina', 1) for p in PDFS] for l in lectores])
-    t_rss = tabla(PDFS, [[nombre(l)] + [acumulado(port[l][p], 'rss_mb', fmt_mb) for p in PDFS] for l in lectores])
-    t_cpu = tabla(PDFS, [[nombre(l)] + [acumulado(port[l][p], 'cpu', fmt_s) for p in PDFS] for l in lectores])
-
-    def salto(l, ses, n):
-        r = reg.get((l, 'infinito', ses))
-        return celda_paso(r, veredictos, 'pagina', n, extra=fmt_mb(r['rss_mb']) if r else None)
-    t_salto = tabla([f'pág. {PAGINA_ALEATORIA:,} (aleatoria)'.replace(',', '.'),
-                     f'pág. {PAGINA_HONDA:,} (en lo más hondo del árbol)'.replace(',', '.')],
-                    [[nombre(l), salto(l, 'aleatoria', PAGINA_ALEATORIA), salto(l, 'honda', PAGINA_HONDA)]
-                     for l in lectores])
-
-    def zoom(l):
-        r = reg.get((l, 'babel', 'zoom'))
-        return celda_paso(r, veredictos, 'pagina', 2, extra=fmt_mb(r['rss_mb']) if r else None)
-    t_zoom = tabla(['babel × 10^20'], [[nombre(l), zoom(l)] for l in lectores])
-
-    seccion_hoja = '''
-### Lo que dibuja cada lector
-
-Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A de las tablas, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`). La especificación permite pintar entero todo píxel que una figura toque, así que el disco macizo del `ovillo` y las líneas continuas de los `guiones` se dan por buenos en los lectores que siguen siempre esa regla.
-
-![Miniaturas de cada lector en cada prueba](medir/hoja.png)
-''' if os.path.exists(HOJA) else ''
-
-    r0 = next(iter(reg.values()))
-    semillas = {l: next(r['semilla'] for k, r in reg.items() if k[0] == l) for l in lectores}
+def semilla_comun(reg):
+    """La semilla de la ronda (la de la mayoría de lectores) y la de cada lector."""
+    semillas = {l: next(r['semilla'] for k, r in reg.items() if k[0] == l) for l in lectores_medidos(reg)}
     comun = max(set(semillas.values()), key=list(semillas.values()).count)
+    return comun, semillas
+
+
+def resumen_readme(reg):
+    r0 = next(iter(reg.values()))
+    comun, semillas = semilla_comun(reg)
     otras = ', '.join(f'{nombre_motor(reg, l)}, {s}' for l, s in semillas.items() if s != comun)
-    t_semilla = f'la semilla de esta ronda es `{comun}`' + (f' (medidos aparte: {otras})' if otras else '')
-    return f'''En un {r0["maquina"]}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a {r0["lado"]} px. Si no ha terminado en {fmt_lim(r0)[2:]}, se corta, y se conserva lo que haya dado tiempo a medir. También se corta si pasa de {MEMORIA_GB} GB de memoria. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.
-
-Cada ronda usa PDFs recién escritos con una semilla nueva, que no se conoce hasta que se publican los resultados: {t_semilla}. El dibujo y la dificultad son siempre los mismos, pero cambian los nombres, el orden, los operadores y los números con los que está escrito. Reconocer el fichero no sirve: hay que entenderlo.
-
-"N/A" significa que el lector falla o dibuja la página mal: pasa el ratón por encima para ver el error. "—" significa que aún no se ha medido. "≥" indica que la prueba se cortó y el valor siguió creciendo hasta ese momento.
-
-### Abrir el documento
-
-Hasta que el lector sabe cuántas páginas tiene.
-
-{t_abrir}
-
-### Dibujar la primera página
-
-Desde que el documento está abierto hasta que la página 1 está dibujada.
-
-{t_pag}
-
-### Memoria máxima
-
-Lo máximo que ocupa el proceso en RAM (RSS) entre abrir y dibujar la primera página.
-
-{t_rss}
-
-### CPU
-
-Tiempo de CPU (usuario + sistema) entre abrir y dibujar la primera página. Si es mayor que el tiempo real, el lector usa varios núcleos.
-
-{t_cpu}
-
-### Saltar a una página (infinito)
-
-Abrir el documento y dibujar directamente una página lejana, sin pasar por la primera. Se indica el tiempo de dibujar la página y la memoria máxima.
-
-{t_salto}
-
-### Zoom profundo (babel)
-
-La página 2 de `babel` es la primera ampliada 10^20 veces sobre su centro. Se indica el tiempo de dibujarla y la memoria máxima.
-
-{t_zoom}
-{seccion_hoja}
-Para repetir las mediciones: `python3 generar.py todos --semilla {comun}`, `python3 medir/arena.py compilar` y `python3 medir/arena.py medir` (`--help` para elegir lectores y PDFs). `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. Los resultados se guardan en `medir/resultados.jsonl` y `python3 medir/arena.py tabla` regenera estas tablas. Cada lector tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git: binarios oficiales de [PDFium](https://github.com/bblanchon/pdfium-binaries) y [Xpdf](https://www.xpdfreader.com/download.html), y MuPDF y Ghostscript compilados desde su código fuente. SumatraPDF solo existe para Windows: aquí se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces); no incluye su ventana, su caché ni las fuentes de Windows. Sioyek, igual: su versión publicada (2.0.0) usa MuPDF 1.20.0, y se mide con los pasos que da la aplicación al abrir (la página central, el índice) y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer todo el texto, y calculan el MD5 del fichero. [El Puntillista](medir/adaptadores/puntillista/README.md) no es un visor de uso general: reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF. [LaminaPDF](https://github.com/SecureCMD/laminapdf) lo descarga y compila CMake desde su repositorio, en la versión fijada en su adaptador; dibuja con todos los núcleos. [Quijote](medir/adaptadores/quijote/README.md) dibuja con motores propios lo que a un rasterizador corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, imágenes y mallas enormes) y deja el resto a MuPDF; también reparte el trabajo entre todos los núcleos. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.'''
+    partes = [
+        f'**Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena]({WEB}).**',
+        f'Última ronda: {len(semillas)} lectores en un {r0["maquina"]}, con la semilla `{comun}`'
+        + (f' (medidos aparte: {otras})' if otras else '')
+        + f'. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a '
+          f'{r0["lado"]} px; se corta a los {fmt_lim(r0)[2:]} o si pasa de {MEMORIA_GB} GB de memoria.',
+    ]
+    if os.path.exists(HOJA):
+        partes.append(TEXTO_HOJA)
+    partes.append(TEXTO_LECTORES.format(semilla=comun))
+    return '\n\n'.join(p.strip() for p in partes)
 
 
 def tabla_cmd(_args):
     reg = ultimos()
     if not reg:
         raise SystemExit('no hay resultados: python3 medir/arena.py medir')
-    veredictos = cargar_veredictos()
     texto = open(README).read()
     if INICIO not in texto:
         raise SystemExit(f'el README no tiene los marcadores {INICIO} / {FIN}')
     a, resto = texto.split(INICIO, 1)
     _, b = resto.split(FIN, 1)
-    open(README, 'w').write(f'{a}{INICIO}\n{tablas(reg, veredictos)}\n{FIN}{b}')
+    open(README, 'w').write(f'{a}{INICIO}\n{resumen_readme(reg)}\n{FIN}{b}')
     print('README actualizado')
+
+
+# --------------------------------------------------------------------------------------------- web
+
+def md_html(texto):
+    """El poco Markdown de estos textos (código, enlaces, negrita) a HTML. Los enlaces relativos, al repo."""
+    t = html.escape(texto, quote=False)
+    t = re.sub(r'`([^`]+)`', r'<code>\1</code>', t)
+    t = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', t)
+
+    def enlace(m):
+        url = m.group(2)
+        if not re.match(r'https?://', url):
+            url = f'{REPO}/blob/main/{url}'
+        return f'<a href="{html.escape(url)}">{m.group(1)}</a>'
+    return re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', enlace, t)
+
+
+def miniatura(origen, destino, Image):
+    """Imagen de out/medidas a WebP de 480 px como mucho, en docs/; devuelve la ruta relativa a docs/."""
+    im = Image.fromarray(leer_ppm(origen))
+    im.thumbnail((480, 480), Image.Resampling.LANCZOS)
+    im.save(os.path.join(DOCS, destino), 'WEBP', quality=82, method=6)
+    return destino
+
+
+def web(_args):
+    """Datos e imágenes de la web de resultados (docs/datos.js, docs/img/).
+
+    La página en sí (index.html, visor.css y visor.js) está escrita a mano y no cambia de una ronda a otra.
+    datos.js es JavaScript y no JSON para que la página funcione también abierta desde el disco (file://).
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        raise SystemExit('la web necesita Pillow: pip install pillow')
+    reg = ultimos()
+    if not reg:
+        raise SystemExit('no hay resultados: python3 medir/arena.py medir')
+    if not glob.glob(os.path.join(IMAGENES, 'referencia_*.ppm')):
+        print('aviso: faltan las respuestas correctas (python3 medir/referencia.py)', file=sys.stderr)
+    veredictos = cargar_veredictos()
+    os.makedirs(os.path.join(DOCS, 'img'), exist_ok=True)
+    for viejo in glob.glob(os.path.join(DOCS, 'img', '*.webp')):
+        os.remove(viejo)
+    lectores = lectores_medidos(reg)
+    comun, semillas = semilla_comun(reg)
+    r0 = next(iter(reg.values()))
+
+    pruebas, refs = [], {}
+    for pdf in PDFS:
+        ruta_pdf = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
+        peso = os.path.getsize(ruta_pdf) if os.path.exists(ruta_pdf) and semilla_de(pdf) == comun else None
+        sesiones = []
+        for p_, ses, pags in SESIONES:
+            if p_ != pdf:
+                continue
+            n = pags[0]
+            ref = os.path.join(IMAGENES, f'referencia_{pdf}_p{n}.ppm')
+            refs[(pdf, ses)] = leer_ppm(ref).astype(np.int16) if os.path.exists(ref) else None
+            titulo, texto = SESION_TEXTO[ses]
+            sesiones.append({'id': ses, 'pagina': n, 'titulo': titulo, 'texto': texto,
+                             'referencia': miniatura(ref, f'img/referencia_{pdf}_p{n}.webp', Image)
+                             if os.path.exists(ref) else None})
+        pruebas.append({'id': pdf, 'fichero': f'singularidad_{pdf}.pdf', 'peso': peso,
+                        'descripcion': md_html(MONSTRUOS[pdf]), 'sesiones': sesiones})
+
+    resultados = {}
+    for l in lectores:
+        for pdf, ses, pags in SESIONES:
+            r = reg.get((l, pdf, ses))
+            if r is None:
+                continue
+            n = pags[0]
+            clase, s, motivo = valor_paso(r, veredictos, 'pagina', n)
+            c_abrir, s_abrir, m_abrir = valor_paso(r, veredictos, 'abrir')
+            img = os.path.join(IMAGENES, f'{l}_{pdf}_p{n}.ppm')
+            dif = None
+            if os.path.exists(img) and refs[(pdf, ses)] is not None:
+                a, b = leer_ppm(img).astype(np.int16), refs[(pdf, ses)]
+                if a.shape == b.shape:
+                    dif = round(float(np.abs(a - b).mean()), 3)
+            resultados[f'{l}:{pdf}:{ses}'] = {
+                'clase': clase, 'pagina': s, 'motivo': motivo,
+                'clase_abrir': c_abrir, 'abrir': s_abrir, 'motivo_abrir': m_abrir,
+                'cpu': r['cpu'], 'rss_mb': r['rss_mb'], 'cortado': r['estado'] in ('limite', 'memoria'),
+                'limite': r['limite'], 'fecha': r['fecha'][:10], 'dif': dif,
+                'imagen': miniatura(img, f'img/{l}_{pdf}_p{n}.webp', Image) if os.path.exists(img) else None,
+            }
+
+    datos = {
+        'repo': REPO, 'maquina': r0['maquina'], 'lado': r0['lado'], 'limite': r0['limite'],
+        'memoria_gb': MEMORIA_GB, 'semilla': comun, 'actualizado': max(r['fecha'] for r in reg.values())[:10],
+        'metodo': md_html(TEXTO_LECTORES.format(semilla=comun)),
+        'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'semilla': semillas[l]}
+                     for l in lectores],
+        'pruebas': pruebas, 'resultados': resultados,
+    }
+    with open(os.path.join(DOCS, 'datos.js'), 'w') as f:
+        f.write('// Generado por medir/arena.py web: no editar a mano.\nwindow.ARENA = ')
+        json.dump(datos, f, ensure_ascii=False, indent=1)
+        f.write(';\n')
+    imgs = glob.glob(os.path.join(DOCS, 'img', '*.webp'))
+    print(f'docs/datos.js y {len(imgs)} imágenes ({sum(map(os.path.getsize, imgs)) / 2**20:.1f} MB)')
 
 
 # --------------------------------------------------------------------------------------------- hoja
@@ -574,7 +679,7 @@ def hoja(_args):
     reg = ultimos()
     veredictos = cargar_veredictos()
     cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
-    lectores = [l for l in LECTORES if any(k[0] == l for k in reg)]
+    lectores = lectores_medidos(reg)
     M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
     im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + (len(lectores) + 1) * (M + SEP)), (40, 40, 44))
     d = ImageDraw.Draw(im)
@@ -618,9 +723,11 @@ def hoja(_args):
         envolver(nombre_motor(reg, l), 10, y + M // 2 - 18, IZQ - 20, 'white', f_cab)
         for j, (pdf, ses, p) in enumerate(cols):
             x = IZQ + j * (M + SEP)
-            celda = celda_paso(reg.get((l, pdf, ses)), veredictos, 'pagina', p)
-            es_na = celda.startswith('[N/A]')
-            motivo = re.search(r'"(.*)"\)$', celda).group(1) if es_na else celda
+            r = reg.get((l, pdf, ses))
+            clase, s, motivo = valor_paso(r, veredictos, 'pagina', p)
+            es_na = clase == 'na'
+            if not es_na:
+                motivo = '—' if r is None else fmt_lim(r) if clase == 'limite' else fmt_s(s)
             ruta = os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm')
             if os.path.exists(ruta):
                 mini = Image.fromarray(leer_ppm(ruta))
@@ -638,11 +745,12 @@ def hoja(_args):
 
 
 def ronda(args):
-    """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas y tablas."""
+    """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas, web y README."""
     subprocess.run([sys.executable, os.path.join(RAIZ, 'generar.py'), 'todos'], check=True)
     medir(argparse.Namespace(lectores=list(LECTORES), pdfs=PDFS, sesiones=None, limite=args.limite))
     subprocess.run([sys.executable, os.path.join(MEDIR, 'referencia.py')], check=True)
     hoja(args)
+    web(args)
     tabla_cmd(args)
 
 
@@ -660,6 +768,7 @@ def main():
     o.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
     o.set_defaults(f=ronda)
     sub.add_parser('tabla').set_defaults(f=tabla_cmd)
+    sub.add_parser('web').set_defaults(f=web)
     sub.add_parser('hoja').set_defaults(f=hoja)
     args = ap.parse_args()
     args.f(args)

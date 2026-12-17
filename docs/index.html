@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF arena · resultados</title>
+<meta name="description" content="Lectores de PDF contra PDFs válidos diseñados para torturarlos: tiempos, memoria y lo que dibuja cada uno.">
+<link rel="stylesheet" href="visor.css">
+<script src="datos.js"></script>
+<script src="visor.js" defer></script>
+</head>
+<body>
+<button class="boton-menu" id="boton-menu" aria-controls="lateral" aria-expanded="false">Secciones y lectores</button>
+<aside id="lateral">
+  <a class="marca" href="#resumen">PDF arena</a>
+  <p class="ronda" id="ronda"></p>
+  <nav id="secciones" aria-label="Secciones"></nav>
+  <section class="filtro" aria-labelledby="titulo-lectores">
+    <h2 id="titulo-lectores">Lectores</h2>
+    <div class="acciones">
+      <button type="button" id="todos">Todos</button>
+      <button type="button" id="ninguno">Ninguno</button>
+    </div>
+    <ul id="lectores"></ul>
+  </section>
+  <p class="pie"><a id="enlace-repo" href="https://github.com/devruso-php-caca/pdf-arena">Código y PDFs en GitHub</a></p>
+</aside>
+<main id="contenido" tabindex="-1"></main>
+<dialog id="visor" aria-labelledby="visor-titulo"></dialog>
+<noscript><p class="sin-js">Esta página necesita JavaScript para mostrar los resultados.</p></noscript>
+</body>
+</html>
