@@ -28,6 +28,7 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -88,13 +89,14 @@ LECTORES = {
     'ghostscript': '',
     'xpdf': 'un proceso nuevo por paso',
     'puntillista': 'hecho a medida para la arena',
+    'laminapdf': '',
 }
 
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista'):
+    if lector in ('pdfium', 'mupdf', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'pdfjs':
@@ -154,6 +156,13 @@ def compilar(_args):
                                      *pc.stdout.split(), '-o', os.path.join(BIN, 'poppler')]))
     if shutil.which('swiftc'):
         trabajos.append(('pdfkit', ['swiftc', '-O', os.path.join(ADAPT, 'pdfkit.swift'), '-o', os.path.join(BIN, 'pdfkit')]))
+    # LaminaPDF: CMake descarga el motor de su repositorio (versión fijada en adaptadores/laminapdf) y lo compila.
+    if shutil.which('cmake'):
+        dir_lamina = os.path.join(LECT, 'laminapdf')
+        trabajos.append(('laminapdf', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
+            'cmake', '-S', os.path.join(ADAPT, 'laminapdf'), '-B', dir_lamina, '-DCMAKE_BUILD_TYPE=Release',
+            f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
+            'cmake', '--build', dir_lamina, '--parallel'])]))
     for nombre, cmd in trabajos:
         r = subprocess.run(cmd, capture_output=True, text=True)
         print(f'{nombre}: {"ok" if r.returncode == 0 else "ERROR"}')
