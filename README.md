@@ -34,8 +34,12 @@ Ocupan unos 3 GB en total.
 
 Cada vez que ejecutas `generar.py`, los PDFs salen escritos de otra forma: otros nombres, otro orden, otros operadores
 equivalentes, los mismos números con otras cifras. El dibujo no cambia. ¿Por qué? Para que nadie venga a hacerse el listo
-con un lector que reconoce los ficheros en vez de leerlos. La arena mide siempre con una semilla nueva, que no se publica
-hasta que están los resultados. Con `--semilla N` repites unos PDFs concretos.
+con un lector que reconoce los ficheros en vez de leerlos.
+
+Las pruebas las ejecuto yo, cada ronda con una semilla al azar que no se publica hasta que están los resultados. Con
+`--semilla N` repites unos PDFs concretos, y eso sirve para depurar, nada más. Adaptar el código a una semilla concreta
+(o a la forma en que escribe `generar.py`) es hacer trampas, y un PR así no entra. Tu lector tiene que dibujar bien los
+PDFs salgan con la semilla que salgan.
 
 Para añadir [El Puntillista](medir/adaptadores/puntillista/README.md) a la arena basta con compilarlo junto a MuPDF.
 
