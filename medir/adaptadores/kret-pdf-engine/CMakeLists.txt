@@ -19,6 +19,11 @@ if(KRET_PDF_ENGINE_FUENTE)
 endif()
 FetchContent_Declare(kret_pdf_engine GIT_REPOSITORY ${KRET_PDF_ENGINE_GIT} GIT_TAG ${KRET_PDF_ENGINE_REF} GIT_SHALLOW ON)
 set(KRET_PDF_INSTALL OFF CACHE BOOL "" FORCE)
+# Sin las librerías opcionales: el motor las enlaza si las encuentra (por ejemplo, las de Homebrew) y
+# así el binario dependería de lo que haya instalado en cada máquina. La arena no las necesita.
+foreach(opcion KRET_PDF_FREETYPE KRET_PDF_OPENJPEG KRET_PDF_JBIG2DEC KRET_PDF_LCMS2)
+  set(${opcion} OFF CACHE BOOL "" FORCE)
+endforeach()
 FetchContent_MakeAvailable(kret_pdf_engine)
 
 add_executable(adaptador kret_pdf_engine.c)
@@ -30,6 +35,8 @@ set_target_properties(adaptador PROPERTIES
 )
 target_include_directories(adaptador PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(adaptador PRIVATE kret_pdf_engine::kret_pdf_engine)
+# La etiqueta fijada, para la web: el motor puede informar la misma versión en etiquetas distintas.
+target_compile_definitions(adaptador PRIVATE KRET_REF="${KRET_PDF_ENGINE_REF}")
 if(NOT WIN32)
   target_link_libraries(adaptador PRIVATE m)
 endif()

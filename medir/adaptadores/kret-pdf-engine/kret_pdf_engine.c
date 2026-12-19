@@ -75,7 +75,19 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    evento_motor("kret-pdf-engine", bp_version());
+    /* Si la etiqueta fijada no es la versión que informa el motor (v0.1.0 -> 0.1.0), se añade
+     * entre paréntesis: arena-5f0974a sigue diciendo 0.1.0. */
+    const char *version = bp_version();
+    char version_ref[160];
+#ifdef KRET_REF
+    const char *ref = KRET_REF[0] == 'v' ? &KRET_REF[1] : KRET_REF;
+    if (strcmp(ref, version) != 0) {
+        snprintf(version_ref, sizeof version_ref, "%s (%s)", version, KRET_REF);
+        version = version_ref;
+    }
+#endif
+    (void)version_ref;
+    evento_motor("kret-pdf-engine", version);
 
     char err[256] = {0};
     double t = ahora();
