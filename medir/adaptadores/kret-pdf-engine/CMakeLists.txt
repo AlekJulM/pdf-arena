@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.22)
 project(arena_kret_pdf_engine C)
 
 set(KRET_PDF_ENGINE_GIT https://github.com/no0bie/kret-pdf-engine.git CACHE STRING "Repositorio de kret-pdf-engine")
-set(KRET_PDF_ENGINE_REF v0.1.0 CACHE STRING "Etiqueta o commit de kret-pdf-engine")
+set(KRET_PDF_ENGINE_REF arena-5f0974a CACHE STRING "Etiqueta o commit de kret-pdf-engine")
 set(KRET_PDF_ENGINE_FUENTE "" CACHE PATH "Código local de kret-pdf-engine (en lugar de descargarlo)")
 
 include(FetchContent)
