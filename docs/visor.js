@@ -402,6 +402,15 @@ function seccionEstabilidad() {
   }).join('');
   const cab1 = grupos.map(g => `<th scope="colgroup" colspan="${g.casos.length}" class="centro est-cat">${esc(g.cat)}</th>`).join('');
   const cab2 = E.casos.map(c => `<th scope="col" class="est-col"><span title="${esc(c.desc)}">${esc(c.id)}</span></th>`).join('');
+  // Hallazgos por lector (medir/estabilidad_notas.json), peor primero.
+  const notas = (E.notas || {});
+  const conNota = ordenados.filter(l => notas[l.id]).slice().reverse();
+  const fallos = conNota.length ? `
+    <h2 id="estabilidad-fallos">Fallos encontrados</h2>
+    <p class="meta">Lo que cada lector no supera, visto en las pruebas o bajo el sanitizer. Los demás aguantan los ${tot} casos sin incidencias.</p>
+    <dl class="est-fallos">
+      ${conNota.map(l => `<dt>${conAutor(l)}</dt><dd>${esc(notas[l.id])}</dd>`).join('')}
+    </dl>` : '';
   return `
     <h1>Estabilidad</h1>
     <p class="meta">${esc(E.generado)} · ${esc(E.maquina)} · se corta a los ${E.limite} s o al pasar de ${E.memoria_gb} GB</p>
@@ -427,7 +436,8 @@ function seccionEstabilidad() {
       <li><span class="est-cierre">✕</span> muere por una señal (SIGSEGV/SIGABRT/SIGBUS)</li>
       <li><span class="est-cierre">🐞</span> AddressSanitizer cazó un fallo de memoria</li>
       <li><sup class="est-a">A</sup> medido también con ASan · pasa el ratón por una celda para el detalle</li>
-    </ul>`;
+    </ul>
+    ${fallos}`;
 }
 
 // ------------------------------------------------------------------ barra lateral y navegación

@@ -222,3 +222,6 @@ table.estabilidad th.est-cat { font-variant: small-caps; letter-spacing: 0.03em;
 .leyenda .est-cierre { color: var(--na); font-weight: 650; }
 .est-a { color: var(--acento); font-size: 9px; font-weight: 700; }
 .est-badge { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--na-fondo); color: var(--na); font-size: 10.5px; font-weight: 650; vertical-align: middle; }
+dl.est-fallos { margin: 0; max-width: 60em; }
+dl.est-fallos dt { font-weight: 650; margin-top: 14px; }
+dl.est-fallos dd { margin: 3px 0 0; padding-left: 12px; border-left: 3px solid var(--aviso); color: var(--texto); }

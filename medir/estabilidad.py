@@ -33,6 +33,7 @@ HOSTIL = os.path.join(RAIZ, "out", "hostil")
 BIN_ASAN = os.path.join(arena.LECT, "bin-asan")
 DOCS = os.path.join(RAIZ, "docs")
 RESULTADOS = os.path.join(arena.MEDIR, "estabilidad.jsonl")
+NOTAS = os.path.join(arena.MEDIR, "estabilidad_notas.json")  # hallazgos por lector, a mano
 LIMITE = 45  # segundos por caso; un bucle infinito se corta aquí
 
 # Patrón de informe de AddressSanitizer / UBSan en la salida de errores.
@@ -248,13 +249,19 @@ def web(_args):
         raise SystemExit("no hay resultados: python3 medir/estabilidad.py medir")
     reg = arena.ultimos()  # para los nombres de motor, como en la tabla principal
     casos = [{"id": c, "categoria": casos_def[c][0], "desc": casos_def[c][1]} for c in casos_def]
-    lectores, resultados, fuzz = [], {}, {}
+    notas_todas = {}
+    if os.path.exists(NOTAS):
+        with open(NOTAS) as f:
+            notas_todas = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+    lectores, resultados, fuzz, notas = [], {}, {}, {}
     for l in arena.LECTORES:
         if not any(k[0] == l for k in datos):
             continue
         lectores.append({"id": l, "nombre": arena.nombre_motor(reg, l) or l, "nota": arena.LECTORES.get(l),
                          "autor": arena.AUTORES.get(l), "emoji": arena.EMOJI.get(l),
                          "asan": any(k[0] == l and k[1] != "fuzz" and k[2] for k in datos)})
+        if l in notas_todas:
+            notas[l] = notas_todas[l]
         resultados[l] = {}
         for c in casos_def:
             n, a = datos.get((l, c, False)), datos.get((l, c, True))
@@ -276,7 +283,7 @@ def web(_args):
                 fuzz[l]["asan"] = {"n": fa["n"], "cuenta": fa["cuenta"], "peores": fa["peores"][:12]}
     salida = {"generado": max((r["fecha"] for r in datos.values()), default="")[:10], "maquina": arena.maquina(),
               "repo": arena.REPO, "limite": LIMITE, "memoria_gb": arena.MEMORIA_GB,
-              "casos": casos, "lectores": lectores, "resultados": resultados, "fuzz": fuzz}
+              "casos": casos, "lectores": lectores, "resultados": resultados, "fuzz": fuzz, "notas": notas}
     with open(os.path.join(DOCS, "estabilidad.js"), "w") as f:
         f.write("// Generado por medir/estabilidad.py web: no editar a mano.\nwindow.ARENA_ESTABILIDAD = ")
         json.dump(salida, f, ensure_ascii=False, indent=1)

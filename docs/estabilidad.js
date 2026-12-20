@@ -3588,5 +3588,15 @@ window.ARENA_ESTABILIDAD = {
     "peores": []
    }
   }
+ },
+ "notas": {
+  "pdfjs": "Se cuelga con la bomba de descompresión (bomba_flate) y con los 200.000 recortes anidados (clip_hondo).",
+  "laminapdf": "Se cuelga con la bomba de descompresión (bomba_flate): guarda el flujo entero en vez de leerlo poco a poco.",
+  "boquitapdf": "Se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y cuando /XRefStm y /Prev se apuntan en bucle (xrefstm_bucle; es el fallo ya señalado al revisar su PR, confirmado en vivo). En el fuzzing, tres cuelgues más con imágenes y object streams mutados. Bajo UBSan, comportamiento indefinido al parsear números: parse_xref_at convierte -1e308 a int (pgb_pdf.c:531) y parse_obj_depth desborda un entero con signo (pgb_pdf.c:315).",
+  "quijote": "Aguanta los 15 casos estructurales. Bajo UBSan, el fuzzing destapa comportamiento indefinido al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280).",
+  "churro": "Se cuelga con un ciclo en el árbol de páginas (arbol_ciclo).",
+  "anacleto": "Aguanta los 15 casos estructurales. Bajo UBSan, el fuzzing destapa comportamiento indefinido al reparar la tabla de referencias: convierte 1e308 a unsigned long (pdf.c:2087).",
+  "onlyoffice": "Se cierra con SIGSEGV ante un árbol de páginas de 50.000 niveles (arbol_hondo) y se cuelga con 200.000 recortes anidados sin cerrar (clip_hondo).",
+  "centollo": "Se queda sin memoria con una imagen de /Width y /Height mayores de 2^31 (ancho_gigante): intenta reservarla entera antes de mirar si cabe."
  }
 };
