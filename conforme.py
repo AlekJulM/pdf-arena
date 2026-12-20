@@ -437,6 +437,68 @@ def sombra_type4():
     return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
 
 
+def _xy16(x, y):
+    """Codifica un punto (x,y) de la página a 2 enteros de 16 bits big-endian (Decode [0 W 0 H ...])."""
+    return struct.pack(">HH", round(x / W * 65535), round(y / H * 65535))
+
+
+def sombra_type5():
+    """Sombreado tipo 5 (malla Gouraud reticular): una retícula 2x2 cuyos cuatro vértices (las esquinas de
+    la página) comparten color -> color liso. Como el tipo 4 pero sin banderas (/VerticesPerRow)."""
+    r, g, b = 60, 160, 180
+    filas = [[(0, 0), (W, 0)], [(0, H), (W, H)]]
+    datos = bytearray()
+    for fila in filas:
+        for x, y in fila:
+            datos += _xy16(x, y) + bytes([r, g, b])
+    sh = (b"<< /ShadingType 5 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 "
+          b"/VerticesPerRow 2 /Decode [0 %d 0 %d 0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream"
+          % (W, H, len(datos), bytes(datos)))
+    return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
+
+
+def sombra_type6():
+    """Sombreado tipo 6 (malla de parches de Coons): un único parche con los bordes rectos sobre la página y
+    los cuatro colores de esquina iguales -> color liso. 12 puntos de control + 4 colores (bandera 0)."""
+    r, g, b = 200, 90, 40
+    w3, h3 = W / 3, H / 3
+    # 12 puntos: D1(p1..p4) C2(p4..p7) D2(p7..p10) C1(p10..p12,p1); esquinas p1,p4,p7,p10
+    pts = [(0, 0), (0, h3), (0, 2 * h3),        # p1..p3  (borde izquierdo, recto)
+           (0, H), (w3, H), (2 * w3, H),        # p4..p6  (borde superior)
+           (W, H), (W, 2 * h3), (W, h3),        # p7..p9  (borde derecho)
+           (W, 0), (2 * w3, 0), (w3, 0)]        # p10..p12 (borde inferior)
+    datos = bytearray([0])                       # bandera 0: parche nuevo
+    for x, y in pts:
+        datos += _xy16(x, y)
+    for _ in range(4):                           # 4 colores de esquina, todos iguales
+        datos += bytes([r, g, b])
+    sh = (b"<< /ShadingType 6 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 "
+          b"/BitsPerFlag 8 /Decode [0 %d 0 %d 0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream"
+          % (W, H, len(datos), bytes(datos)))
+    return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
+
+
+def sombra_type7():
+    """Sombreado tipo 7 (malla de parches tensor): como el tipo 6 pero con 16 puntos (4 internos); un parche
+    con bordes rectos y los cuatro colores de esquina iguales -> color liso."""
+    r, g, b = 150, 70, 170
+    w3, h3 = W / 3, H / 3
+    pts = [(0, 0), (0, h3), (0, 2 * h3),
+           (0, H), (w3, H), (2 * w3, H),
+           (W, H), (W, 2 * h3), (W, h3),
+           (W, 0), (2 * w3, 0), (w3, 0),
+           (w3, h3), (w3, 2 * h3), (2 * w3, 2 * h3), (2 * w3, h3)]   # 4 internos
+    datos = bytearray([0])
+    for x, y in pts:
+        datos += _xy16(x, y)
+    for _ in range(4):
+        datos += bytes([r, g, b])
+    sh = (b"<< /ShadingType 7 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 "
+          b"/BitsPerFlag 8 /Decode [0 %d 0 %d 0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream"
+          % (W, H, len(datos), bytes(datos)))
+    return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
+
+
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
@@ -456,6 +518,9 @@ PRUEBAS = {
     "patron_sombreado":  ("sombreado","Patrón de sombreado (PatternType 2).", (120, 200, 90), patron_sombreado),
     "sombra_type1":      ("sombreado","Sombreado tipo 1 (basado en función).", (200, 120, 60), sombra_type1),
     "sombra_type4":      ("sombreado","Sombreado tipo 4 (malla Gouraud de triángulos).", (120, 80, 200), sombra_type4),
+    "sombra_type5":      ("sombreado","Sombreado tipo 5 (malla Gouraud reticular).", (60, 160, 180), sombra_type5),
+    "sombra_type6":      ("sombreado","Sombreado tipo 6 (malla de parches de Coons).", (200, 90, 40), sombra_type6),
+    "sombra_type7":      ("sombreado","Sombreado tipo 7 (malla de parches tensor).", (150, 70, 170), sombra_type7),
     "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", (128, 0, 128), trans_alpha),
     "trans_multiply":    ("transparencia","Modo de fusión Multiply.", (100, 200, 78), trans_multiply),
     "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", (40, 180, 70), trans_grupo),
