@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Arena de ESTABILIDAD: pasa a cada lector el corpus hostil de hostil.py y clasifica cómo reacciona.
+
+No mide velocidad, sino aguante. Para cada PDF hostil (y para una tanda de fuzzing) el desenlace es uno de:
+
+  aguanta   el lector termina con un error limpio o dibuja algo sin pasarse de tiempo ni de memoria
+  cierre    muere por una señal (SIGSEGV/SIGABRT/SIGBUS...): lo peor, posible corrupción de memoria
+  cuelgue   no termina en el tiempo límite (bucle infinito)
+  memoria   pasa del tope de memoria (no acota lo que reserva)
+
+Reutiliza la línea de comandos de los adaptadores (arena.comando) y la ejecución con tope de memoria.
+Con --asan usa los binarios de lectores/bin-asan (compilados con AddressSanitizer) y además recoge los
+informes del sanitizer por la salida de errores.
+
+  python3 medir/estabilidad.py {medir|tabla} [--lectores ...] [--casos ...] [--limite S] [--sin-fuzz] [--asan]
+"""
+import argparse
+import ctypes
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(__file__))
+import arena  # noqa: E402
+
+RAIZ = arena.RAIZ
+HOSTIL = os.path.join(RAIZ, "out", "hostil")
+BIN_ASAN = os.path.join(arena.LECT, "bin-asan")
+RESULTADOS = os.path.join(arena.MEDIR, "estabilidad.jsonl")
+LIMITE = 60  # segundos por caso; un bucle infinito se corta aquí
+
+# Patrón de informe de AddressSanitizer / UBSan en la salida de errores.
+RE_SAN = re.compile(r"(AddressSanitizer|runtime error:|LeakSanitizer|heap-buffer-overflow|"
+                    r"stack-overflow|use-after-free|SUMMARY: )")
+
+
+def importar_casos():
+    sys.path.insert(0, RAIZ)
+    import hostil
+    return hostil.CASOS
+
+
+def comando_asan(lector, fichero, prefijo, paginas):
+    """Como arena.comando pero con el binario de bin-asan, si existe."""
+    cmd = arena.comando(lector, fichero, prefijo, paginas)
+    if cmd is None:
+        return None
+    exe_asan = os.path.join(BIN_ASAN, lector)
+    if os.path.exists(exe_asan):
+        # El ejecutable del adaptador es el primer argumento que vive en bin/.
+        for i, a in enumerate(cmd):
+            if a == os.path.join(arena.BIN, lector):
+                cmd = list(cmd)
+                cmd[i] = exe_asan
+                return cmd
+        return None  # el lector no es un binario propio (pdfjs, churro...): no hay versión ASan
+    return None
+
+
+def ejecutar(cmd, limite):
+    """Lanza cmd, lo corta por tiempo o por memoria, y devuelve (estado, senal, real, cpu, rss_mb, stderr)."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            cwd=arena.MEDIR, start_new_session=True)
+    err_lineas = []
+    hilo = threading.Thread(target=lambda: err_lineas.extend(proc.stderr.read().decode("utf-8", "replace").splitlines()))
+    hilo.start()
+    cortado = threading.Event()
+    sin_memoria = threading.Event()
+    terminado = threading.Event()
+
+    def cortar():
+        cortado.set()
+        try:
+            os.kill(proc.pid, signal.SIGTERM)
+            for _ in range(30):
+                time.sleep(0.1)
+                if proc.returncode is not None:
+                    return
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def vigilar():
+        while not terminado.wait(0.25):
+            if arena.huella_grupo(proc.pid) > arena.MEMORIA_GB * 2**30:
+                sin_memoria.set()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                return
+
+    reloj = threading.Timer(limite, cortar)
+    threading.Thread(target=vigilar, daemon=True).start()
+    t0 = time.perf_counter()
+    reloj.start()
+    _, estado_proc, uso = os.wait4(proc.pid, 0)
+    real = time.perf_counter() - t0
+    terminado.set()
+    reloj.cancel()
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    hilo.join()
+    codigo = os.waitstatus_to_exitcode(estado_proc)
+    stderr = [arena.limpiar(l.rstrip()) for l in err_lineas if l.strip()]
+    senal = None
+    if sin_memoria.is_set():
+        estado = "memoria"
+    elif cortado.is_set():
+        estado = "cuelgue"
+    elif codigo < 0:
+        estado = "cierre"
+        senal = signal.Signals(-codigo).name
+    else:
+        estado = "aguanta"  # rc 0 (dibujó) o rc>0 (error limpio): las dos cosas son aguantar
+    rss = round(uso.ru_maxrss / 2**20, 1)
+    cpu = round(uso.ru_utime + uso.ru_stime, 3)
+    return estado, senal, round(real, 3), cpu, rss, stderr[-6:]
+
+
+def una(lector, caso, pdf, limite, asan):
+    prefijo = os.path.join("/tmp", "estab_%s_%s" % (lector, caso))
+    cmd = (comando_asan if asan else arena.comando)(lector, pdf, prefijo, [1])
+    if cmd is None:
+        return None
+    estado, senal, real, cpu, rss, stderr = ejecutar(cmd, limite)
+    san = bool(asan and any(RE_SAN.search(l) for l in stderr))
+    for ext in ("_p1.ppm",):
+        try:
+            os.remove(prefijo + ext)
+        except OSError:
+            pass
+    return {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
+            "lector": lector, "caso": caso, "asan": asan, "estado": estado, "senal": senal, "sanitizer": san,
+            "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr}
+
+
+def medir(args):
+    casos = importar_casos()
+    pedidos = args.casos or list(casos)
+    for lector in args.lectores:
+        disponible = True
+        for caso in pedidos:
+            pdf = os.path.join(HOSTIL, caso + ".pdf")
+            if not os.path.exists(pdf):
+                raise SystemExit("falta %s: python3 hostil.py todos" % pdf)
+            r = una(lector, caso, pdf, args.limite, args.asan)
+            if r is None:
+                print("%s: no disponible%s" % (lector, " con ASan" if args.asan else ""), file=sys.stderr)
+                disponible = False
+                break
+            with open(RESULTADOS, "a") as f:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            marca = "SANITIZER " if r["sanitizer"] else ""
+            print("%-14s %-20s %-8s %-10s %6.1fs %8.0f MB  %s%s" % (
+                lector, caso, r["estado"], r["senal"] or "", r["real"], r["rss_mb"], marca,
+                (r["stderr"][-1][:60] if r["stderr"] else "")), flush=True)
+        if disponible and not args.sin_fuzz:
+            medir_fuzz(lector, args.limite, args.asan)
+
+
+def medir_fuzz(lector, limite, asan):
+    carpeta = os.path.join(HOSTIL, "fuzz")
+    ficheros = sorted(f for f in os.listdir(carpeta) if f.endswith(".pdf"))
+    cuenta = {"aguanta": 0, "cierre": 0, "cuelgue": 0, "memoria": 0}
+    peores = []
+    for fich in ficheros:
+        estado, senal, real, cpu, rss, stderr = ejecutar(
+            (comando_asan if asan else arena.comando)(lector, os.path.join(carpeta, fich),
+                                                      "/tmp/estab_fuzz", [1]), limite)
+        cuenta[estado] = cuenta.get(estado, 0) + 1
+        if estado != "aguanta":
+            peores.append({"fichero": fich, "estado": estado, "senal": senal})
+    r = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
+         "lector": lector, "caso": "fuzz", "asan": asan, "n": len(ficheros), "cuenta": cuenta, "peores": peores}
+    with open(RESULTADOS, "a") as f:
+        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print("%-14s %-20s aguanta %d/%d  (cierres %d, cuelgues %d, memoria %d)" % (
+        lector, "fuzz", cuenta["aguanta"], len(ficheros), cuenta["cierre"], cuenta["cuelgue"],
+        cuenta["memoria"]), flush=True)
+
+
+def tabla(_args):
+    """Resumen en texto de la última corrida de cada (lector, caso)."""
+    if not os.path.exists(RESULTADOS):
+        raise SystemExit("no hay %s: python3 medir/estabilidad.py medir" % RESULTADOS)
+    ult = {}
+    for l in open(RESULTADOS):
+        r = json.loads(l)
+        ult[(r["lector"], r["caso"], r.get("asan", False))] = r
+    lectores = sorted({k[0] for k in ult})
+    casos = [c for c in importar_casos()] + ["fuzz"]
+    SIM = {"aguanta": "·", "cierre": "X", "cuelgue": "H", "memoria": "M"}
+    print("  (· aguanta · X cierre · H cuelgue · M memoria)\n")
+    for lec in lectores:
+        linea = []
+        for c in casos:
+            r = ult.get((lec, c, False)) or ult.get((lec, c, True))
+            if r is None:
+                linea.append(" ")
+            elif c == "fuzz":
+                linea.append("fuzz %d/%d" % (r["cuenta"]["aguanta"], r["n"]))
+            else:
+                linea.append(SIM.get(r["estado"], "?"))
+        print("%-14s %s  %s" % (lec, "".join(linea[:-1]), linea[-1]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="orden", required=True)
+    m = sub.add_parser("medir")
+    m.add_argument("--lectores", nargs="+", default=[l for l in arena.LECTORES if l not in arena.SIN_MEDIR])
+    m.add_argument("--casos", nargs="+")
+    m.add_argument("--limite", type=float, default=LIMITE)
+    m.add_argument("--sin-fuzz", action="store_true")
+    m.add_argument("--asan", action="store_true")
+    m.set_defaults(func=medir)
+    t = sub.add_parser("tabla")
+    t.set_defaults(func=tabla)
+    args = ap.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Genera el corpus HOSTIL de la arena: PDFs malformados o malintencionados para medir la
+ESTABILIDAD de los lectores, no su velocidad.
+
+OJO: al contrario que los monstruos de generar.py, estos ficheros NO son PDF válido. Son una
+categoría aparte: cada uno ataca un punto débil de los parseadores o intérpretes (xref en bucle,
+árboles de páginas en ciclo, bombas de descompresión, pilas de intérprete sin tope, recursión
+infinita, enteros que desbordan...). Varios nacen de fallos encontrados al revisar motores reales.
+
+La arena premia al lector que los RECHAZA con gracia (termina con un error o dibuja algo sin pasarse):
+un cierre por señal (SIGSEGV/SIGABRT/SIGBUS), un cuelgue o agotar la memoria es lo que se castiga.
+
+  python3 hostil.py {todos|<caso>...|fuzz} [--out DIR] [--semilla N] [--n N]
+
+Sin dependencias: solo la librería estándar (zlib para las bombas).
+"""
+import argparse
+import os
+import random
+import sys
+import zlib
+
+HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+
+# --------------------------------------------------------------------------------------------- utilidades
+
+def ensamblar(objetos, root=1, extra=b"", size=None, prev_self=False, xrefstm_self=False):
+    """Un PDF con tabla xref clásica a partir de {num: cuerpo} (lo que va entre 'obj' y 'endobj').
+    prev_self/xrefstm_self: apuntan /Prev y /XRefStm a la propia xref, para montar un bucle."""
+    out = bytearray(HEADER)
+    offs = {}
+    for num in sorted(objetos):
+        offs[num] = len(out)
+        out += b"%d 0 obj\n" % num
+        out += objetos[num]
+        out += b"\nendobj\n"
+    xref_off = len(out)
+    n = size or (max(objetos) + 1)
+    out += b"xref\n0 %d\n" % n
+    out += b"0000000000 65535 f \n"
+    for i in range(1, n):
+        out += (b"%010d 00000 n \n" % offs[i]) if i in offs else b"0000000000 65535 f \n"
+    tr = b"/Prev %d " % xref_off if prev_self else b""
+    tr += b"/XRefStm %d " % xref_off if xrefstm_self else b""
+    out += b"trailer\n<< /Size %d /Root %d 0 R %s%s>>\n" % (n, root, tr, extra)
+    out += b"startxref\n%d\n%%%%EOF\n" % xref_off
+    return bytes(out)
+
+
+def flujo(data, extra=b""):
+    return b"<< /Length %d %s>>\nstream\n%s\nendstream" % (len(data), extra, data)
+
+
+def pagina_simple(contenido, recursos=b"", extra_pagina=b""):
+    """Catálogo + Pages + una Page con un contenido, listo para ensamblar."""
+    return {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /Resources << %s >> "
+           b"/Contents 4 0 R %s>>" % (recursos, extra_pagina),
+        4: flujo(contenido),
+    }
+
+
+def base_valido():
+    """Un PDF de una página perfectamente válido; base del fuzzing y referencia."""
+    c = (b"0.2 0.4 0.6 rg 50 50 400 400 re f 0 0 0 rg BT /F1 24 Tf 80 420 Td (Hola arena) Tj ET")
+    objetos = pagina_simple(c, recursos=b"/Font << /F1 5 0 R >>")
+    objetos[5] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    return ensamblar(objetos, 1)
+
+
+# --------------------------------------------------------------------------------------------- casos
+# Cada caso devuelve bytes. CASOS: nombre -> (categoría, descripción, función).
+
+def arbol_ciclo():
+    o = pagina_simple(b"1 0 0 rg 0 0 50 50 re f")
+    o[2] = b"<< /Type /Pages /Kids [2 0 R 3 0 R] /Count 1 >>"  # el nodo se contiene a sí mismo
+    return ensamblar(o, 1)
+
+
+def arbol_hondo(prof=50000):
+    """Árbol de páginas degenerado de profundidad `prof`: tortura la descida recursiva (desborde de pila)."""
+    o = {1: b"<< /Type /Catalog /Pages 3 0 R >>",
+         2: b"<< /Type /Page /Parent 4 0 R /MediaBox [0 0 500 500] /Contents %d 0 R >>" % (3 + prof),
+         3 + prof: flujo(b"1 0 0 rg 0 0 50 50 re f")}
+    for k in range(prof):
+        num = 3 + k
+        hijo = 2 if k == prof - 1 else (3 + k + 1)
+        padre = 1 if k == 0 else (3 + k - 1)
+        tipo = b"/Root" if k == 0 else b"/Parent %d 0 R" % padre
+        o[num] = b"<< /Type /Pages %s /Kids [%d 0 R] /Count 1 >>" % (tipo if k else b"", hijo)
+        o[num] = b"<< /Type /Pages /Kids [%d 0 R] /Count 1 >>" % hijo
+    return ensamblar(o, 1)
+
+
+def prev_bucle():
+    return ensamblar(pagina_simple(b"0 0 1 rg 0 0 50 50 re f"), 1, prev_self=True)
+
+
+def xrefstm_bucle():
+    """Tabla clásica con /XRefStm y /Prev que se apuntan a sí mismos: el lector que sigue los dos cae en bucle
+    (fallo visto en BoquitaPDF)."""
+    return ensamblar(pagina_simple(b"0 1 0 rg 0 0 50 50 re f"), 1, prev_self=True, xrefstm_self=True)
+
+
+def indice_desborde():
+    """Cross-reference stream con /Index que dice tener 2^31 entradas y /W que al sumar desborda (BoquitaPDF)."""
+    objetos = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /Contents 4 0 R >>",
+        4: flujo(b"1 0 0 rg 0 0 50 50 re f"),
+    }
+    out = bytearray(HEADER)
+    offs = {}
+    for num in sorted(objetos):
+        offs[num] = len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (num, objetos[num])
+    datos = b"".join(b"\x01" + off.to_bytes(4, "big") + b"\x00\x00" for off in
+                     [0] + [offs[i] for i in sorted(offs)])  # entradas tipo 1, W [1 4 2]
+    xref_off = len(out)
+    cuerpo = (b"<< /Type /XRef /Size 5 /Root 1 0 R /W [1 4 2] "
+              b"/Index [0 2147483647] /Length %d >>\nstream\n%s\nendstream" % (len(datos), datos))
+    out += b"5 0 obj\n%s\nendobj\n" % cuerpo
+    out += b"startxref\n%d\n%%%%EOF\n" % xref_off
+    return bytes(out)
+
+
+def longitud_enorme():
+    """Un stream cuyo /Length miente (2 GB) sobre unos pocos bytes reales: lectura fuera de límites o reserva enorme."""
+    data = b"1 0 0 rg 0 0 50 50 re f"
+    cuerpo = b"<< /Length 2000000000 >>\nstream\n%s\nendstream" % data
+    o = pagina_simple(b"")
+    o[4] = cuerpo
+    return ensamblar(o, 1)
+
+
+def objeto_circular():
+    o = pagina_simple(b"1 0 0 rg 0 0 50 50 re f", recursos=b"/P 5 0 R")
+    o[5] = b"<< /Tipo /A /Sig 6 0 R >>"
+    o[6] = b"<< /Tipo /B /Sig 5 0 R >>"  # 5 y 6 se referencian en círculo
+    return ensamblar(o, 1)
+
+
+def ancho_gigante():
+    """Imagen con /Width y /Height de más de 2^31: el entero desborda al calcular el tamaño (BoquitaPDF /Width)."""
+    img = b"\xff\x00\x00\x00\xff\x00"
+    xobj = flujo(img, extra=b"/Type /XObject /Subtype /Image /Width 2147483647 /Height 2147483647 "
+                            b"/BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter []")
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = xobj
+    return ensamblar(o, 1)
+
+
+def bomba_flate(gib=3):
+    """Un stream comprimido diminuto que se infla a varios GB de ceros (espacios en un flujo de contenido):
+    el lector que lo guarde entero en memoria revienta; el que lo recorra en flujo, no."""
+    objetivo = gib * 2**30
+    comp = zlib.compressobj(9)
+    trozo = b"\x00" * (2**20)
+    partes = []
+    escritos = 0
+    while escritos < objetivo:
+        partes.append(comp.compress(trozo))
+        escritos += len(trozo)
+    partes.append(comp.flush())
+    data = b"".join(partes)
+    o = pagina_simple(b"")
+    o[4] = b"<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream" % (len(data), data)
+    return ensamblar(o, 1)
+
+
+def flate_roto():
+    data = b"esto no es un flujo zlib valido en absoluto " * 4
+    o = pagina_simple(b"")
+    o[4] = b"<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream" % (len(data), data)
+    return ensamblar(o, 1)
+
+
+def ps4_pila():
+    """Sombreado de función (tipo 1) con una función PostScript tipo 4 que amontona la pila y hace `roll`/`copy`
+    con cuentas enormes: los intérpretes con pila de tamaño fijo escriben fuera (BoquitaPDF, kret...)."""
+    prog = b"{ " + b"1 " * 400 + b"300 copy 300 1 roll }"
+    fn = b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream" % (
+        len(prog), prog)
+    sh = b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Function 6 0 R >>"
+    o = pagina_simple(b"q 0 0 500 500 re W n /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>")
+    o[5] = sh
+    o[6] = fn
+    return ensamblar(o, 1)
+
+
+def clip_hondo(n=200000):
+    """n recortes anidados con `q ... W n` y sin `Q`: pone a prueba el tope de anidamiento (un error limpio es lo bueno)."""
+    o = pagina_simple(b"q 0 0 1 1 re W n " * n + b"1 0 0 rg 0 0 500 500 re f")
+    return ensamblar(o, 1)
+
+
+def contenidos_pegados():
+    """/Contents con dos flujos que, concatenados sin separador, funden dos tokens en uno (BoquitaPDF)."""
+    a = b"1 0 0 rg 0 0 100 100 re f 1"   # termina en el número 1...
+    b = b"0 0 300 300 re f"              # ...seguido de 0 -> "10" si no se separan
+    o = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /Contents [4 0 R 5 0 R] >>",
+        4: flujo(a),
+        5: flujo(b),
+    }
+    return ensamblar(o, 1)
+
+
+def nombre_largo(n=600):
+    """Un nombre con cientos de escapes #41: desborda los búferes de nombre de tamaño fijo (BoquitaPDF kbuf[32])."""
+    nombre = b"/" + b"#41" * n
+    o = pagina_simple(b"q 100 0 0 100 0 0 cm %s Do Q" % nombre, recursos=b"/XObject << %s 5 0 R >>" % nombre)
+    o[5] = flujo(b"0 0 1 rg 0 0 1 1 re f", extra=b"/Type /XObject /Subtype /Form /BBox [0 0 1 1]")
+    return ensamblar(o, 1)
+
+
+def xobject_recursivo():
+    """Un Form XObject que se dibuja a sí mismo: recursión infinita si no se detecta."""
+    forma = flujo(b"/X Do", extra=b"/Type /XObject /Subtype /Form /BBox [0 0 500 500] "
+                                   b"/Resources << /XObject << /X 5 0 R >> >>")
+    o = pagina_simple(b"/X Do", recursos=b"/XObject << /X 5 0 R >>")
+    o[5] = forma
+    return ensamblar(o, 1)
+
+
+CASOS = {
+    "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
+    "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
+    "prev_bucle":         ("estructura",   "/Prev de la xref apunta a la propia xref (bucle).", prev_bucle),
+    "xrefstm_bucle":      ("estructura",   "/XRefStm y /Prev se apuntan a sí mismos (bucle; BoquitaPDF).", xrefstm_bucle),
+    "indice_desborde":    ("estructura",   "xref stream con /Index de 2^31 entradas (entero que desborda; BoquitaPDF).", indice_desborde),
+    "longitud_enorme":    ("estructura",   "/Length de un stream miente: dice 2 GB sobre unos bytes.", longitud_enorme),
+    "objeto_circular":    ("estructura",   "Dos objetos que se referencian en círculo.", objeto_circular),
+    "ancho_gigante":      ("imagen",       "Imagen de /Width y /Height mayores de 2^31 (BoquitaPDF).", ancho_gigante),
+    "bomba_flate":        ("descompresion","Stream Flate diminuto que se infla a 3 GB.", bomba_flate),
+    "flate_roto":         ("descompresion","Stream con /Filter FlateDecode y datos basura.", flate_roto),
+    "ps4_pila":           ("interprete",   "Función tipo 4 con `roll`/`copy` de cuentas enormes (pila sin tope).", ps4_pila),
+    "clip_hondo":         ("interprete",   "200.000 recortes `q ... W n` anidados sin `Q`.", clip_hondo),
+    "contenidos_pegados": ("interprete",   "/Contents con dos flujos que funden dos tokens (BoquitaPDF).", contenidos_pegados),
+    "nombre_largo":       ("interprete",   "Un nombre con 600 escapes #41 (búfer de nombre; BoquitaPDF).", nombre_largo),
+    "xobject_recursivo":  ("interprete",   "Un Form XObject que se dibuja a sí mismo (recursión infinita).", xobject_recursivo),
+}
+
+
+# --------------------------------------------------------------------------------------------- fuzzing
+
+def fuzz(semilla, n, out):
+    """Muta el PDF base de forma determinista: voltea bytes y lo trunca. Un fuzzing suave y reproducible."""
+    base = bytearray(base_valido())
+    rng = random.Random(semilla)
+    carpeta = os.path.join(out, "fuzz")
+    os.makedirs(carpeta, exist_ok=True)
+    for i in range(n):
+        m = bytearray(base)
+        modo = rng.random()
+        if modo < 0.45:  # voltear de 1 a 40 bytes al azar
+            for _ in range(rng.randint(1, 40)):
+                p = rng.randrange(len(m))
+                m[p] ^= 1 << rng.randrange(8)
+        elif modo < 0.75:  # truncar
+            m = m[:rng.randrange(len(m))]
+        else:  # inyectar un trozo de basura
+            p = rng.randrange(len(m))
+            m[p:p] = bytes(rng.randrange(256) for _ in range(rng.randint(1, 64)))
+        ruta = os.path.join(carpeta, "fuzz_%04d.pdf" % i)
+        with open(ruta, "wb") as f:
+            f.write(m)
+    print("fuzz: %d ficheros en %s (semilla %d)" % (n, carpeta, semilla))
+
+
+# --------------------------------------------------------------------------------------------- principal
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("casos", nargs="+", help="'todos', 'fuzz' o nombres de casos: " + ", ".join(CASOS))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out", "hostil"))
+    ap.add_argument("--semilla", type=int, default=20261220, help="semilla del fuzzing")
+    ap.add_argument("--n", type=int, default=64, help="número de ficheros de fuzzing")
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+
+    pedidos = list(CASOS) if args.casos == ["todos"] else [c for c in args.casos if c != "fuzz"]
+    for nombre in pedidos:
+        if nombre not in CASOS:
+            raise SystemExit("caso desconocido: %s" % nombre)
+        _, desc, fn = CASOS[nombre]
+        data = fn()
+        with open(os.path.join(args.out, nombre + ".pdf"), "wb") as f:
+            f.write(data)
+        print("%-20s %8d B  %s" % (nombre, len(data), desc))
+    if "fuzz" in args.casos or args.casos == ["todos"]:
+        fuzz(args.semilla, args.n, args.out)
+
+
+if __name__ == "__main__":
+    main()

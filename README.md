@@ -19,8 +19,9 @@ abrir, hacer zoom y saltar por las páginas. Medimos:
 * tiempo que tarda en abrir
 * tiempo que tarda en saltar a una página aleatoria
 * CPU y RAM que usa
+* y que no se caiga con un PDF malintencionado (ver [Estabilidad](#estabilidad))
 
-Y ya está. Así de simple.
+Correr mucho está muy bien, pero el que se cae en la primera curva no gana la carrera.
 
 Los PDFs no están en el repositorio (algunos pesan varios GB): se generan en local con `generar.py`.
 
@@ -65,6 +66,30 @@ Para añadir [El Puntillista](medir/adaptadores/puntillista/README.md) a la aren
 | `singularidad_cebolla.pdf` | 13 MB | 100.000 recortes circulares seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo que queda. Quien guarde una máscara por recorte necesita terabytes; quien vuelva a intersecarlos todos en cada relleno, 10^10 pruebas. |
 
 `babel`, `oraculo`, `firmamento`, `enigma`, `guiones`, `ovillo` y `cebolla` castigan la fuerza bruta, pero un lector listo puede con ellos: su respuesta correcta se calcula en `medir/referencia.py`, con numpy y sin ningún lector de PDF, en unos minutos los siete. No hay excusas.
+
+## Estabilidad
+
+Correr rápido no vale de nada si te caes. Un lector digno también tiene que aguantar PDFs *malintencionados* sin reventar. Así que, además de los monstruos, la arena tiene una batería de PDFs hostiles —malformados a propósito, al contrario que los monstruos, que son todos válidos— que buscan el punto flaco de cada parseador: tablas de referencias cruzadas en bucle, árboles de páginas en ciclo o imposiblemente hondos, `/Length` que mienten, enteros que desbordan, bombas de descompresión, pilas de intérprete sin tope, recursión infinita en formularios y patrones, nombres eternos… Varios nacen de fallos encontrados al revisar los motores de los PRs.
+
+`hostil.py` los genera (en `out/hostil/`, fuera de git) y `medir/estabilidad.py` se los pasa a cada lector y anota cómo reacciona:
+
+* **aguanta** — termina con un error limpio o dibuja algo, sin pasarse de tiempo ni de memoria. Esto es lo que se premia.
+* **cierre** — muere por una señal (SIGSEGV, SIGABRT, SIGBUS): lo peor, con posible corrupción de memoria.
+* **cuelgue** — no termina nunca (bucle infinito).
+* **memoria** — se come toda la RAM porque no acota lo que reserva.
+
+Los fallos de memoria no siempre revientan un binario normal, así que los motores de los que tenemos el código se compilan también con [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) y UBSan, que cazan la escritura fuera de límites justo cuando ocurre. Y de propina, una tanda de *fuzzing*: cientos de mutaciones del mismo PDF válido (bytes volteados, ficheros truncados, basura inyectada) para ver quién se rompe con una entrada cualquiera.
+
+Que quede claro: aquí no se escriben exploits que funcionen contra ningún motor. Medimos si se caen y si tienen el agujero, no cómo colarse por él.
+
+```sh
+python3 hostil.py todos                       # genera el corpus hostil en ./out/hostil
+python3 medir/estabilidad.py medir            # se lo pasa a todos los lectores
+python3 medir/estabilidad.py medir --asan     # con los binarios compilados con AddressSanitizer
+python3 medir/estabilidad.py tabla            # resumen en texto
+```
+
+Los resultados, lector por lector, se publican en [la web de la arena](https://devruso-php-caca.github.io/pdf-arena/).
 
 ## Mediciones de referencia
 
