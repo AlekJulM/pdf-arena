@@ -581,6 +581,14 @@ static long long numero_directo(const PdfObj *dic, const char *clave) {
     return (long long)v;
 }
 
+// Convierte un número PDF a size_t solo si es finito y cae en [0, max]. Un
+// (size_t) directo de 1e308, -1e308 o NaN es comportamiento indefinido (UBSan).
+static int num_a_size(double v, size_t max, size_t *salida) {
+    if (!(isfinite(v) && v >= 0.0 && v <= (double)max)) return 0;
+    *salida = (size_t)v;
+    return 1;
+}
+
 // ------------------------------------------------------------------ tokenizador
 
 typedef struct {
@@ -1462,15 +1470,15 @@ static int predictor_tiff(Buffer *b, size_t fila, int columnas, int colores, int
 static int aplicar_predictor(Buffer *b, const PdfObj *parms) {
     if (!b->p || b->n == 0) return 1;
     double predictor_d = pdf_num(pdf_dict_get(parms, "Predictor"), 1);
-    if (!(predictor_d >= 1 && predictor_d <= 15)) return 0;
+    if (!(isfinite(predictor_d) && predictor_d >= 1 && predictor_d <= 15)) return 0;
     int predictor = (int)predictor_d;
     if (predictor <= 1) return 1;
     double columnas_d = pdf_num(pdf_dict_get(parms, "Columns"), 1);
     double colores_d = pdf_num(pdf_dict_get(parms, "Colors"), 1);
     double bits_d = pdf_num(pdf_dict_get(parms, "BitsPerComponent"), 8);
-    if (!(columnas_d >= 1 && columnas_d <= (1 << 22))) return 0;
-    if (!(colores_d >= 1 && colores_d <= 64)) return 0;
-    if (!(bits_d >= 1 && bits_d <= 16)) return 0;
+    if (!(isfinite(columnas_d) && columnas_d >= 1 && columnas_d <= (1 << 22))) return 0;
+    if (!(isfinite(colores_d) && colores_d >= 1 && colores_d <= 64)) return 0;
+    if (!(isfinite(bits_d) && bits_d >= 1 && bits_d <= 16)) return 0;
     int columnas = (int)columnas_d;
     int colores = (int)colores_d;
     int bits = (int)bits_d;
@@ -1482,6 +1490,359 @@ static int aplicar_predictor(Buffer *b, const PdfObj *parms) {
     if (predictor == 2) return predictor_tiff(b, fila, columnas, colores, bits);
     if (predictor >= 10) return predictor_png(b, fila, colores, bits);
     return 0;
+}
+
+// ------------------------------------------------------------------ CCITT (T.4/T.6)
+//
+// Grupo 3 en 1D (/K 0) y Grupo 4 en 2D (/K negativo) según ITU-T T.4 y T.6. Se
+// decodifica fila a fila (bitmap de /Columns bits) y se apila en el búfer. Las
+// tablas de Huffman se escriben como cadenas de bits, legibles frente a la
+// especificación, y se compilan a una tabla directa de 13 bits por color.
+
+typedef struct {
+    const char *bits;
+    int valor;
+} CcittEntrada;
+
+typedef struct {
+    const uint8_t *p;
+    size_t nbits;
+    size_t pos;
+} CcittLector;
+
+typedef struct {
+    CcittLector l;
+    const uint32_t *blanco, *negro;
+} Ccitt;
+
+// Blanco: terminación 0..63 y confección 64..1728 (T.4).
+static const CcittEntrada ccitt_blanco[] = {
+    {"00110101", 0},   {"000111", 1},     {"0111", 2},       {"1000", 3},
+    {"1011", 4},       {"1100", 5},       {"1110", 6},       {"1111", 7},
+    {"10011", 8},      {"10100", 9},      {"00111", 10},     {"01000", 11},
+    {"001000", 12},    {"000011", 13},    {"110100", 14},    {"110101", 15},
+    {"101010", 16},    {"101011", 17},    {"0100111", 18},   {"0001100", 19},
+    {"0001000", 20},   {"0010111", 21},   {"0000011", 22},   {"0000100", 23},
+    {"0101000", 24},   {"0101011", 25},   {"0010011", 26},   {"0100100", 27},
+    {"0011000", 28},   {"00000010", 29},  {"00000011", 30},  {"00011010", 31},
+    {"00011011", 32},  {"00010010", 33},  {"00010011", 34},  {"00010100", 35},
+    {"00010101", 36},  {"00010110", 37},  {"00010111", 38},  {"00101000", 39},
+    {"00101001", 40},  {"00101010", 41},  {"00101011", 42},  {"00101100", 43},
+    {"00101101", 44},  {"00000100", 45},  {"00000101", 46},  {"00001010", 47},
+    {"00001011", 48},  {"01010010", 49},  {"01010011", 50},  {"01010100", 51},
+    {"01010101", 52},  {"00100100", 53},  {"00100101", 54},  {"01011000", 55},
+    {"01011001", 56},  {"01011010", 57},  {"01011011", 58},  {"01001010", 59},
+    {"01001011", 60},  {"00110010", 61},  {"00110011", 62},  {"00110100", 63},
+    {"11011", 64},     {"10010", 128},    {"010111", 192},   {"0110111", 256},
+    {"00110110", 320}, {"00110111", 384}, {"01100100", 448}, {"01100101", 512},
+    {"01101000", 576}, {"01100111", 640}, {"011001100", 704}, {"011001101", 768},
+    {"011010010", 832}, {"011010011", 896}, {"011010100", 960}, {"011010101", 1024},
+    {"011010110", 1088}, {"011010111", 1152}, {"011011000", 1216}, {"011011001", 1280},
+    {"011011010", 1344}, {"011011011", 1408}, {"010011000", 1472}, {"010011001", 1536},
+    {"010011010", 1600}, {"011000", 1664}, {"010011011", 1728},
+};
+
+// Negro: terminación 0..63 y confección 64..1728 (T.4).
+static const CcittEntrada ccitt_negro[] = {
+    {"0000110111", 0},   {"010", 1},        {"11", 2},         {"10", 3},
+    {"011", 4},          {"0011", 5},       {"0010", 6},       {"00011", 7},
+    {"000101", 8},       {"000100", 9},     {"0000100", 10},   {"0000101", 11},
+    {"0000111", 12},     {"00000100", 13},  {"00000111", 14},  {"000011000", 15},
+    {"0000010111", 16},  {"0000011000", 17}, {"0000001000", 18}, {"00001100111", 19},
+    {"00001101000", 20}, {"00001101100", 21}, {"00000110111", 22}, {"00000101000", 23},
+    {"00000010111", 24}, {"00000011000", 25}, {"000011001010", 26}, {"000011001011", 27},
+    {"000011001100", 28}, {"000011001101", 29}, {"000001101000", 30}, {"000001101001", 31},
+    {"000001101010", 32}, {"000001101011", 33}, {"000011010010", 34}, {"000011010011", 35},
+    {"000011010100", 36}, {"000011010101", 37}, {"000011010110", 38}, {"000011010111", 39},
+    {"000001101100", 40}, {"000001101101", 41}, {"000011011010", 42}, {"000011011011", 43},
+    {"000001010100", 44}, {"000001010101", 45}, {"000001010110", 46}, {"000001010111", 47},
+    {"000001100100", 48}, {"000001100101", 49}, {"000001010010", 50}, {"000001010011", 51},
+    {"000000100100", 52}, {"000000110111", 53}, {"000000111000", 54}, {"000000100111", 55},
+    {"000000101000", 56}, {"000001011000", 57}, {"000001011001", 58}, {"000000101011", 59},
+    {"000000101100", 60}, {"000001011010", 61}, {"000001100110", 62}, {"000001100111", 63},
+    {"0000001111", 64},   {"000011001000", 128}, {"000011001001", 192}, {"000001011011", 256},
+    {"000000110011", 320}, {"000000110100", 384}, {"000000110101", 448}, {"0000001101100", 512},
+    {"0000001101101", 576}, {"0000001001010", 640}, {"0000001001011", 704}, {"0000001001100", 768},
+    {"0000001001101", 832}, {"0000001110010", 896}, {"0000001110011", 960}, {"0000001110100", 1024},
+    {"0000001110101", 1088}, {"0000001110110", 1152}, {"0000001110111", 1216}, {"0000001010010", 1280},
+    {"0000001010011", 1344}, {"0000001010100", 1408}, {"0000001010101", 1472}, {"0000001011010", 1536},
+    {"0000001011011", 1600}, {"0000001100100", 1664}, {"0000001100101", 1728},
+};
+
+// Confección extendida 1792..2560, común a los dos colores (T.4).
+static const CcittEntrada ccitt_extension[] = {
+    {"00000001000", 1792}, {"00000001100", 1856}, {"00000001101", 1920},
+    {"000000010010", 1984}, {"000000010011", 2048}, {"000000010100", 2112},
+    {"000000010101", 2176}, {"000000010110", 2240}, {"000000010111", 2304},
+    {"000000011100", 2368}, {"000000011101", 2432}, {"000000011110", 2496},
+    {"000000011111", 2560},
+};
+
+#define CCITT_TABLA_BITS 13
+
+// Valor y longitud de una cadena de bits ("00101" -> 5, 5).
+static int ccitt_bits(const char *bits, int *largo) {
+    int v = 0, n = 0;
+    for (; bits[n]; n++) v = (v << 1) | (bits[n] == '1');
+    *largo = n;
+    return v;
+}
+
+// Rellena la tabla directa: para cada código, todas las entradas cuyo prefijo
+// de 13 bits sea él. Valor guardado: longitud en los bits altos, corrida abajo.
+static void ccitt_tabla(uint32_t *t, const CcittEntrada *e, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        int largo;
+        int codigo = ccitt_bits(e[i].bits, &largo);
+        int relleno = CCITT_TABLA_BITS - largo;
+        uint32_t v = ((uint32_t)largo << 16) | ((uint32_t)e[i].valor & 0xFFFFu);
+        uint32_t ini = (uint32_t)codigo << relleno;
+        for (uint32_t k = 0; k < (1u << relleno); k++) t[ini + k] = v;
+    }
+}
+
+// Mira los próximos n bits sin consumirlos (ceros más allá del final).
+static uint32_t ccitt_mira(const CcittLector *l, int n) {
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) {
+        size_t q = l->pos + (size_t)i;
+        int bit = q < l->nbits ? (l->p[q >> 3] >> (7 - (q & 7))) & 1 : 0;
+        v = (v << 1) | (uint32_t)bit;
+    }
+    return v;
+}
+
+// 1 con corrida válida, 0 si se acabaron los bits, -1 si el código no existe.
+static int ccitt_corrida(Ccitt *c, int color, int *salida) {
+    const uint32_t *t = color ? c->negro : c->blanco;
+    int total = 0;
+    for (int guarda = 0; guarda < 64; guarda++) {
+        uint32_t e = t[ccitt_mira(&c->l, CCITT_TABLA_BITS)];
+        if (!e) return -1;
+        int largo = (int)(e >> 16);
+        int corrida = (int)(e & 0xFFFFu);
+        if (c->l.pos + (size_t)largo > c->l.nbits) return 0;
+        c->l.pos += (size_t)largo;
+        total += corrida;
+        if (corrida < 64) {  // terminación: la confección, si la hay, ya se sumó
+            *salida = total;
+            return 1;
+        }
+    }
+    return -1;
+}
+
+enum { M_PASS = 100, M_H, M_FIN, M_ERROR = -1 };
+
+// Modo de codificación 2D: M_PASS, M_H, M_FIN o el delta vertical (-3..3).
+static int ccitt_modo(CcittLector *l) {
+    static const CcittEntrada tabla[] = {
+        {"1", 0},        {"011", 1},       {"010", -1},      {"001", M_H},
+        {"0001", M_PASS}, {"000011", 2},   {"000010", -2},   {"0000011", 3},
+        {"0000010", -3}, {"000000000001", M_FIN},
+    };
+    for (size_t i = 0; i < sizeof tabla / sizeof tabla[0]; i++) {
+        int largo;
+        int codigo = ccitt_bits(tabla[i].bits, &largo);
+        if (l->pos + (size_t)largo > l->nbits) continue;
+        if ((int)ccitt_mira(l, largo) == codigo) {
+            l->pos += (size_t)largo;
+            return tabla[i].valor;
+        }
+    }
+    return M_ERROR;
+}
+
+// Pinta [desde, hasta) con el valor de bit dado (1 = negro en forma canónica).
+static void ccitt_pinta(uint8_t *fila, int desde, int hasta, int columnas, int bit) {
+    if (desde < 0) desde = 0;
+    if (hasta > columnas) hasta = columnas;
+    for (int x = desde; x < hasta; x++) {
+        if (bit) fila[x >> 3] |= (uint8_t)(0x80u >> (x & 7));
+        else fila[x >> 3] &= (uint8_t)~(0x80u >> (x & 7));
+    }
+}
+
+// Transiciones (elementos cambiantes) de una fila, desde blanco en el borde
+// izquierdo. El color tras ref[i] es negro si i es par.
+static int ccitt_transiciones(const uint8_t *fila, int columnas, int *ref) {
+    int n = 0, anterior = 0;
+    for (int x = 0; x < columnas; x++) {
+        int bit = (fila[x >> 3] >> (7 - (x & 7))) & 1;
+        if (bit != anterior) {
+            ref[n++] = x;
+            anterior = bit;
+        }
+    }
+    if (anterior != 0) ref[n++] = columnas;
+    return n;
+}
+
+// Una fila en Grupo 4 (T.6, 2D): 1 completa, 0 fin de datos, -1 datos inválidos.
+// a0 es el inicio de la corrida actual (elemento cambiante; -1 al principio,
+// que equivale al primer píxel). b1/b2 salen de las transiciones de la fila de
+// referencia y son estrictamente mayores que a0, como manda T.6.
+static int ccitt_fila_g4(Ccitt *c, const int *ref, int nref, int columnas, uint8_t *fila) {
+    int a0 = -1, color = 0, desde = 0;
+    long iter = 0, tope = 4L * columnas + 256;
+    while (a0 < columnas) {
+        if (++iter > tope) return -1;
+        while (desde < nref && ref[desde] <= a0) desde++;
+        int b1 = columnas, b2 = columnas, i1 = -1;
+        for (int i = desde; i < nref; i++) {
+            int col = (i & 1) ? 0 : 1;  // color de la corrida que empieza en ref[i]
+            if (col != color) {
+                i1 = i;
+                b1 = ref[i];
+                break;
+            }
+        }
+        if (i1 >= 0 && i1 + 1 < nref) b2 = ref[i1 + 1];
+        int ini = a0 < 0 ? 0 : a0;
+        int modo = ccitt_modo(&c->l);
+        if (modo == M_FIN) return 0;
+        if (modo == M_ERROR) return -1;
+        if (modo == M_PASS) {
+            if (b2 <= ini) return -1;
+            ccitt_pinta(fila, ini, b2, columnas, color);
+            a0 = b2;
+        } else if (modo == M_H) {
+            int r1 = 0, r2 = 0;
+            int e1 = ccitt_corrida(c, color, &r1);
+            if (e1 <= 0) return e1;
+            int a1 = ini + r1;
+            if (a1 > columnas) a1 = columnas;
+            ccitt_pinta(fila, ini, a1, columnas, color);
+            int e2 = ccitt_corrida(c, !color, &r2);
+            if (e2 <= 0) return e2;
+            int a2 = a1 + r2;
+            if (a2 > columnas) a2 = columnas;
+            ccitt_pinta(fila, a1, a2, columnas, !color);
+            if (a2 <= a0) return -1;
+            a0 = a2;
+        } else {  // vertical
+            int a1 = b1 + modo;
+            if (a1 < ini) a1 = ini;
+            if (a1 > columnas) a1 = columnas;
+            ccitt_pinta(fila, ini, a1, columnas, color);
+            a0 = a1;
+            color ^= 1;
+        }
+    }
+    return 1;
+}
+
+// Una fila en Grupo 3 1D (T.4): 1 completa, 0 fin de datos, -1 inválida.
+static int ccitt_fila_g3(Ccitt *c, int columnas, uint8_t *fila) {
+    int pos = 0, color = 0;
+    long iter = 0, tope = 4L * columnas + 256;
+    while (pos < columnas) {
+        if (++iter > tope) return -1;
+        int corrida = 0;
+        int e = ccitt_corrida(c, color, &corrida);
+        if (e <= 0) return e;
+        int fin = pos + corrida;
+        if (fin > columnas) fin = columnas;
+        ccitt_pinta(fila, pos, fin, columnas, color);
+        pos = fin;
+        color ^= 1;
+    }
+    return 1;
+}
+
+// Consume un EOL (11 o más ceros seguidos de 1). 1 si lo había.
+static int ccitt_eol(CcittLector *l) {
+    size_t q = l->pos;
+    int ceros = 0;
+    while (q < l->nbits && ceros <= 4096) {
+        int bit = (l->p[q >> 3] >> (7 - (q & 7))) & 1;
+        if (bit) {
+            if (ceros >= 11) {
+                l->pos = q + 1;
+                return 1;
+            }
+            return 0;
+        }
+        ceros++;
+        q++;
+    }
+    return 0;
+}
+
+static int ccitt_parm(const PdfObj *parms, const char *clave, int por_defecto) {
+    if (!parms) return por_defecto;
+    double v = pdf_num(pdf_dict_get(parms, clave), por_defecto);
+    if (!(isfinite(v) && v >= -2147483648.0 && v <= 2147483647.0)) return por_defecto;
+    return (int)v;
+}
+
+static int filtro_ccitt(const uint8_t *src, size_t n, const PdfObj *parms, Buffer *b) {
+    int K = ccitt_parm(parms, "K", 0);
+    int columnas = ccitt_parm(parms, "Columns", 1728);
+    int filas = ccitt_parm(parms, "Rows", 0);
+    int negro1 = parms ? pdf_bool(pdf_dict_get(parms, "BlackIs1"), 0) : 0;
+    int con_eol = parms ? pdf_bool(pdf_dict_get(parms, "EndOfLine"), 0) : 0;
+    int alinear = parms ? pdf_bool(pdf_dict_get(parms, "EncodedByteAlign"), 0) : 0;
+    if (columnas < 1) columnas = 1;
+    if (columnas > (1 << 20)) columnas = 1 << 20;
+    if (filas < 0) filas = 0;
+    if (K > 0) return 0;  // Grupo 3 mixto (2D intercalado): no se admite
+
+    size_t fila_bytes = ((size_t)columnas + 7) / 8;
+    size_t filas_tope = PDF_DESCOMPRIMIDO_MAX / fila_bytes;
+    if (filas_tope == 0) return 0;
+    size_t filas_limite = filas > 0 && (size_t)filas < filas_tope ? (size_t)filas : filas_tope;
+
+    uint32_t *tb = a_calloc((size_t)1 << CCITT_TABLA_BITS, sizeof *tb);
+    uint32_t *tn = a_calloc((size_t)1 << CCITT_TABLA_BITS, sizeof *tn);
+    int *ref = a_malloc(((size_t)columnas + 2) * sizeof *ref);
+    uint8_t *fila = a_malloc(fila_bytes);
+    if (!tb || !tn || !ref || !fila) {
+        free(tb);
+        free(tn);
+        free(ref);
+        free(fila);
+        return 0;
+    }
+    ccitt_tabla(tb, ccitt_blanco, sizeof ccitt_blanco / sizeof ccitt_blanco[0]);
+    ccitt_tabla(tb, ccitt_extension, sizeof ccitt_extension / sizeof ccitt_extension[0]);
+    ccitt_tabla(tn, ccitt_negro, sizeof ccitt_negro / sizeof ccitt_negro[0]);
+    ccitt_tabla(tn, ccitt_extension, sizeof ccitt_extension / sizeof ccitt_extension[0]);
+
+    Ccitt c = {{src, n * 8, 0}, tb, tn};
+    int nref = 0;
+    int ok = 1;
+    for (size_t r = 0; r < filas_limite; r++) {
+        if (c.l.pos >= c.l.nbits) break;
+        if (K < 0) {
+            if (ccitt_mira(&c.l, 12) == 1) break;  // EOFB (dos EOL)
+        } else {
+            // Los EOL se consumen siempre que estén (una fila nunca empieza con
+            // once ceros y un uno); /EndOfLine decide si el RTC corta.
+            int eols = 0;
+            while (ccitt_eol(&c.l)) eols++;
+            if (con_eol && eols >= 6) break;  // RTC
+        }
+        memset(fila, 0, fila_bytes);  // canónico: 0 = blanco
+        int estado = K < 0 ? ccitt_fila_g4(&c, ref, nref, columnas, fila)
+                           : ccitt_fila_g3(&c, columnas, fila);
+        if (estado <= 0) break;
+        if (alinear) c.l.pos = (c.l.pos + 7) & ~(size_t)7;
+        nref = ccitt_transiciones(fila, columnas, ref);
+        // Convención de salida: por defecto (BlackIs1 falso) 1 = blanco, 0 = negro.
+        if (!negro1) {
+            for (size_t i = 0; i < fila_bytes; i++) fila[i] = (uint8_t)~fila[i];
+        }
+        if (!buffer_agregar(b, fila, fila_bytes)) {
+            ok = 0;
+            break;
+        }
+    }
+    free(tb);
+    free(tn);
+    free(ref);
+    free(fila);
+    return ok;
 }
 
 // ------------------------------------------------------------------ decodificación
@@ -1552,6 +1913,8 @@ static uint8_t *decodificar_flujo(PdfDoc *d, const PdfObj *f, size_t *n_out) {
         } else if (nombre_es(nombre, "LZWDecode", "LZW")) {
             r = filtro_lzw(actual, actual_n, parms, &salida);
             if (r) r = aplicar_predictor(&salida, parms);
+        } else if (nombre_es(nombre, "CCITTFaxDecode", "CCF")) {
+            r = filtro_ccitt(actual, actual_n, parms, &salida);
         } else {
             break;  // imagen ya codificada o filtro desconocido
         }
@@ -1683,10 +2046,9 @@ static PdfObj *leer_de_objstm(PdfDoc *d, uint32_t numstm, uint32_t indice, int n
     const PdfObj *dic = stm->u.flujo.dic;
     double n_d = pdf_num(pdf_dict_get(dic, "N"), 0);
     double first_d = pdf_num(pdf_dict_get(dic, "First"), -1);
-    if (!(n_d >= 0 && n_d <= (double)(1 << 24))) return NULL;
-    if (!(first_d >= 0)) return NULL;
-    size_t total = (size_t)n_d;
-    size_t primero = (size_t)first_d;
+    size_t total, primero;
+    if (!num_a_size(n_d, (size_t)1 << 24, &total)) return NULL;
+    if (!num_a_size(first_d, PDF_DESCOMPRIMIDO_MAX, &primero)) return NULL;
     if (total > primero) return NULL;  // cada par necesita al menos un byte
 
     // A partir de aquí no se resuelve nada más: solo se lee del búfer.
@@ -2056,7 +2418,7 @@ static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer, int primari
     for (int i = 0; i < 3; i++) {
         const PdfObj *x = pdf_array_get(w, i);
         double v = pdf_num(x, -1);
-        if (!(v >= 0 && v <= 8)) return 0;
+        if (!(isfinite(v) && v >= 0 && v <= 8)) return 0;
         ancho[i] = (int)v;
     }
     if (ancho[0] + ancho[1] + ancho[2] <= 0) return 0;
@@ -2160,8 +2522,17 @@ static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer, int primari
         }
         // Segunda pasada: decodificar, acotando a las filas que quedan.
         for (int i = 0; i < pares && k < filas; i++) {
-            uint64_t base = (uint64_t)pdf_num(pdf_array_get(ind, 2 * i), 0);
-            uint64_t total = (uint64_t)pdf_num(pdf_array_get(ind, 2 * i + 1), 0);
+            double base_d = pdf_num(pdf_array_get(ind, 2 * i), 0);
+            double total_d = pdf_num(pdf_array_get(ind, 2 * i + 1), 0);
+            // La primera pasada ya validó estos valores; se guarda otra vez para
+            // que un (uint64_t) de un número hostil nunca sea indefinido.
+            if (!(isfinite(base_d) && base_d >= 0 && base_d <= 9e18) ||
+                !(isfinite(total_d) && total_d >= 0 && total_d <= 9e18)) {
+                free(datos);
+                return 0;
+            }
+            uint64_t base = (uint64_t)base_d;
+            uint64_t total = (uint64_t)total_d;
             uint64_t total_ef = (uint64_t)filas - k;
             if (total < total_ef) total_ef = total;
             if (base < (uint64_t)PDF_OBJETOS_MAX) {
@@ -2360,14 +2731,16 @@ static int reparar(PdfDoc *d) {
             continue;
         double n_d = pdf_num(pdf_dict_get(o, "N"), 0);
         double first_d = pdf_num(pdf_dict_get(o, "First"), -1);
-        if (!(n_d >= 0 && n_d <= (double)(1 << 24)) || !(first_d >= 0)) continue;
+        size_t total, primero;
+        if (!num_a_size(n_d, (size_t)1 << 24, &total) ||
+            !num_a_size(first_d, PDF_DESCOMPRIMIDO_MAX, &primero))
+            continue;
         size_t sn = 0;
         uint8_t *datos = decodificar_flujo(d, o, &sn);
         if (!datos) continue;
-        size_t primero = (size_t)first_d;
         if (primero <= sn) {
             Lector l = {d, datos, primero, 0};
-            for (size_t idx = 0; idx < (size_t)n_d; idx++) {
+            for (size_t idx = 0; idx < total; idx++) {
                 Token t1, t2;
                 if (leer_token(&l, &t1) != 1 || t1.tipo != TK_NUM || !t1.entero) break;
                 if (leer_token(&l, &t2) != 1 || t2.tipo != TK_NUM || !t2.entero) break;

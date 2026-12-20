@@ -838,7 +838,7 @@ static void mezclar_u8_escalar(uint8_t *d, const uint8_t *a, int n, uint32_t s) 
     int sb = (int)((s >> 16) & 255), sa = (int)(s >> 24);
     for (int i = 0; i < n; i++) {
         int aa = a[i];
-        int inv = 255 - aa;
+        int inv = 255 - div255(sa * aa);  // la opacidad que tapa es sa*cobertura, no la cobertura
         d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
         d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
         d[2] = (uint8_t)div255(sb * aa + d[2] * inv);
@@ -854,6 +854,7 @@ static void mezclar_u8_neon(uint8_t *d, const uint8_t *a, int n, uint32_t s) {
     uint16x8_t col = vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(s)));
     uint16x8_t c255 = vdupq_n_u16(255);
     uint16x8_t c1 = vdupq_n_u16(1);
+    uint16x8_t vsa = vdupq_n_u16((uint16_t)(s >> 24));
     int i = 0;
     for (; i + 4 <= n; i += 4) {
         uint32_t c4 = (uint32_t)a[i] | ((uint32_t)a[i + 1] << 8) |
@@ -863,8 +864,13 @@ static void mezclar_u8_neon(uint8_t *d, const uint8_t *a, int n, uint32_t s) {
         uint8x8x2_t zz = vzip_u8(z.val[0], z.val[0]);
         uint16x8_t alo = vmovl_u8(zz.val[0]);
         uint16x8_t ahi = vmovl_u8(zz.val[1]);
-        uint16x8_t ilo = vsubq_u16(c255, alo);
-        uint16x8_t ihi = vsubq_u16(c255, ahi);
+        // La opacidad que tapa es sa*cobertura (redondeada), no la cobertura sola.
+        uint16x8_t slo = vmulq_u16(alo, vsa);
+        uint16x8_t shi = vmulq_u16(ahi, vsa);
+        slo = vshrq_n_u16(vaddq_u16(slo, vaddq_u16(c1, vshrq_n_u16(slo, 8))), 8);
+        shi = vshrq_n_u16(vaddq_u16(shi, vaddq_u16(c1, vshrq_n_u16(shi, 8))), 8);
+        uint16x8_t ilo = vsubq_u16(c255, slo);
+        uint16x8_t ihi = vsubq_u16(c255, shi);
         uint16x8_t dlo = vmovl_u8(vld1_u8(d));
         uint16x8_t dhi = vmovl_u8(vld1_u8(d + 8));
         uint16x8_t tlo = vaddq_u16(vmulq_u16(col, alo), vmulq_u16(dlo, ilo));
@@ -4464,7 +4470,7 @@ static void mezclar_u8_const(uint8_t *d, int n, uint32_t s, int aa) {
         llenar_u8(d, n, s);
         return;
     }
-    int inv = 255 - aa;
+    int inv = 255 - div255(((int)(s >> 24) & 255) * aa);  // opacidad real = sa*cobertura
     int sr = (int)(s & 255) * aa;
     int sg = (int)((s >> 8) & 255) * aa;
     int sb = (int)((s >> 16) & 255) * aa;
@@ -4746,7 +4752,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
                     int aa = (int)(cov * 255.0f * op + 0.5f);
                     if (aa <= 0) continue;
                     if (aa > 255) aa = 255;
-                    int inv = 255 - aa;
+                    int inv = 255 - div255(sa * aa);
                     uint8_t *d = fila + (size_t)x * 4u;
                     d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
                     d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -4768,7 +4774,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
                         int aa = (int)(cov * 255.0f * op + 0.5f);
                         if (aa <= 0) continue;
                         if (aa > 255) aa = 255;
-                        int inv = 255 - aa;
+                        int inv = 255 - div255(sa * aa);
                         uint8_t *d = fila + (size_t)x * 4u;
                         d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
                         d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -4826,7 +4832,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
             int aa = (int)(cov * 255.0f * op + 0.5f);
             if (aa <= 0) continue;
             if (aa > 255) aa = 255;
-            int inv = 255 - aa;
+            int inv = 255 - div255(sa * aa);
             uint8_t *d = fila + (size_t)x * 4u;
             d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
             d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -4846,7 +4852,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
                 int aa = (int)(cov * 255.0f * op + 0.5f);
                 if (aa <= 0) continue;
                 if (aa > 255) aa = 255;
-                int inv = 255 - aa;
+                int inv = 255 - div255(sa * aa);
                 uint8_t *d = fila + (size_t)x * 4u;
                 d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
                 d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -4992,7 +4998,7 @@ static int trazo_segs_eje_finos_u8(Pintor *p, const Ruta *r, int y0, int y1, dou
                 int aa = (int)(c * 255.0f * op + 0.5f);
                 if (aa <= 0) continue;
                 if (aa > 255) aa = 255;
-                int inv = 255 - aa;
+                int inv = 255 - div255(sa * aa);
                 df[0] = (uint8_t)div255(sr * aa + df[0] * inv);
                 df[1] = (uint8_t)div255(sg * aa + df[1] * inv);
                 df[2] = (uint8_t)div255(sb * aa + df[2] * inv);
