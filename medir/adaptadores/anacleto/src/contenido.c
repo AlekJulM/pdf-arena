@@ -30,6 +30,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -564,7 +565,7 @@ static int lee_numero(Lexico *l, Token *t) {
             frac_f++;
             p++;
         }
-        if (frac_f > 0 &&
+        if ((digitos > 0 || frac_f > 0) &&
             (p >= len || ES_ESPACIO[datos[p]] || es_delimitador(datos[p]))) {
             l->pos = p;
             t->tipo = T_NUM;
@@ -3016,7 +3017,7 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
             frac_f++;
             q++;
         }
-        if (frac_f > 0 &&
+        if ((digitos > 0 || frac_f > 0) &&
             (q >= len || ES_ESPACIO[datos[q]] || es_delimitador(datos[q]))) {
             double v = (double)m / POT10[frac_f];
             *out = neg ? -v : v;
@@ -3088,7 +3089,11 @@ static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const Entorno
         while (q < len && ES_ESPACIO[datos[q]]) q++;
         if (q >= len) return 0;
         unsigned char c = datos[q];
-        if (c == '%') return 0;  // un comentario obliga al intérprete general
+        if (c == '%') {
+            // Un comentario no ejecuta nada: se salta hasta el fin de línea.
+            while (q < len && datos[q] != '\n' && datos[q] != '\r') q++;
+            continue;
+        }
         if (c == '(') {
             if (pendiente != 0) return 0;
             // Cadena literal simple: sin anidar, sin escapes y sin CR.
@@ -3283,6 +3288,20 @@ static void vuelca_y_sale(Interprete *it, Lexico *l, const double *nums, int nn,
     l->pos = (size_t)(salir - l->datos);
 }
 
+// Salta blancos y comentarios desde p: Pluma.unir() puede meter "%...\n" entre
+// dos tokens cualesquiera. Deja p en el primer byte que no es ninguno de los dos.
+static const uint8_t *salta_blancos_y_comentarios(const uint8_t *p,
+                                                const uint8_t *fin) {
+    for (;;) {
+        while (p < fin && ES_ESPACIO[*p]) p++;
+        if (p < fin && *p == '%') {
+            while (p < fin && *p != '\n' && *p != '\r') p++;
+            continue;
+        }
+        return p;
+    }
+}
+
 static void bucle_rapido(Interprete *it, Marco *m) {
     Lexico *l = &m->lex;
     Estado *e = &it->estado;
@@ -3294,8 +3313,8 @@ static void bucle_rapido(Interprete *it, Marco *m) {
     // cuando aparece un BT: cm no se ejecuta aquí, así que no cambia.
     double ctm_esc = -1;
     for (;;) {
-        while (p < fin && ES_ESPACIO[*p]) p++;
-        if (p >= fin || *p == '%') {
+        p = salta_blancos_y_comentarios(p, fin);
+        if (p >= fin) {
             l->pos = (size_t)(p - datos);
             return;
         }
@@ -3315,7 +3334,7 @@ static void bucle_rapido(Interprete *it, Marco *m) {
             }
             p = datos + off;
             nums[nn++] = v;
-            while (p < fin && ES_ESPACIO[*p]) p++;
+            p = salta_blancos_y_comentarios(p, fin);
         }
         // Camino inline /Name num Tf: solo si la fuente ya está en la caché de
         // Tf (el mismo /F1 repetido millones de veces). Si algo no encaja no se
@@ -3521,7 +3540,8 @@ static void bucle_rapido(Interprete *it, Marco *m) {
             }
             continue;
         }
-        if (p >= fin || *p == '%' || es_delimitador(*p)) {
+        p = salta_blancos_y_comentarios(p, fin);
+        if (p >= fin || es_delimitador(*p)) {
             vuelca_y_sale(it, l, nums, nn, p);
             return;
         }
@@ -3943,8 +3963,14 @@ static int espacio_rgb3(const Espacio *e) {
 
 static int cont_nucleos(void) {
 #if defined(__APPLE__)
+    // En Apple Silicon los núcleos de rendimiento (perflevel0) son los que
+    // marcan el paso; hw.ncpu añadiría los de eficiencia y repartiría de más.
     int n = 0;
     size_t tam = sizeof n;
+    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0)
+        return n;
+    n = 0;
+    tam = sizeof n;
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
@@ -3954,23 +3980,70 @@ static int cont_nucleos(void) {
 }
 
 // Bytes que cambian de estado al partir un flujo: los delimitadores de cadenas,
-// arrays y diccionarios, el comentario, el escape, el fin de línea y la 'I' de
-// ID. Fuera de ellos (y de una cadena) el escáner no tiene nada que mirar y los
-// salta de golpe.
+// arrays y diccionarios, el comentario, el escape, el fin de línea, la 'I' de
+// ID y las 'B'/'E' de BT/ET. Fuera de ellos (y de una cadena) el escáner no
+// tiene nada que mirar y los salta de golpe.
 static const uint8_t ES_ESPECIAL_CORTE[256] = {
     ['\n'] = 1, ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1,
     ['['] = 1, [']'] = 1, ['%'] = 1, ['\\'] = 1, ['I'] = 1,
+    ['B'] = 1, ['E'] = 1,
 };
 
-// Punto de corte seguro para partir un flujo: la posición tras un '\n' que no
-// cae dentro de una cadena, un array, un diccionario, un comentario ni los
-// datos de una imagen inline. Así ningún tramo se corta a mitad de un token
-// que pueda cruzar líneas: si lo hiciera, el tramo se reharía mal.
+// ¿El token [tok_ini, tok_fin) es un operador que termina una sentencia? Solo
+// ahí se puede cortar un tramo: la pila queda vacía y el siguiente empieza en
+// un límite de sentencia, sin depender de nada anterior.
+static int fin_de_operador(const uint8_t *d, size_t tok_ini, size_t tok_fin) {
+    const uint8_t *p = d + tok_ini;
+    size_t n = tok_fin - tok_ini;
+    if (n == 1) {
+        switch (p[0]) {
+        case 'f': case 'F': case 'S': case 's': case 'B': case 'b': case 'n':
+        case 'h': case 'm': case 'l': case 'c': case 'v': case 'y': case 'g':
+        case 'G': case 'k': case 'K': case 'w': case 'J': case 'j': case 'M':
+        case 'd': case 'q': case 'Q':
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    if (n == 2) {
+        switch (p[0]) {
+        case 'r': return p[1] == 'e' || p[1] == 'g';
+        case 'R': return p[1] == 'G';
+        case 's': return p[1] == 'c' || p[1] == 'h';
+        case 'S': return p[1] == 'C';
+        case 'c': return p[1] == 's' || p[1] == 'm';
+        case 'C': return p[1] == 'S';
+        case 'f': return p[1] == '*';
+        case 'B': return p[1] == '*';
+        case 'b': return p[1] == '*';
+        case 'E': return p[1] == 'T';
+        case 'g': return p[1] == 's';
+        case 'D': return p[1] == 'o';
+        default: return 0;
+        }
+    }
+    if (n == 3)
+        return (p[0] == 's' && p[1] == 'c' && p[2] == 'n') ||
+               (p[0] == 'S' && p[1] == 'C' && p[2] == 'N');
+    return 0;
+}
+
+// Punto de corte seguro para partir un flujo: la posición tras el primer
+// operador que termina sentencia a partir de `objetivo`, fuera de cadenas,
+// arrays, diccionarios, comentarios, imágenes inline y bloques BT...ET.
+//
+// Pluma.unir() mete saltos de línea (y comentarios) entre dos tokens
+// cualesquiera, así que cortar por líneas parte sentencias por la mitad: el
+// corte tiene que ser por tokens completos. Antes del objetivo basta con mirar
+// los bytes que cambian de estado; a partir de él se leen tokens enteros y se
+// corta en el primero que cierre sentencia. Los tramos nunca se parten a mitad
+// de un token ni de un BT...ET: si lo hicieran, el tramo se reharía mal.
 static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size_t fin) {
     int en_cadena = 0, nivel = 0, en_hex = 0, escapa = 0, en_comentario = 0, prof = 0;
-    int binario = 0;
-    size_t ultimo = desde;
-    for (size_t i = desde; i < fin; i++) {
+    int binario = 0, en_bt = 0;
+    size_t i = desde;
+    while (i < fin) {
         unsigned char c = d[i];
         if (binario) {
             // Fin de una imagen inline: blanco + "EI" + blanco (o fin), como
@@ -3978,53 +4051,126 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
             if (i > 0 && ES_ESPACIO[d[i - 1]] && c == 'E' && i + 1 < fin &&
                 d[i + 1] == 'I' && (i + 2 >= fin || ES_ESPACIO[d[i + 2]]))
                 binario = 0;
+            i++;
             continue;
         }
         if (en_comentario) {
             if (c == '\n' || c == '\r') en_comentario = 0;
-            else continue;
-        } else if (en_cadena) {
+            i++;
+            continue;
+        }
+        if (en_cadena) {
             if (escapa) escapa = 0;
             else if (c == '\\') escapa = 1;
             else if (c == '(') nivel++;
             else if (c == ')' && --nivel <= 0) en_cadena = 0;
+            i++;
             continue;
-        } else if (en_hex) {
+        }
+        if (en_hex) {
             if (c == '>') en_hex = 0;
+            i++;
             continue;
-        } else {
-            if (!ES_ESPECIAL_CORTE[c]) continue;
-            switch (c) {
-            case '(': en_cadena = 1; nivel = 1; break;
-            case '<':
-                if (i + 1 < fin && d[i + 1] == '<') { prof++; i++; }
-                else en_hex = 1;
-                break;
-            case '>':
-                if (i + 1 < fin && d[i + 1] == '>') { if (prof > 0) prof--; i++; }
-                break;
-            case '[': prof++; break;
-            case ']': if (prof > 0) prof--; break;
-            case '%': en_comentario = 1; break;
-            default: break;
+        }
+        if (ES_ESPACIO[c]) {
+            i++;
+            continue;
+        }
+        // Antes del objetivo basta con mirar los bytes que cambian de estado.
+        if (i < objetivo && !ES_ESPECIAL_CORTE[c]) {
+            i++;
+            continue;
+        }
+        if (c == '(') {
+            en_cadena = 1;
+            nivel = 1;
+            i++;
+            continue;
+        }
+        if (c == '<') {
+            if (i + 1 < fin && d[i + 1] == '<') {
+                prof++;
+                i += 2;
+            } else {
+                en_hex = 1;
+                i++;
             }
+            continue;
+        }
+        if (c == '>') {
+            if (i + 1 < fin && d[i + 1] == '>') {
+                if (prof > 0) prof--;
+                i += 2;
+            } else {
+                i++;
+            }
+            continue;
+        }
+        if (c == '[') {
+            prof++;
+            i++;
+            continue;
+        }
+        if (c == ']') {
+            if (prof > 0) prof--;
+            i++;
+            continue;
+        }
+        if (c == '%') {
+            en_comentario = 1;
+            i++;
+            continue;
+        }
+        if (c == '\\') {
+            i++;
+            continue;
+        }
+        if (c == '/') {
+            // Un nombre entero: sus bytes nunca son operadores.
+            i++;
+            while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            continue;
         }
         // Inicio de los datos de una imagen inline: el token ID.
-        if (!en_cadena && !en_hex && !en_comentario && c == 'I' && i + 1 < fin &&
-            d[i + 1] == 'D' &&
+        if (i + 1 < fin && c == 'I' && d[i + 1] == 'D' &&
             (i == desde || ES_ESPACIO[d[i - 1]] || es_delimitador(d[i - 1])) &&
-            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2])))
+            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2]))) {
             binario = 1;
-        if (c == '\n' && prof == 0 && !en_cadena && !en_hex && !en_comentario) {
-            size_t corte = i + 1;
-            if (corte <= objetivo) {
-                ultimo = corte;
-            } else {
-                return ultimo > desde ? ultimo : corte;
-            }
+            i += 2;
+            continue;
         }
+        // BT y ET acotan los objetos de texto: no se corta dentro de ellos.
+        if (i + 1 < fin && d[i + 1] == 'T' && (c == 'B' || c == 'E') &&
+            (i == desde || ES_ESPACIO[d[i - 1]] ||
+             (es_delimitador(d[i - 1]) && d[i - 1] != '/')) &&
+            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2]))) {
+            if (c == 'B') {
+                en_bt = 1;
+                i += 2;
+                continue;
+            }
+            en_bt = 0;
+            i += 2;
+            // Justo tras ET es un corte válido (fuera de arrays o diccionarios).
+            if (i >= objetivo && prof == 0) return i;
+            continue;
+        }
+        if (es_delimitador(c)) {  // ')' y '{' '}' sueltos
+            i++;
+            continue;
+        }
+        // Token ordinario: si ya pasamos el objetivo, el primero que sea
+        // operador de fin de sentencia marca el corte. La comprobación del
+        // byte anterior descarta tokens parciales (el objetivo cayó dentro).
+        size_t tok_ini = i;
+        while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+        if (i >= objetivo && !en_bt && prof == 0 &&
+            (tok_ini == desde || ES_ESPACIO[d[tok_ini - 1]] ||
+             (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/')) &&
+            fin_de_operador(d, tok_ini, i))
+            return i;
     }
-    return ultimo > desde ? ultimo : fin;
+    return fin;
 }
 
 static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
@@ -4062,7 +4208,12 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
         while (q < fin && ES_ESPACIO[datos[q]]) q++;
         if (q >= fin) break;
         unsigned char c = datos[q];
-        if (c == '%') return 1;
+        if (c == '%') {
+            // Pluma.unir() puede meter comentarios entre dos tokens: no
+            // ejecutan nada y cuentan 0 operaciones, como salta_blancos().
+            while (q < fin && datos[q] != '\n' && datos[q] != '\r') q++;
+            continue;
+        }
         if (c == '(' || c == '<' || c == '[') return 1;
         if (c == '/') {
             size_t r = q + 1;
@@ -4276,21 +4427,31 @@ static int bloque_rapido_ok(const Interprete *it, const Bloque *b, const Instant
     return 1;
 }
 
-// Segmentos que llegarán a reservar las órdenes de camino del tramo (de más
-// por algún cierre que no añada nada): reservarlos de una vez evita que un
-// camino de miles de rectángulos crezca copiando su búfer una y otra vez.
+// Segmentos que llegarán a reservar las órdenes de camino del tramo: el máximo
+// entre dos pintados (no la suma), porque pinta() vacía el camino y su búfer se
+// reutiliza. Así un abismo con un millón de edificios sueltos reserva lo que
+// ocupa el edificio mayor, no lo de todos juntos.
 static size_t segmentos_del_tramo(const Bloque *b) {
-    size_t total = 0;
+    size_t max_c = 0, cur = 0;
     for (size_t i = 0; i < b->n_cmds; i++) {
         switch (b->cmds[i].op) {
         case CR_MOVER:
         case CR_LINEA:
-        case CR_CERRAR: total += 1; break;
-        case CR_RECT: total += 5; break;
+        case CR_CERRAR: cur += 1; break;
+        case CR_RECT: cur += 5; break;
+        case CR_FILL:
+        case CR_FILL_PAR:
+        case CR_STROKE:
+        case CR_STROKE_CLOSE:
+        case CR_ENDPATH:
+            if (cur > max_c) max_c = cur;
+            cur = 0;
+            break;
         default: break;
         }
     }
-    return total;
+    if (cur > max_c) max_c = cur;
+    return max_c;
 }
 
 // Ejecuta las órdenes del tramo sobre el intérprete real, en orden.
@@ -4360,12 +4521,12 @@ static void reproduce(Interprete *it, const Bloque *b) {
     }
 }
 
-// Reparte una ola desde ola_ini en tramos cortando por líneas completas, los
+// Reparte una ola desde ola_ini en tramos cortando en límites de sentencia, los
 // interpreta en paralelo y los reproduce en orden. Todo lo que no sea rápido
 // se rehace en serie con bucle_hasta(). Devuelve el final real de la ola (el
 // corte seguro del último tramo), ya reproducido.
 static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, size_t n,
-                          int nucleos) {
+                          int nucleos, size_t *n_ok, size_t *n_fb) {
     Instantanea s;
     memset(&s, 0, sizeof s);
     s.ctm = it->estado.ctm;
@@ -4432,8 +4593,10 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     for (int k = 0; k < real; k++) {
         if (it->error == A_OK) {
             if (bloque_rapido_ok(it, &bs[k], &s)) {
+                (*n_ok)++;
                 reproduce(it, &bs[k]);
             } else {
+                (*n_fb)++;
                 bucle_hasta(it, bs[k].fin);
             }
             if (it->error == A_OK) it->marcos[0].lex.pos = bs[k].fin;
@@ -4446,17 +4609,23 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
 
 // Recorre el flujo en olas paralelas mientras el marco de página siga siendo el
 // único abierto; luego el intérprete general termina el resto y cierra.
-static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int nucleos) {
-    size_t pos = 0;
+static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int nucleos,
+                           size_t pos_ini) {
+    size_t pos = pos_ini;
+    size_t n_olas = 0, n_ok = 0, n_fb = 0;
     while (pos < n && it->error == A_OK && it->n_marcos == 1) {
-        size_t fin = procesa_ola(it, datos, pos, n, nucleos);
+        size_t fin = procesa_ola(it, datos, pos, n, nucleos, &n_ok, &n_fb);
         if (fin <= pos) fin = n;  // nunca debería: evita un bucle sin avance
         pos = fin;
+        n_olas++;
     }
     if (it->n_marcos == 1) {
         if (it->error == A_OK) it->marcos[0].lex.pos = pos;
         bucle(it);
     }
+    if (getenv("ANACLETO_TRAZA") != NULL)
+        fprintf(stderr, "contenido_par: bytes=%zu olas=%zu ok=%zu fb=%zu\n", n, n_olas,
+                n_ok, n_fb);
 }
 
 // ------------------------------------------------------------------ ciclo de vida
@@ -4535,7 +4704,21 @@ AEstado contenido_ejecutar(PdfDoc *documento, PdfPagina *pagina,
     if (contenido && n_contenido >= ((size_t)4 << 20)) {
         int nucleos = cont_nucleos();
         if (nucleos > 1 && it.n_marcos == 1) {
-            bucle_paralelo(&it, contenido, n_contenido, nucleos);
+            // Calentar el estado antes de la primera ola: ejecuta en serie un
+            // trozo corto (1 J 1 j, relleno de fondo, un BT ... Tf ... ET) para
+            // que la caché de Tf y el espacio de relleno ya estén fijados y los
+            // trabajadores no fallen por un estado que aún no existía.
+            size_t pos_ini = 0;
+            size_t warm_end = corte_seguro(contenido, 0, 4096, n_contenido);
+            if (warm_end > 0 && warm_end < n_contenido) {
+                bucle_hasta(&it, warm_end);
+                // Pase lo que pase, lo anterior ya se ejecutó: no se puede
+                // volver a empezar en 0.
+                pos_ini = warm_end;
+                if (it.error == A_OK && it.n_marcos == 1)
+                    it.marcos[0].lex.pos = warm_end;
+            }
+            bucle_paralelo(&it, contenido, n_contenido, nucleos, pos_ini);
         } else {
             bucle(&it);
         }
