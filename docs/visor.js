@@ -120,9 +120,79 @@ function mini(src, r, lector, sesion, extra = '') {
 
 // ------------------------------------------------------------------ secciones
 
+// Cuántas pruebas de cada eje supera un lector (o null si ese eje no lo mide).
+const rendBien = l => SESIONES.filter(s => (res(l.id, s.pdf, s.id) || {}).clase === 'ok').length;
+const estBien = l => {
+  if (!E || !E.lectores.some(x => x.id === l.id)) return null;
+  return E.casos.filter(c => { const e = estEfectivo((E.resultados[l.id] || {})[c.id]); return e && e.estable; }).length;
+};
+const confBien = l => {
+  if (!C || !C.lectores.some(x => x.id === l.id)) return null;
+  return C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
+};
+
 function seccionResumen() {
   const ls = visibles();
-  const id = `resumen:${metrica}`;
+  const id = 'resumen';
+  const RTOT = SESIONES.length, ETOT = E ? E.casos.length : 0, CTOT = C ? C.pruebas.length : 0;
+  // Celda de un eje: la fracción N/total, o — si no lo mide, o el emoji si el lector no se mide.
+  const celdaEje = (n, tot, href) => n == null
+    ? '<td class="centro lim">—</td>'
+    : `<td class="centro bien"><a href="${href}">${n}/${tot}</a></td>`;
+  const filas = ls.map((l, indice) => {
+    const r = l.emoji ? null : rendBien(l);
+    const e = estBien(l), c = confBien(l);
+    const claves = {
+      lector: l.nombre,
+      rend: r == null ? 1 : -r,
+      est: e == null ? 1 : -e,
+      conf: c == null ? 1 : -c,
+    };
+    return { l, r, e, c, claves, indice };
+  });
+  const ordenadas = ordenar(id, filas, { col: 'conf', asc: true });
+  const cuerpo = ordenadas.map(f => `<tr>
+      <td class="izq lector fija">${conAutor(f.l)}</td>
+      ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaEje(f.r, RTOT, '#rendimiento')}
+      ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
+      ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
+    </tr>`).join('');
+  // Unas cifras que se mantienen solas al cambiar la ronda.
+  const maxRend = Math.max(0, ...A.lectores.map(l => (l.emoji ? 0 : rendBien(l))));
+  const confPlenos = C ? A.lectores.filter(l => confBien(l) === CTOT).length : 0;
+  const estPlenos = E ? A.lectores.filter(l => estBien(l) === ETOT).length : 0;
+  return `
+    <h1>Resumen</h1>
+    <p class="meta">Ronda del ${esc(A.actualizado)} · ${A.lectores.length} lectores · ${esc(A.maquina)} · semilla <code>${A.semilla}</code></p>
+    <div class="entrada">
+      <p>La arena mide <strong>tres cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.</p>
+      <ul>
+        <li><a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${RTOT}).</li>
+        ${E ? `<li><a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${ETOT} aguanta sin caerse, colgarse ni comerse la memoria.</li>` : ''}
+        ${C ? `<li><a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${CTOT}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.</li>` : ''}
+      </ul>
+      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Pulsa el nombre de una columna para ordenar por ese eje, o una cifra para ir a su tabla completa.</p>
+    </div>
+    ${ls.length ? `<div class="desliza"><table class="resumen panorama">
+      <thead>
+        <tr>
+          ${cabeceraOrdenable(id, 'lector', 'Lector', 'izq fija')}
+          ${cabeceraOrdenable(id, 'rend', 'Rendimiento', 'centro')}
+          ${E ? cabeceraOrdenable(id, 'est', 'Estabilidad', 'centro') : ''}
+          ${C ? cabeceraOrdenable(id, 'conf', 'Conformidad', 'centro') : ''}
+        </tr>
+      </thead>
+      <tbody>${cuerpo}</tbody>
+    </table></div>` : sinLectores()}
+    <ul class="leyenda">
+      <li><span class="bien" style="padding:0 .3em">N/M</span> pruebas superadas de ese eje (más es mejor) · <span class="lim">—</span> ese eje no lo mide</li>
+      <li>cada eje mide algo distinto: míralos por separado, no los sumes</li>
+    </ul>`;
+}
+
+function seccionRendimiento() {
+  const ls = visibles();
+  const id = `rendimiento:${metrica}`;
   const m = METRICAS[metrica];
   const filas = ls.map((l, indice) => {
     const celdas = SESIONES.map(s => m.celda(res(l.id, s.pdf, s.id)));
@@ -178,7 +248,7 @@ function seccionResumen() {
   };
 
   return `
-    <h1>Resultados</h1>
+    <h1>Rendimiento</h1>
     <p class="meta">Ronda del ${esc(A.actualizado)} · ${A.lectores.length} lectores · ${esc(A.maquina)} · semilla <code>${A.semilla}</code></p>
     <div class="entrada">
       <p>Cada prueba arranca el lector en un proceso nuevo, abre uno de los PDFs y dibuja una página con el lado mayor a ${A.lado} px.
@@ -501,6 +571,7 @@ function pintarLateral() {
   $('#enlace-repo').href = A.repo;
   $('#secciones').innerHTML = `
     <a href="#resumen">Resumen</a>
+    <a href="#rendimiento">Rendimiento</a>
     <a href="#dibujos">Lo que dibuja cada uno</a>
     ${E ? '<a href="#estabilidad">Estabilidad</a>' : ''}
     ${C ? '<a href="#conformidad">Conformidad</a>' : ''}
@@ -519,7 +590,7 @@ function seccionActual() {
   const base = h.split('-')[0];
   if (base === 'estabilidad' && E) return base;
   if (base === 'conformidad' && C) return base;
-  if (['resumen', 'dibujos', 'metodo'].includes(base)) return base;
+  if (['resumen', 'rendimiento', 'dibujos', 'metodo'].includes(base)) return base;
   return A.pruebas.some(p => p.id === base) ? base : 'resumen';
 }
 
@@ -531,12 +602,13 @@ function pintar(volverArriba = false) {
     : sec === 'metodo' ? seccionMetodo()
     : sec === 'estabilidad' ? seccionEstabilidad()
     : sec === 'conformidad' ? seccionConformidad()
+    : sec === 'rendimiento' ? seccionRendimiento()
     : p ? seccionPrueba(p) : seccionResumen();
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : sec === 'conformidad' ? 'Conformidad' : 'Resultados'} · PDF arena`;
+  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : sec === 'conformidad' ? 'Conformidad' : sec === 'rendimiento' ? 'Rendimiento' : 'Resumen'} · PDF arena`;
   if (volverArriba) {
     const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
     if (ancla) ancla.scrollIntoView();

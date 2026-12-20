@@ -156,6 +156,8 @@ td.mejor .barra i { background: var(--mejor); }
 .resumen td { cursor: default; }
 .resumen td.na { background: var(--na-fondo); }
 .resumen td.bien { font-weight: 650; }
+.panorama td a { color: inherit; text-decoration: none; }
+.panorama td a:hover { text-decoration: underline; }
 
 .mini { display: block; width: 64px; height: 64px; padding: 0; border: 1px solid var(--linea); border-radius: 5px; background: var(--panel); overflow: hidden; }
 .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
