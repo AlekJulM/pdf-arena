@@ -149,6 +149,9 @@ typedef struct Dispositivo {
     // Opcional: devuelve distinto de 0 cuando el dispositivo está omitiendo el
     // contenido de un grupo cacheado, permitiendo saltar subárboles enteros.
     int (*saltando)(void *ctx);
+    // Opcional: escala máxima del dispositivo (píxeles / unidad de página),
+    // para que el salto rápido de texto subpíxel conozca el tamaño real en px.
+    double (*escala_dispositivo)(void *ctx);
 } Dispositivo;
 
 // ------------------------------------------------------------------ límites

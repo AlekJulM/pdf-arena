@@ -16,10 +16,27 @@
 // Los nombres cortos se interman para que repetirlos no gaste memoria, y los
 // flujos de Form ya decodificados se cachean por objeto.
 
+#if defined(__APPLE__)
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#else
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
+
 #include "contenido.h"
 
 #include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 
 #include "fuente.h"
 
@@ -296,6 +313,32 @@ static int hex_valor(unsigned char c) {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
+}
+
+// Compara un nombre PDF en bruto (como viene en el flujo) con su texto esperado.
+// Los nombres pueden escribir cualquier byte como #XX (ISO 32000 7.2.2), y los
+// generadores con semilla reparten esos escapes a capricho: si no hay '#' basta
+// con comparar los bytes; si lo hay, se decodifica en una copia corta.
+static int nombre_igual_pdf(const uint8_t *raw, size_t raw_n, const char *esp,
+                            size_t esp_n) {
+    if (raw_n == esp_n && memcmp(raw, esp, esp_n) == 0) return 1;
+    if (!memchr(raw, '#', raw_n)) return 0;
+    char dec[64];
+    size_t out = 0;
+    for (size_t i = 0; i < raw_n; i++) {
+        unsigned char c = raw[i];
+        if (c == '#') {
+            if (i + 2 >= raw_n) return 0;
+            int hi = hex_valor(raw[i + 1]);
+            int lo = hex_valor(raw[i + 2]);
+            if (hi < 0 || lo < 0) return 0;
+            c = (unsigned char)((hi << 4) | lo);
+            i += 2;
+        }
+        if (out >= sizeof dec || out >= esp_n) return 0;
+        dec[out++] = (char)c;
+    }
+    return out == esp_n && memcmp(dec, esp, esp_n) == 0;
 }
 
 typedef struct {
@@ -2992,6 +3035,205 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
     return 0;
 }
 
+// ------------------------------------------------------------------ BT rápido
+//
+// Un bloque BT...ET de un rótulo subpíxel solo cambia el estado de texto (Tf,
+// Td, Tm y el avance de Tj/TJ) y llama a mostrar() por cada cadena. Si TODAS
+// las cadenas caen por debajo del umbral con que dispositivo.c descarta el
+// texto subpíxel, se puede saltar el bloque entero sin decodificar cadenas:
+// mostrar() no pintaría nada y el avance que deja es menor que un píxel.
+// Cualquier cosa fuera de esa gramática mínima hace que bt_rapido devuelva 0:
+// quien llama rehace el bloque con el intérprete general, sin cambios.
+
+typedef struct {
+    const unsigned char *tf_ptr;  // nombre internado de la fuente en la caché Tf
+    size_t tf_len;
+    const char *tf_nombre;        // su texto (cache_tf_nombre)
+    const PdfObj *tf_obj;
+    double ctm_esc;
+    double escala_h;              // Tz/100: ensancha el texto
+    int modo_render;
+} EntornoBt;
+
+// Escala del dispositivo (píxeles por unidad de página) o 1 si no la ofrece:
+// el umbral de texto subpíxel de dispositivo.c está en píxeles.
+static inline double escala_disp_de(const Interprete *it) {
+    if (!it->disp || !it->disp->escala_dispositivo) return 1.0;
+    double s = it->disp->escala_dispositivo(it->ctx);
+    return (isfinite(s) && s > 0.0) ? s : 1.0;
+}
+
+// Escanea datos[ini..len), que empieza en "BT". Si el bloque es simple y todo su
+// texto es subpíxel, deja en *fin_out el fin del bloque (tras ET), en *ops_out
+// los tokens consumidos y en *tm_out/*tlm_out/*tam_out el estado de texto final
+// (*tf_out: hubo Tf, así que la fuente es la de la caché). Devuelve 0 sin tocar
+// nada si hay cualquier cosa inesperada.
+static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const EntornoBt *en,
+                     double tam_ini, size_t *fin_out, int64_t *ops_out, Matriz *tm_out,
+                     Matriz *tlm_out, double *tam_out, int *tf_out) {
+    size_t q = ini;
+    if (q + 2 > len || datos[q] != 'B' || datos[q + 1] != 'T') return 0;
+    q += 2;
+    // BT fija las dos matrices de texto a la identidad.
+    Matriz tm = matriz_identidad(), tlm = matriz_identidad();
+    double tam = tam_ini;
+    int tf_visto = 0;
+    int64_t ops = 1;  // BT
+    double nums[6];
+    int nn = 0;
+    // 0 nada, 1 cadena literal, 2 cadena hex, 3 array de TJ, 4 nombre.
+    int pendiente = 0;
+    size_t nom_ini = 0, nom_fin = 0;
+    for (;;) {
+        while (q < len && ES_ESPACIO[datos[q]]) q++;
+        if (q >= len) return 0;
+        unsigned char c = datos[q];
+        if (c == '%') return 0;  // un comentario obliga al intérprete general
+        if (c == '(') {
+            if (pendiente != 0) return 0;
+            // Cadena literal simple: sin anidar, sin escapes y sin CR.
+            size_t r = q + 1;
+            while (r < len && datos[r] != ')' && datos[r] != '(' && datos[r] != '\\' &&
+                   datos[r] != '\r')
+                r++;
+            if (r >= len || datos[r] != ')') return 0;
+            q = r + 1;
+            pendiente = 1;
+            ops++;
+            continue;
+        }
+        if (c == '<') {
+            if (pendiente != 0) return 0;
+            if (q + 1 < len && datos[q + 1] == '<') return 0;  // diccionario
+            size_t r = q + 1;
+            while (r < len && datos[r] != '>') {
+                if (!ES_ESPACIO[datos[r]] && hex_valor(datos[r]) < 0) return 0;
+                r++;
+            }
+            if (r >= len) return 0;
+            q = r + 1;
+            pendiente = 2;
+            ops++;
+            continue;
+        }
+        if (c == '[') {
+            if (pendiente != 0) return 0;
+            // Array con un único elemento de cadena: lo que mostrar_tj() dibuja.
+            size_t r = q + 1;
+            while (r < len && ES_ESPACIO[datos[r]]) r++;
+            if (r < len && datos[r] == '(') {
+                size_t s = r + 1;
+                while (s < len && datos[s] != ')' && datos[s] != '(' && datos[s] != '\\' &&
+                       datos[s] != '\r')
+                    s++;
+                if (s >= len || datos[s] != ')') return 0;
+                r = s + 1;
+            } else if (r < len && datos[r] == '<' && r + 1 < len && datos[r + 1] != '<') {
+                size_t s = r + 1;
+                while (s < len && datos[s] != '>') {
+                    if (!ES_ESPACIO[datos[s]] && hex_valor(datos[s]) < 0) return 0;
+                    s++;
+                }
+                if (s >= len) return 0;
+                r = s + 1;
+            } else {
+                return 0;
+            }
+            while (r < len && ES_ESPACIO[datos[r]]) r++;
+            if (r >= len || datos[r] != ']') return 0;
+            q = r + 1;
+            pendiente = 3;
+            ops += 3;  // '[', la cadena y ']'
+            continue;
+        }
+        if (c == '/') {
+            if (pendiente != 0) return 0;
+            size_t r = q + 1;
+            while (r < len && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            nom_ini = q + 1;
+            nom_fin = r;
+            q = r;
+            pendiente = 4;
+            ops++;
+            continue;
+        }
+        if (inicio_numero(c)) {
+            size_t off = q;
+            double v;
+            if (nn == 6 || !numero_rapido(datos, len, &off, &v)) return 0;
+            nums[nn++] = v;
+            q = off;
+            ops++;
+            continue;
+        }
+        // Operador: hasta el blanco o delimitador.
+        size_t oi = q;
+        while (q < len && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        size_t on = q - oi;
+        if (on == 0) return 0;
+        const uint8_t *op = datos + oi;
+        if (on == 2 && op[0] == 'T' && op[1] == 'f') {
+            // El nombre debe ser el de la caché para que el estado quede igual.
+            if (pendiente != 4 || nn != 1 || !en->tf_ptr) return 0;
+            if (!nombre_igual_pdf(datos + nom_ini, nom_fin - nom_ini, en->tf_nombre,
+                                  en->tf_len))
+                return 0;
+            tf_visto = 1;
+            tam = nums[0];
+            nn = 0;
+            pendiente = 0;
+            ops++;
+            continue;
+        }
+        if (on == 2 && op[0] == 'T' && op[1] == 'd') {
+            if (nn != 2 || pendiente != 0) return 0;
+            tlm = matriz_mul((Matriz){1, 0, 0, 1, nums[0], nums[1]}, tlm);
+            tm = tlm;
+            nn = 0;
+            ops++;
+            continue;
+        }
+        if (on == 2 && op[0] == 'T' && op[1] == 'm') {
+            if (nn != 6 || pendiente != 0) return 0;
+            tm = tlm = (Matriz){nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]};
+            nn = 0;
+            ops++;
+            continue;
+        }
+        if (on == 2 && op[0] == 'T' && (op[1] == 'j' || op[1] == 'J')) {
+            if (nn != 0 || !tf_visto) return 0;
+            if (op[1] == 'j') {
+                if (pendiente != 1 && pendiente != 2) return 0;
+            } else if (pendiente != 3) {
+                return 0;
+            }
+            if (en->modo_render >= 4) return 0;
+            double tm_esc = fmax(hypot(tm.a, tm.b), hypot(tm.c, tm.d));
+            // Tamaño efectivo (sin signo: Tf admite tamaños negativos; Tz
+            // ensancha) estrictamente por debajo del umbral con que
+            // dispositivo.c descarta el texto (0.20 en espacio de dispositivo).
+            double esc_h = fmax(fabs(en->escala_h), 1.0);
+            if (!(fabs(tam) * tm_esc * en->ctm_esc * esc_h < 0.19)) return 0;
+            nn = 0;
+            pendiente = 0;
+            ops++;
+            continue;
+        }
+        if (on == 2 && op[0] == 'E' && op[1] == 'T') {
+            if (nn != 0 || pendiente != 0) return 0;
+            ops++;
+            *fin_out = q;
+            *ops_out = ops;
+            *tm_out = tm;
+            *tlm_out = tlm;
+            *tam_out = tam;
+            *tf_out = tf_visto;
+            return 1;
+        }
+        return 0;  // cualquier otro operador: al intérprete general
+    }
+}
+
 // Decodifica un <hex> simple en out: solo dígitos hexadecimales y blancos,
 // cerrado con '>' antes del fin del flujo y de longitud <= max_out. Sigue la
 // regla de lee_cadena_hex(): los blancos se saltan y un número impar de dígitos
@@ -3048,6 +3290,9 @@ static void bucle_rapido(Interprete *it, Marco *m) {
     const uint8_t *fin = datos + l->n;
     const uint8_t *p = datos + l->pos;
     double nums[6];
+    // Escala de la CTM para decidir si un rótulo es subpíxel. Se calcula solo
+    // cuando aparece un BT: cm no se ejecuta aquí, así que no cambia.
+    double ctm_esc = -1;
     for (;;) {
         while (p < fin && ES_ESPACIO[*p]) p++;
         if (p >= fin || *p == '%') {
@@ -3283,6 +3528,40 @@ static void bucle_rapido(Interprete *it, Marco *m) {
         const uint8_t *op = p;
         while (p < fin && !ES_ESPACIO[*p] && !es_delimitador(*p)) p++;
         size_t oplen = (size_t)(p - op);
+        // Bloque BT...ET de texto subpíxel: se salta entero (ver bt_rapido).
+        // Si no es simple o algún rótulo se vería, se rehace con bucle().
+        if (nn == 0 && oplen == 2 && op[0] == 'B' && op[1] == 'T' &&
+            e->modo_render < 4) {
+            if (ctm_esc < 0)
+                ctm_esc = fmax(hypot(e->ctm.a, e->ctm.b),
+                               hypot(e->ctm.c, e->ctm.d)) *
+                          escala_disp_de(it);
+            EntornoBt en = {it->cache_tf_ptr, it->cache_tf_len, it->cache_tf_nombre,
+                            it->cache_tf_obj, ctm_esc, e->escala_h, e->modo_render};
+            size_t fin_bt = 0;
+            int64_t delta = 0;
+            Matriz tm_f = matriz_identidad(), tlm_f = matriz_identidad();
+            double tam_f = 0;
+            int tf_f = 0;
+            if (bt_rapido(datos, l->n, (size_t)(op - datos), &en, e->tam_fuente, &fin_bt,
+                          &delta, &tm_f, &tlm_f, &tam_f, &tf_f) &&
+                !(it->limite_operaciones > 0 &&
+                  (uint64_t)it->operaciones + (uint64_t)delta >
+                      (uint64_t)it->limite_operaciones)) {
+                e->tm = tm_f;
+                e->tlm = tlm_f;
+                e->tam_fuente = tam_f;
+                if (tf_f) {
+                    memcpy(e->fuente, it->cache_tf_nombre, it->cache_tf_len + 1);
+                    e->fuente_obj = it->cache_tf_obj;
+                }
+                it->operaciones += delta;
+                p = datos + fin_bt;
+                continue;
+            }
+            vuelca_y_sale(it, l, nums, nn, op);
+            return;
+        }
         // El límite se comprueba antes de ejecutar: si esta sentencia lo
         // pasaría, se vuelca y bucle() lo aplica token a token como siempre.
         if (it->limite_operaciones > 0 &&
@@ -3480,6 +3759,48 @@ static void bucle_rapido(Interprete *it, Marco *m) {
 
 // ------------------------------------------------------------------ bucle
 
+// Aplica un token ya leído. Lo comparten bucle() y bucle_hasta().
+static void paso_token(Interprete *it, Marco *m, const Token *t) {
+    switch (t->tipo) {
+    case T_NUM:
+        empuja_num(it, t->num);
+        break;
+    case T_BOOL:
+        empuja_bool(it, t->boolean);
+        break;
+    case T_NULO:
+        empuja_nulo(it);
+        break;
+    case T_NOMBRE:
+        empuja_texto(it, V_NOMBRE, t->texto, t->n);
+        break;
+    case T_CADENA:
+        empuja_texto(it, V_CADENA, t->texto, t->n);
+        break;
+    case T_ARRAY_INI:
+        empuja_marca(it, V_MARCA_ARRAY);
+        break;
+    case T_ARRAY_FIN:
+        cierra_array(it);
+        break;
+    case T_DICT_INI:
+        empuja_marca(it, V_MARCA_DICT);
+        break;
+    case T_DICT_FIN:
+        cierra_dict(it);
+        break;
+    case T_OPERADOR:
+        if (t->clave == CLAVE2('B', 'I')) {
+            imagen_inline(it, &m->lex);
+        } else {
+            ejecuta(it, t);
+        }
+        break;
+    case T_FIN:
+        break;
+    }
+}
+
 static void bucle(Interprete *it) {
     while (it->n_marcos > 0 && it->error == A_OK) {
         Marco *m = &it->marcos[it->n_marcos - 1];
@@ -3503,44 +3824,638 @@ static void bucle(Interprete *it) {
             it->error = A_ERR_LIMITE;
             break;
         }
-        switch (t.tipo) {
-        case T_NUM:
-            empuja_num(it, t.num);
-            break;
-        case T_BOOL:
-            empuja_bool(it, t.boolean);
-            break;
-        case T_NULO:
-            empuja_nulo(it);
-            break;
-        case T_NOMBRE:
-            empuja_texto(it, V_NOMBRE, t.texto, t.n);
-            break;
-        case T_CADENA:
-            empuja_texto(it, V_CADENA, t.texto, t.n);
-            break;
-        case T_ARRAY_INI:
-            empuja_marca(it, V_MARCA_ARRAY);
-            break;
-        case T_ARRAY_FIN:
-            cierra_array(it);
-            break;
-        case T_DICT_INI:
-            empuja_marca(it, V_MARCA_DICT);
-            break;
-        case T_DICT_FIN:
-            cierra_dict(it);
-            break;
-        case T_OPERADOR:
-            if (t.clave == CLAVE2('B', 'I')) {
-                imagen_inline(it, &m->lex);
-            } else {
-                ejecuta(it, &t);
-            }
-            break;
-        case T_FIN:
+        paso_token(it, m, &t);
+    }
+}
+
+// Ejecuta el intérprete general sobre el flujo hasta `fin`, sin cerrar el marco
+// de la página: lo usa el tramo que se rehace en serie. Deja el flujo como
+// estaba (lex.n) y para limpio si llega al final del tramo.
+static void bucle_hasta(Interprete *it, size_t fin) {
+    int base = it->n_marcos - 1;
+    if (base < 0) return;
+    size_t n_guardado = it->marcos[base].lex.n;
+    if (fin > n_guardado) fin = n_guardado;
+    it->marcos[base].lex.n = fin;
+    while (it->error == A_OK && it->n_marcos > base) {
+        Marco *m = &it->marcos[it->n_marcos - 1];
+        if (it->n_marcos == base + 1 && m->lex.pos >= fin) break;
+        if (it->n_pila == 0 && m->lex.pos < m->lex.n) {
+            bucle_rapido(it, m);
+            if (it->error != A_OK) break;
+        }
+        Token t;
+        int r = lexico_siguiente(&m->lex, &t);
+        if (r < 0) {
+            it->error = A_ERR_MEMORIA;
             break;
         }
+        if (r == 0) {
+            if (it->n_marcos == base + 1) break;  // fin del tramo, no del marco
+            cierra_marco(it);
+            continue;
+        }
+        it->operaciones++;
+        if (it->limite_operaciones > 0 && it->operaciones > it->limite_operaciones) {
+            it->error = A_ERR_LIMITE;
+            break;
+        }
+        paso_token(it, m, &t);
+    }
+    it->marcos[base].lex.n = n_guardado;
+}
+
+// ------------------------------------------------------------------ en paralelo
+//
+// Los flujos enormes y simples (millones de "números operador": un mapa urbano
+// con sus manzanas, edificios y rótulos) se reparten en olas de 32 MiB entre
+// los núcleos. Cada trabajador interpreta su tramo sobre una instantánea de
+// solo lectura y apunta en un vector plano las órdenes que cambian el estado
+// (camino, color, grosor, pintado). El hilo principal las reproduce en orden
+// sobre el intérprete real, con las mismas funciones que usa el intérprete
+// general. Si un tramo usa algo fuera de la gramática rápida, se rehace entero
+// con bucle(): el resultado nunca depende del reparto.
+//
+// Se usan pthreads directamente (y no hilos.c) para que contenido.c siga
+// enlazándose solo: las pruebas enlazan test_contenido con contenido.o.
+
+#define OLA_BYTES ((size_t)16 << 20)
+#define MAX_TRABAJADORES 12
+// Tope de órdenes por tramo: acota la memoria de los vectores (40 B cada una).
+#define CMDS_MAX ((size_t)1 << 20)
+
+enum {
+    CR_COLOR_R = 0,   // relleno: v[0] gris o v[0..2] RGB
+    CR_COLOR_T,       // trazo: ídem
+    CR_GROSOR,        // v[0]
+    CR_MOVER,         // v[0], v[1]
+    CR_LINEA,         // v[0], v[1]
+    CR_RECT,          // v[0..3]
+    CR_CERRAR,
+    CR_FILL,
+    CR_FILL_PAR,
+    CR_STROKE,
+    CR_STROKE_CLOSE,
+    CR_ENDPATH,
+    CR_CS_R,          // /DeviceRGB cs
+    CR_CS_T,          // /DeviceRGB CS
+};
+
+typedef struct {
+    double v[4];
+    uint16_t ops;  // tokens de la orden, para el recuento exacto
+    uint8_t op;
+    uint8_t n_v;
+} CmdRapido;
+
+// Estado que el hilo principal tiene al empezar la ola y que los trabajadores
+// solo leen (copia por valor: nada compartido con el intérprete vivo).
+typedef struct {
+    Matriz ctm, tm, tlm;
+    int modo_render;
+    double tam_fuente;
+    double escala_h;
+    const unsigned char *tf_ptr;
+    size_t tf_len;
+    char tf_nombre[64];
+    const PdfObj *tf_obj;
+    const PdfObj *tf_rec;
+    double ctm_esc;
+} Instantanea;
+
+typedef struct {
+    const uint8_t *datos;     // flujo (solo lectura)
+    const Instantanea *snap; // instantánea (solo lectura)
+    size_t ini, fin;
+    int fallback;  // 1: el tramo se rehace con bucle()
+    CmdRapido *cmds;
+    size_t n_cmds, cap_cmds;
+    int64_t total_ops;
+    int req_esp_r, req_esp_t;  // usa sc/scn (o SC/SCN) sin cs: el espacio vivo debe ser RGB
+    int texto_cambiado, tf_usado;
+    Matriz tm, tlm;
+    double tam_fuente;
+} Bloque;
+
+static int espacio_rgb3(const Espacio *e) {
+    return e->tipo == ESP_RGB && e->componentes == 3 && !e->patron;
+}
+
+static int cont_nucleos(void) {
+#if defined(__APPLE__)
+    int n = 0;
+    size_t tam = sizeof n;
+    if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
+#else
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (n > 0) return (int)n;
+#endif
+    return 1;
+}
+
+// Bytes que cambian de estado al partir un flujo: los delimitadores de cadenas,
+// arrays y diccionarios, el comentario, el escape, el fin de línea y la 'I' de
+// ID. Fuera de ellos (y de una cadena) el escáner no tiene nada que mirar y los
+// salta de golpe.
+static const uint8_t ES_ESPECIAL_CORTE[256] = {
+    ['\n'] = 1, ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1,
+    ['['] = 1, [']'] = 1, ['%'] = 1, ['\\'] = 1, ['I'] = 1,
+};
+
+// Punto de corte seguro para partir un flujo: la posición tras un '\n' que no
+// cae dentro de una cadena, un array, un diccionario, un comentario ni los
+// datos de una imagen inline. Así ningún tramo se corta a mitad de un token
+// que pueda cruzar líneas: si lo hiciera, el tramo se reharía mal.
+static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size_t fin) {
+    int en_cadena = 0, nivel = 0, en_hex = 0, escapa = 0, en_comentario = 0, prof = 0;
+    int binario = 0;
+    size_t ultimo = desde;
+    for (size_t i = desde; i < fin; i++) {
+        unsigned char c = d[i];
+        if (binario) {
+            // Fin de una imagen inline: blanco + "EI" + blanco (o fin), como
+            // imagen_inline().
+            if (i > 0 && ES_ESPACIO[d[i - 1]] && c == 'E' && i + 1 < fin &&
+                d[i + 1] == 'I' && (i + 2 >= fin || ES_ESPACIO[d[i + 2]]))
+                binario = 0;
+            continue;
+        }
+        if (en_comentario) {
+            if (c == '\n' || c == '\r') en_comentario = 0;
+            else continue;
+        } else if (en_cadena) {
+            if (escapa) escapa = 0;
+            else if (c == '\\') escapa = 1;
+            else if (c == '(') nivel++;
+            else if (c == ')' && --nivel <= 0) en_cadena = 0;
+            continue;
+        } else if (en_hex) {
+            if (c == '>') en_hex = 0;
+            continue;
+        } else {
+            if (!ES_ESPECIAL_CORTE[c]) continue;
+            switch (c) {
+            case '(': en_cadena = 1; nivel = 1; break;
+            case '<':
+                if (i + 1 < fin && d[i + 1] == '<') { prof++; i++; }
+                else en_hex = 1;
+                break;
+            case '>':
+                if (i + 1 < fin && d[i + 1] == '>') { if (prof > 0) prof--; i++; }
+                break;
+            case '[': prof++; break;
+            case ']': if (prof > 0) prof--; break;
+            case '%': en_comentario = 1; break;
+            default: break;
+            }
+        }
+        // Inicio de los datos de una imagen inline: el token ID.
+        if (!en_cadena && !en_hex && !en_comentario && c == 'I' && i + 1 < fin &&
+            d[i + 1] == 'D' &&
+            (i == desde || ES_ESPACIO[d[i - 1]] || es_delimitador(d[i - 1])) &&
+            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2])))
+            binario = 1;
+        if (c == '\n' && prof == 0 && !en_cadena && !en_hex && !en_comentario) {
+            size_t corte = i + 1;
+            if (corte <= objetivo) {
+                ultimo = corte;
+            } else {
+                return ultimo > desde ? ultimo : corte;
+            }
+        }
+    }
+    return ultimo > desde ? ultimo : fin;
+}
+
+static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
+    if (b->n_cmds == b->cap_cmds) {
+        if (b->cap_cmds >= CMDS_MAX) return 0;
+        size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 256;
+        if (ncap > CMDS_MAX) ncap = CMDS_MAX;
+        CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
+        if (!nc) return 0;
+        b->cmds = nc;
+        b->cap_cmds = ncap;
+    }
+    CmdRapido *c = &b->cmds[b->n_cmds++];
+    c->op = op;
+    c->n_v = (uint8_t)n_v;
+    c->ops = ops;
+    for (int i = 0; i < n_v; i++) c->v[i] = v[i];
+    return 1;
+}
+
+// Interpreta [b->ini, b->fin) sin tocar el intérprete: devuelve 0 si todo el
+// tramo es de la gramática rápida (y deja sus órdenes en b) y 1 si hay que
+// rehacerlo entero con bucle().
+static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) {
+    size_t q = b->ini;
+    const size_t fin = b->fin;
+    double nums[8];
+    int nn = 0;
+    int pend_nombre = 0;
+    size_t nom_ini = 0, nom_fin = 0;
+    int fijado_r = 0, fijado_t = 0;
+    Matriz tm = s->tm, tlm = s->tlm;
+    double tam = s->tam_fuente;
+    for (;;) {
+        while (q < fin && ES_ESPACIO[datos[q]]) q++;
+        if (q >= fin) break;
+        unsigned char c = datos[q];
+        if (c == '%') return 1;
+        if (c == '(' || c == '<' || c == '[') return 1;
+        if (c == '/') {
+            size_t r = q + 1;
+            while (r < fin && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            nom_ini = q + 1;
+            nom_fin = r;
+            pend_nombre = 1;
+            q = r;
+            continue;
+        }
+        if (inicio_numero(c)) {
+            size_t off = q;
+            double v;
+            if (nn == 8 || !numero_rapido(datos, fin, &off, &v)) return 1;
+            nums[nn++] = v;
+            q = off;
+            continue;
+        }
+        size_t oi = q;
+        while (q < fin && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        size_t on = q - oi;
+        if (on == 0) return 1;
+        const uint8_t *op = datos + oi;
+        if (on == 2 && op[0] == 'B' && op[1] == 'T') {
+            if (nn != 0 || pend_nombre) return 1;
+            EntornoBt en = {s->tf_ptr, s->tf_len, s->tf_nombre, s->tf_obj, s->ctm_esc,
+                            s->escala_h, s->modo_render};
+            size_t fin_bt = 0;
+            int64_t delta = 0;
+            Matriz tm_f = matriz_identidad(), tlm_f = matriz_identidad();
+            double tam_f = 0;
+            int tf_f = 0;
+            if (!bt_rapido(datos, fin, oi, &en, tam, &fin_bt, &delta, &tm_f, &tlm_f,
+                           &tam_f, &tf_f))
+                return 1;
+            tm = tm_f;
+            tlm = tlm_f;
+            tam = tam_f;
+            b->total_ops += delta;
+            b->texto_cambiado = 1;
+            if (tf_f) b->tf_usado = 1;
+            q = fin_bt;
+            continue;
+        }
+        if (pend_nombre) {
+            if (nn != 0) return 1;
+            if (on == 2 && op[0] == 'c' && op[1] == 's' &&
+                nombre_igual_pdf(datos + nom_ini, nom_fin - nom_ini, "DeviceRGB", 9)) {
+                if (!bloque_pon(b, CR_CS_R, 0, NULL, 2)) return 1;
+                fijado_r = 1;
+                b->total_ops += 2;
+                pend_nombre = 0;
+                continue;
+            }
+            if (on == 2 && op[0] == 'C' && op[1] == 'S' &&
+                nombre_igual_pdf(datos + nom_ini, nom_fin - nom_ini, "DeviceRGB", 9)) {
+                if (!bloque_pon(b, CR_CS_T, 0, NULL, 2)) return 1;
+                fijado_t = 1;
+                b->total_ops += 2;
+                pend_nombre = 0;
+                continue;
+            }
+            return 1;
+        }
+        if (on == 2 && op[0] == 'r' && op[1] == 'e') {
+            if (nn != 4) return 1;
+            if (!bloque_pon(b, CR_RECT, 4, nums, 5)) return 1;
+            b->total_ops += 5;
+            nn = 0;
+            continue;
+        }
+        if (on == 2 && op[0] == 'f' && op[1] == '*') {
+            if (nn != 0) return 1;
+            if (!bloque_pon(b, CR_FILL_PAR, 0, NULL, 1)) return 1;
+            b->total_ops += 1;
+            continue;
+        }
+        if (on == 2 && op[0] == 'r' && op[1] == 'g') {
+            if (nn != 3) return 1;
+            if (!bloque_pon(b, CR_COLOR_R, 3, nums, 4)) return 1;
+            b->total_ops += 4;
+            fijado_r = 1;
+            nn = 0;
+            continue;
+        }
+        if (on == 2 && op[0] == 'R' && op[1] == 'G') {
+            if (nn != 3) return 1;
+            if (!bloque_pon(b, CR_COLOR_T, 3, nums, 4)) return 1;
+            b->total_ops += 4;
+            fijado_t = 1;
+            nn = 0;
+            continue;
+        }
+        if ((on == 2 && op[0] == 's' && op[1] == 'c') ||
+            (on == 3 && op[0] == 's' && op[1] == 'c' && op[2] == 'n')) {
+            if (nn != 3) return 1;
+            if (fijado_r < 0) return 1;  // tras g/G el espacio ya no es de fiar
+            if (fijado_r == 0) b->req_esp_r = 1;
+            if (!bloque_pon(b, CR_COLOR_R, 3, nums, 4)) return 1;
+            b->total_ops += 4;
+            nn = 0;
+            continue;
+        }
+        if ((on == 2 && op[0] == 'S' && op[1] == 'C') ||
+            (on == 3 && op[0] == 'S' && op[1] == 'C' && op[2] == 'N')) {
+            if (nn != 3) return 1;
+            if (fijado_t < 0) return 1;  // tras g/G el espacio ya no es de fiar
+            if (fijado_t == 0) b->req_esp_t = 1;
+            if (!bloque_pon(b, CR_COLOR_T, 3, nums, 4)) return 1;
+            b->total_ops += 4;
+            nn = 0;
+            continue;
+        }
+        if (on == 1) {
+            switch (op[0]) {
+            case 'm':
+            case 'l':
+                if (nn != 2) return 1;
+                if (!bloque_pon(b, op[0] == 'm' ? CR_MOVER : CR_LINEA, 2, nums, 3))
+                    return 1;
+                b->total_ops += 3;
+                nn = 0;
+                continue;
+            case 'h':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_CERRAR, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                continue;
+            case 'f':
+            case 'F':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_FILL, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                continue;
+            case 'S':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_STROKE, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                continue;
+            case 's':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_STROKE_CLOSE, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                continue;
+            case 'n':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_ENDPATH, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                continue;
+            case 'g':
+                if (nn != 1) return 1;
+                if (!bloque_pon(b, CR_COLOR_R, 1, nums, 2)) return 1;
+                b->total_ops += 2;
+                fijado_r = -1;
+                nn = 0;
+                continue;
+            case 'G':
+                if (nn != 1) return 1;
+                if (!bloque_pon(b, CR_COLOR_T, 1, nums, 2)) return 1;
+                b->total_ops += 2;
+                fijado_t = -1;
+                nn = 0;
+                continue;
+            case 'w':
+                if (nn != 1) return 1;
+                if (!bloque_pon(b, CR_GROSOR, 1, nums, 2)) return 1;
+                b->total_ops += 2;
+                nn = 0;
+                continue;
+            default:
+                return 1;
+            }
+        }
+        return 1;
+    }
+    if (nn != 0 || pend_nombre) return 1;
+    b->tm = tm;
+    b->tlm = tlm;
+    b->tam_fuente = tam;
+    return 0;
+}
+
+static void *trabaja_tramo(void *arg) {
+    Bloque *b = (Bloque *)arg;
+    if (analiza_tramo(b->datos, b, b->snap) != 0) b->fallback = 1;
+    return NULL;
+}
+
+// Comprueba que el estado vivo sigue siendo el que supuso el trabajador.
+static int bloque_rapido_ok(const Interprete *it, const Bloque *b, const Instantanea *s) {
+    if (b->fallback) return 0;
+    if (it->n_pila != 0 || it->n_marcos != 1) return 0;
+    const Matriz *ctm = &it->estado.ctm;
+    if (ctm->a != s->ctm.a || ctm->b != s->ctm.b || ctm->c != s->ctm.c ||
+        ctm->d != s->ctm.d || ctm->e != s->ctm.e || ctm->f != s->ctm.f)
+        return 0;
+    if (b->req_esp_r && !espacio_rgb3(&it->estado.esp_relleno)) return 0;
+    if (b->req_esp_t && !espacio_rgb3(&it->estado.esp_trazo)) return 0;
+    // El salto de texto se decidió con el modo de dibujo y el Tz de la
+    // instantánea: si un tramo anterior en serie los cambió, no vale.
+    if (b->texto_cambiado &&
+        (it->estado.modo_render >= 4 || it->estado.escala_h != s->escala_h))
+        return 0;
+    if (b->tf_usado && (it->cache_tf_ptr != s->tf_ptr || it->cache_tf_len != s->tf_len ||
+                        it->cache_tf_rec != s->tf_rec || it->cache_tf_obj != s->tf_obj))
+        return 0;
+    if (it->limite_operaciones > 0 &&
+        (uint64_t)it->operaciones + (uint64_t)b->total_ops >
+            (uint64_t)it->limite_operaciones)
+        return 0;
+    return 1;
+}
+
+// Segmentos que llegarán a reservar las órdenes de camino del tramo (de más
+// por algún cierre que no añada nada): reservarlos de una vez evita que un
+// camino de miles de rectángulos crezca copiando su búfer una y otra vez.
+static size_t segmentos_del_tramo(const Bloque *b) {
+    size_t total = 0;
+    for (size_t i = 0; i < b->n_cmds; i++) {
+        switch (b->cmds[i].op) {
+        case CR_MOVER:
+        case CR_LINEA:
+        case CR_CERRAR: total += 1; break;
+        case CR_RECT: total += 5; break;
+        default: break;
+        }
+    }
+    return total;
+}
+
+// Ejecuta las órdenes del tramo sobre el intérprete real, en orden.
+static void reproduce(Interprete *it, const Bloque *b) {
+    Estado *e = &it->estado;
+    // Reserva de una vez los segmentos del tramo; si falla, cada orden vuelve
+    // a intentarlo y decide como siempre.
+    size_t segs = segmentos_del_tramo(b);
+    if (segs > 0) {
+        AEstado antes = it->error;
+        if (!camino_reservar_n(it, segs)) it->error = antes;
+    }
+    for (size_t i = 0; i < b->n_cmds; i++) {
+        const CmdRapido *c = &b->cmds[i];
+        switch (c->op) {
+        case CR_MOVER: camino_mover(it, c->v[0], c->v[1]); break;
+        case CR_LINEA: camino_linea(it, c->v[0], c->v[1]); break;
+        case CR_RECT: camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]); break;
+        case CR_CERRAR: camino_cerrar(it); break;
+        case CR_FILL: pinta(it, 1, 0, 0, REGLA_NO_CERO); break;
+        case CR_FILL_PAR: pinta(it, 1, 0, 0, REGLA_PAR); break;
+        case CR_STROKE: pinta(it, 0, 1, 0, REGLA_NO_CERO); break;
+        case CR_STROKE_CLOSE: pinta(it, 0, 1, 1, REGLA_NO_CERO); break;
+        case CR_ENDPATH: pinta(it, 0, 0, 0, REGLA_NO_CERO); break;
+        case CR_GROSOR: e->grosor = c->v[0]; break;
+        case CR_COLOR_R:
+            e->relleno = c->n_v == 1 ? color_gris(c->v[0])
+                                    : color_rgb(c->v[0], c->v[1], c->v[2]);
+            e->hay_patron_r = 0;
+            memset(&e->esp_relleno, 0, sizeof e->esp_relleno);
+            e->esp_relleno.tipo = c->n_v == 1 ? ESP_GRIS : ESP_RGB;
+            e->esp_relleno.componentes = c->n_v == 1 ? 1 : 3;
+            break;
+        case CR_COLOR_T:
+            e->trazo = c->n_v == 1 ? color_gris(c->v[0])
+                                   : color_rgb(c->v[0], c->v[1], c->v[2]);
+            memset(&e->esp_trazo, 0, sizeof e->esp_trazo);
+            e->esp_trazo.tipo = c->n_v == 1 ? ESP_GRIS : ESP_RGB;
+            e->esp_trazo.componentes = c->n_v == 1 ? 1 : 3;
+            break;
+        case CR_CS_R:
+            memset(&e->esp_relleno, 0, sizeof e->esp_relleno);
+            e->esp_relleno.tipo = ESP_RGB;
+            e->esp_relleno.componentes = 3;
+            break;
+        case CR_CS_T:
+            memset(&e->esp_trazo, 0, sizeof e->esp_trazo);
+            e->esp_trazo.tipo = ESP_RGB;
+            e->esp_trazo.componentes = 3;
+            break;
+        }
+        if (it->error != A_OK) break;
+    }
+    it->operaciones += b->total_ops;
+    if (it->error != A_OK) return;
+    if (b->texto_cambiado) {
+        // tm/tlm los fija el propio bloque (BT los reinicia), así que valen
+        // aunque el tramo no haya fijado fuente. tam_fuente y la fuente solo
+        // si hubo Tf: si no, se conservan los vivos (otro tramo pudo fijarlos).
+        e->tm = b->tm;
+        e->tlm = b->tlm;
+        if (b->tf_usado) {
+            e->tam_fuente = b->tam_fuente;
+            memcpy(e->fuente, it->cache_tf_nombre, it->cache_tf_len + 1);
+            e->fuente_obj = it->cache_tf_obj;
+        }
+    }
+}
+
+// Reparte una ola desde ola_ini en tramos cortando por líneas completas, los
+// interpreta en paralelo y los reproduce en orden. Todo lo que no sea rápido
+// se rehace en serie con bucle_hasta(). Devuelve el final real de la ola (el
+// corte seguro del último tramo), ya reproducido.
+static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, size_t n,
+                          int nucleos) {
+    Instantanea s;
+    memset(&s, 0, sizeof s);
+    s.ctm = it->estado.ctm;
+    s.tm = it->estado.tm;
+    s.tlm = it->estado.tlm;
+    s.modo_render = it->estado.modo_render;
+    s.tam_fuente = it->estado.tam_fuente;
+    s.escala_h = it->estado.escala_h;
+    s.tf_ptr = it->cache_tf_ptr;
+    s.tf_len = it->cache_tf_len;
+    s.tf_obj = it->cache_tf_obj;
+    s.tf_rec = it->cache_tf_rec;
+    if (it->cache_tf_ptr) memcpy(s.tf_nombre, it->cache_tf_nombre, sizeof s.tf_nombre);
+    s.ctm_esc = fmax(hypot(s.ctm.a, s.ctm.b), hypot(s.ctm.c, s.ctm.d)) *
+                escala_disp_de(it);
+
+    int n_tram = nucleos > 0 ? nucleos : 1;
+    if (n_tram > MAX_TRABAJADORES) n_tram = MAX_TRABAJADORES;
+    Bloque bs[MAX_TRABAJADORES];
+    memset(bs, 0, sizeof bs);
+    int real = 0;
+    size_t pos = ola_ini;
+    size_t ola_tope = ola_ini + OLA_BYTES;
+    if (ola_tope < ola_ini || ola_tope > n) ola_tope = n;
+    size_t paso = (ola_tope - ola_ini) / (size_t)n_tram;
+    if (paso == 0) paso = 1;
+    for (int k = 0; k < n_tram && pos < ola_tope; k++) {
+        size_t fin_k;
+        if (k == n_tram - 1) {
+            fin_k = corte_seguro(datos, pos, ola_tope, n);
+        } else {
+            size_t objetivo = pos + paso;
+            if (objetivo > ola_tope) objetivo = ola_tope;
+            fin_k = corte_seguro(datos, pos, objetivo, n);
+        }
+        if (fin_k <= pos || fin_k > n) fin_k = n;
+        Bloque *b = &bs[real++];
+        b->datos = datos;
+        b->snap = &s;
+        b->ini = pos;
+        b->fin = fin_k;
+        b->tm = s.tm;
+        b->tlm = s.tlm;
+        b->tam_fuente = s.tam_fuente;
+        pos = fin_k;
+    }
+
+    pthread_t hilos[MAX_TRABAJADORES];
+    int lanzados[MAX_TRABAJADORES];
+    memset(hilos, 0, sizeof hilos);
+    memset(lanzados, 0, sizeof lanzados);
+    for (int k = 1; k < real; k++) {
+        if (pthread_create(&hilos[k], NULL, trabaja_tramo, &bs[k]) == 0)
+            lanzados[k] = 1;
+        else
+            bs[k].fallback = 1;
+    }
+    // El tramo 0 lo hace este hilo mientras los demás trabajan.
+    if (analiza_tramo(datos, &bs[0], &s) != 0) bs[0].fallback = 1;
+    for (int k = 1; k < real; k++)
+        if (lanzados[k]) pthread_join(hilos[k], NULL);
+
+    // Reproduce en orden; a partir de un fallo ya no se toca el flujo.
+    for (int k = 0; k < real; k++) {
+        if (it->error == A_OK) {
+            if (bloque_rapido_ok(it, &bs[k], &s)) {
+                reproduce(it, &bs[k]);
+            } else {
+                bucle_hasta(it, bs[k].fin);
+            }
+            if (it->error == A_OK) it->marcos[0].lex.pos = bs[k].fin;
+        }
+        free(bs[k].cmds);
+        bs[k].cmds = NULL;
+    }
+    return pos;
+}
+
+// Recorre el flujo en olas paralelas mientras el marco de página siga siendo el
+// único abierto; luego el intérprete general termina el resto y cierra.
+static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int nucleos) {
+    size_t pos = 0;
+    while (pos < n && it->error == A_OK && it->n_marcos == 1) {
+        size_t fin = procesa_ola(it, datos, pos, n, nucleos);
+        if (fin <= pos) fin = n;  // nunca debería: evita un bucle sin avance
+        pos = fin;
+    }
+    if (it->n_marcos == 1) {
+        if (it->error == A_OK) it->marcos[0].lex.pos = pos;
+        bucle(it);
     }
 }
 
@@ -3617,7 +4532,16 @@ AEstado contenido_ejecutar(PdfDoc *documento, PdfPagina *pagina,
     uint8_t *contenido = pdf_pagina_contenido(pagina, &n_contenido);
     if (contenido && n_contenido)
         empuja_marco(&it, contenido, n_contenido, recursos, 0, 0, 0, 0, 0, 0);
-    bucle(&it);
+    if (contenido && n_contenido >= ((size_t)4 << 20)) {
+        int nucleos = cont_nucleos();
+        if (nucleos > 1 && it.n_marcos == 1) {
+            bucle_paralelo(&it, contenido, n_contenido, nucleos);
+        } else {
+            bucle(&it);
+        }
+    } else {
+        bucle(&it);
+    }
     AEstado resultado = it.error;
     termina(&it);
     // El contenido de página lo libera quien lo pidió, haya acabado bien o mal.
