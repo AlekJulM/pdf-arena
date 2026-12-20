@@ -139,20 +139,28 @@ function seccionResumen() {
   const celdaEje = (n, tot, href) => n == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro bien"><a href="${href}">${n}/${tot}</a></td>`;
+  // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a su total (0..1).
+  const media = (r, e, c) => {
+    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT].filter(x => x != null);
+    return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null;
+  };
   const filas = ls.map((l, indice) => {
     const r = l.emoji ? null : rendBien(l);
     const e = estBien(l), c = confBien(l);
+    const m = media(r, e, c);
     const claves = {
       lector: l.nombre,
+      media: m == null ? 2 : -m,
       rend: r == null ? 1 : -r,
       est: e == null ? 1 : -e,
       conf: c == null ? 1 : -c,
     };
-    return { l, r, e, c, claves, indice };
+    return { l, r, e, c, m, claves, indice };
   });
-  const ordenadas = ordenar(id, filas, { col: 'conf', asc: true });
+  const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const cuerpo = ordenadas.map(f => `<tr>
       <td class="izq lector fija">${conAutor(f.l)}</td>
+      ${f.m == null ? celdaEmoji(f.l, 'sin medir') : `<td class="centro media">${Math.round(f.m * 100)} %</td>`}
       ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaEje(f.r, RTOT, '#rendimiento')}
       ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
       ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
@@ -171,12 +179,13 @@ function seccionResumen() {
         ${E ? `<li><a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${ETOT} aguanta sin caerse, colgarse ni comerse la memoria.</li>` : ''}
         ${C ? `<li><a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${CTOT}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.</li>` : ''}
       </ul>
-      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Pulsa el nombre de una columna para ordenar por ese eje, o una cifra para ir a su tabla completa.</p>
+      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los tres ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
     </div>
     ${ls.length ? `<div class="desliza"><table class="resumen panorama">
       <thead>
         <tr>
           ${cabeceraOrdenable(id, 'lector', 'Lector', 'izq fija')}
+          ${cabeceraOrdenable(id, 'media', 'Media', 'centro')}
           ${cabeceraOrdenable(id, 'rend', 'Rendimiento', 'centro')}
           ${E ? cabeceraOrdenable(id, 'est', 'Estabilidad', 'centro') : ''}
           ${C ? cabeceraOrdenable(id, 'conf', 'Conformidad', 'centro') : ''}
@@ -186,7 +195,7 @@ function seccionResumen() {
     </table></div>` : sinLectores()}
     <ul class="leyenda">
       <li><span class="bien" style="padding:0 .3em">N/M</span> pruebas superadas de ese eje (más es mejor) · <span class="lim">—</span> ese eje no lo mide</li>
-      <li>cada eje mide algo distinto: míralos por separado, no los sumes</li>
+      <li><strong>Media</strong>: promedio de los tres ejes normalizados a su total; orientativa, cada eje mide algo distinto</li>
     </ul>`;
 }
 
