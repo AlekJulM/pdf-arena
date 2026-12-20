@@ -651,7 +651,7 @@ static void aplanar_curva(const Receptor *rec, Punto p0, Punto p1, Punto p2, Pun
     // Solo en la curva entera: saltar una subcurva intermedia cambiaría la
     // dirección de la unión (trazo) o la fase del guion.
     if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;
-    if (curva_plana(p0, p1, p2, p3, tol) || curva_colineal(p0, p1, p2, p3, tol)) {
+    if (curva_plana(p0, p1, p2, p3, tol)) {
         if (presupuesto_gasta(pr)) rec->linea(rec->u, p3);
         return;
     }
@@ -738,8 +738,7 @@ static void aplanar_ruta(const Ruta *r, Matriz m, double tol, const Receptor *re
             return;                                                                  \
         }                                                                            \
         if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;  \
-        if (curva_plana(p0, p1, p2, p3, tol) ||                                      \
-            curva_colineal(p0, p1, p2, p3, tol)) {                                   \
+        if (curva_plana(p0, p1, p2, p3, tol)) {                                      \
             if (presupuesto_gasta(pr)) {                                              \
                 LINEA(u, p3);                                                        \
                 if (ROTA(u)) pr->rota = 1;                                            \
@@ -2297,6 +2296,11 @@ static int nucleos_sistema(void) {
 #if defined(__APPLE__)
     int n = 0;
     size_t tam = sizeof n;
+    // Apple Silicon: los núcleos de rendimiento (P). En un Mac Intel no existe
+    // hw.perflevel0 y se usa hw.ncpu.
+    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
+    n = 0;
+    tam = sizeof n;
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
 #else
 #ifdef _SC_NPROCESSORS_ONLN
@@ -2597,6 +2601,285 @@ static size_t cancelar_aristas_opuestas(AristaDir *edges, size_t ne, int *ok) {
     return out;
 }
 
+// ------------------------------------------- cancelación de aristas en paralelo
+//
+// La cancelación serie es O(n) pero con una sola tabla hash grande y un solo
+// hilo. A partir de PUENTES_PAR_MIN aristas se reparte el trabajo: cada arista
+// va a uno de PUENTES_BUCKETS cubos según los 4 bits ALTOS de su hash, así que
+// una arista y su opuesta (misma forma canónica, mismo hash) caen siempre en el
+// mismo cubo y la cancelación sigue siendo exacta. Dentro de cada cubo se usa
+// una tabla pequeña con los bits bajos del hash, que en un cubo son uniformes.
+
+#define PUENTES_BUCKETS 16
+#define PUENTES_PAR_MIN 131072
+#define PUENTES_HT_TOPE ((size_t)1 << 25)
+
+static inline uint32_t bucket_arista(uint32_t ax, uint32_t ay, uint32_t bx, uint32_t by) {
+    return (hash_arista(ax, ay, bx, by) >> 28) & (PUENTES_BUCKETS - 1u);
+}
+
+typedef struct {
+    const AristaDir *edges;
+    size_t s0, s1;
+    uint32_t *counts;  // PUENTES_BUCKETS contadores propios de este hilo
+} TareaContarAristas;
+
+static void contar_aristas_tramo(TareaContarAristas *t) {
+    uint32_t local[PUENTES_BUCKETS] = {0};
+    for (size_t i = t->s0; i < t->s1; i++) {
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        local[bucket_arista(ax, ay, bx, by)]++;
+    }
+    for (int b = 0; b < PUENTES_BUCKETS; b++) t->counts[b] = local[b];
+}
+
+static void *contar_aristas_hilo(void *u) {
+    contar_aristas_tramo((TareaContarAristas *)u);
+    return NULL;
+}
+
+typedef struct {
+    const AristaDir *edges;
+    size_t s0, s1;
+    uint32_t *part_idx;
+    uint32_t *off;  // PUENTES_BUCKETS posiciones de escritura de este hilo
+} TareaDispersarAristas;
+
+static void dispersar_aristas_tramo(TareaDispersarAristas *t) {
+    uint32_t pos[PUENTES_BUCKETS];
+    for (int b = 0; b < PUENTES_BUCKETS; b++) pos[b] = t->off[b];
+    for (size_t i = t->s0; i < t->s1; i++) {
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        uint32_t b = bucket_arista(ax, ay, bx, by);
+        t->part_idx[pos[b]++] = (uint32_t)i;
+    }
+    for (int b = 0; b < PUENTES_BUCKETS; b++) t->off[b] = pos[b];
+}
+
+static void *dispersar_aristas_hilo(void *u) {
+    dispersar_aristas_tramo((TareaDispersarAristas *)u);
+    return NULL;
+}
+
+typedef struct {
+    const AristaDir *edges;
+    const uint32_t *part_idx;
+    const uint32_t *bucket_off;
+    const uint32_t *bucket_tot;
+    uint8_t *alive;
+    _Atomic int *next_b;
+    _Atomic int *error;
+} TareaCancelarCubos;
+
+// Cancela un cubo con su propia tabla hash. Escribe alive[] solo en índices de
+// este cubo, que ningún otro hilo toca, así que no hay carreras.
+static void cancelar_cubo(TareaCancelarCubos *t, int b) {
+    size_t nb = t->bucket_tot[b];
+    if (nb < 2) return;
+    if (nb > SIZE_MAX / 2) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    size_t ht_sz = 16;
+    while (ht_sz < nb * 2) {
+        if (ht_sz >= PUENTES_HT_TOPE) {
+            atomic_store_explicit(t->error, 1, memory_order_relaxed);
+            return;
+        }
+        ht_sz *= 2;
+    }
+    if (ht_sz > SIZE_MAX / sizeof(uint32_t)) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    uint32_t *ht = a_calloc(ht_sz, sizeof *ht);
+    if (!ht) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    size_t mask = ht_sz - 1;
+    size_t max_sondas = ht_sz < PUENTES_SONDAS_MAX ? ht_sz : PUENTES_SONDAS_MAX;
+    const uint32_t *part = t->part_idx + t->bucket_off[b];
+    for (size_t li = 0; li < nb; li++) {
+        size_t i = (size_t)part[li];
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        size_t pos = (size_t)hash_arista(ax, ay, bx, by) & mask;
+        size_t primera_lapida = ht_sz;
+        for (size_t sonda = 0; sonda < max_sondas; sonda++) {
+            uint32_t entry = ht[pos];
+            if (entry == 0) {
+                size_t dst = primera_lapida < ht_sz ? primera_lapida : pos;
+                ht[dst] = (uint32_t)(li + 1);
+                break;
+            }
+            if (entry == UINT32_MAX) {
+                if (primera_lapida == ht_sz) primera_lapida = pos;
+            } else {
+                size_t j = (size_t)part[(size_t)(entry - 1)];
+                uint32_t eax, eay, ebx, eby;
+                int8_t edir;
+                arista_canon(t->edges[j], &eax, &eay, &ebx, &eby, &edir);
+                if (eax == ax && eay == ay && ebx == bx && eby == by && edir == -dir) {
+                    t->alive[j] = 0;
+                    t->alive[i] = 0;
+                    ht[pos] = UINT32_MAX;
+                    break;
+                }
+            }
+            pos = (pos + 1) & mask;
+        }
+    }
+    free(ht);
+}
+
+static void cancelar_cubos_tramo(TareaCancelarCubos *t) {
+    for (;;) {
+        int b = atomic_fetch_add_explicit(t->next_b, 1, memory_order_relaxed);
+        if (b >= PUENTES_BUCKETS) break;
+        cancelar_cubo(t, b);
+    }
+}
+
+static void *cancelar_cubos_hilo(void *u) {
+    cancelar_cubos_tramo((TareaCancelarCubos *)u);
+    return NULL;
+}
+
+// Igual que cancelar_aristas_opuestas pero repartida entre n_h hilos. Si algo
+// no cabe o falla una reserva deja ok = 0 (y edges intactas) para que el
+// llamador recurra a la versión serie.
+static size_t cancelar_aristas_opuestas_par(AristaDir *edges, size_t ne, int n_h, int *ok) {
+    *ok = 0;
+    if (ne == 0) {
+        *ok = 1;
+        return 0;
+    }
+    if (ne > (size_t)UINT32_MAX || ne > SIZE_MAX / sizeof(uint32_t)) return ne;
+    if (n_h < 1) n_h = 1;
+    if (n_h > 16) n_h = 16;
+    uint32_t *counts = a_calloc((size_t)n_h * PUENTES_BUCKETS, sizeof *counts);
+    uint32_t *escritura = a_malloc((size_t)n_h * PUENTES_BUCKETS * sizeof *escritura);
+    uint32_t *part_idx = a_malloc(ne * sizeof *part_idx);
+    uint8_t *alive = a_malloc(ne);
+    if (!counts || !escritura || !part_idx || !alive) {
+        free(counts);
+        free(escritura);
+        free(part_idx);
+        free(alive);
+        return ne;
+    }
+
+    // Recuento por cubo y tramo.
+    {
+        TareaContarAristas tc[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            tc[h].edges = edges;
+            tc[h].s0 = (size_t)(((uint64_t)h * (uint64_t)ne) / (uint64_t)n_h);
+            tc[h].s1 = (size_t)(((uint64_t)(h + 1) * (uint64_t)ne) / (uint64_t)n_h);
+            tc[h].counts = counts + (size_t)h * PUENTES_BUCKETS;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, contar_aristas_hilo, &tc[h]) == 0;
+        contar_aristas_tramo(&tc[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else contar_aristas_tramo(&tc[h]);
+        }
+    }
+
+    // Desplazamientos por cubo y por hilo (sumas de prefijos).
+    uint32_t bucket_off[PUENTES_BUCKETS];
+    uint32_t bucket_tot[PUENTES_BUCKETS];
+    uint32_t acumulado = 0;
+    for (int b = 0; b < PUENTES_BUCKETS; b++) {
+        uint32_t total = 0;
+        for (int h = 0; h < n_h; h++) total += counts[(size_t)h * PUENTES_BUCKETS + b];
+        bucket_off[b] = acumulado;
+        bucket_tot[b] = total;
+        acumulado += total;
+        uint32_t off = bucket_off[b];
+        for (int h = 0; h < n_h; h++) {
+            escritura[(size_t)h * PUENTES_BUCKETS + b] = off;
+            off += counts[(size_t)h * PUENTES_BUCKETS + b];
+        }
+    }
+
+    // Reparto de índices por cubo, conservando el orden original dentro de él.
+    {
+        TareaDispersarAristas td[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            td[h].edges = edges;
+            td[h].s0 = (size_t)(((uint64_t)h * (uint64_t)ne) / (uint64_t)n_h);
+            td[h].s1 = (size_t)(((uint64_t)(h + 1) * (uint64_t)ne) / (uint64_t)n_h);
+            td[h].part_idx = part_idx;
+            td[h].off = escritura + (size_t)h * PUENTES_BUCKETS;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, dispersar_aristas_hilo, &td[h]) == 0;
+        dispersar_aristas_tramo(&td[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else dispersar_aristas_tramo(&td[h]);
+        }
+    }
+
+    // Cancelación por cubos con reparto dinámico.
+    memset(alive, 1, ne);
+    _Atomic int next_b;
+    _Atomic int error;
+    atomic_init(&next_b, 0);
+    atomic_init(&error, 0);
+    {
+        TareaCancelarCubos tk[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            tk[h].edges = edges;
+            tk[h].part_idx = part_idx;
+            tk[h].bucket_off = bucket_off;
+            tk[h].bucket_tot = bucket_tot;
+            tk[h].alive = alive;
+            tk[h].next_b = &next_b;
+            tk[h].error = &error;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, cancelar_cubos_hilo, &tk[h]) == 0;
+        cancelar_cubos_tramo(&tk[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else cancelar_cubos_tramo(&tk[h]);
+        }
+    }
+    if (atomic_load_explicit(&error, memory_order_relaxed)) {
+        free(counts);
+        free(escritura);
+        free(part_idx);
+        free(alive);
+        return ne;
+    }
+
+    // Compactación lineal en el orden original.
+    size_t out = 0;
+    for (size_t i = 0; i < ne; i++)
+        if (alive[i]) edges[out++] = edges[i];
+    free(counts);
+    free(escritura);
+    free(part_idx);
+    free(alive);
+    *ok = 1;
+    return out;
+}
+
 static inline void emitir_arista_dir(AristaDir *out, size_t *ne, size_t cap,
                                      double x0, double y0, double x1, double y1,
                                      int *aborto) {
@@ -2707,9 +2990,12 @@ static void *puentes_aplanar_hilo(void *u) {
     return NULL;
 }
 
+// head guarda local + 1 y map[local] es el índice real de la arista en edges:
+// en la reconstrucción de sobrantes la tabla solo cubre las n_rem aristas que no
+// formaron parte de un triángulo contiguo.
 static int vert_buscar_o_insertar(const uint32_t *head, size_t mask,
-                                  const AristaDir *edges, uint32_t vx, uint32_t vy,
-                                  size_t *out_slot) {
+                                  const AristaDir *edges, const uint32_t *map,
+                                  uint32_t vx, uint32_t vy, size_t *out_slot) {
     size_t pos = (size_t)hash_vert(vx, vy) & mask;
     for (size_t sonda = 0; sonda <= mask; sonda++) {
         uint32_t e = head[pos];
@@ -2718,7 +3004,8 @@ static int vert_buscar_o_insertar(const uint32_t *head, size_t mask,
             return 0;
         }
         size_t h = (size_t)(e - 1);
-        if (f32_bits_canon(edges[h].x0) == vx && f32_bits_canon(edges[h].y0) == vy) {
+        if (f32_bits_canon(edges[map[h]].x0) == vx &&
+            f32_bits_canon(edges[map[h]].y0) == vy) {
             *out_slot = pos;
             return 1;
         }
@@ -2728,13 +3015,14 @@ static int vert_buscar_o_insertar(const uint32_t *head, size_t mask,
 }
 
 static uint32_t vert_buscar(const uint32_t *head, size_t mask, const AristaDir *edges,
-                            uint32_t vx, uint32_t vy) {
+                            const uint32_t *map, uint32_t vx, uint32_t vy) {
     size_t pos = (size_t)hash_vert(vx, vy) & mask;
     for (size_t sonda = 0; sonda <= mask; sonda++) {
         uint32_t e = head[pos];
         if (e == 0) return 0;
         size_t h = (size_t)(e - 1);
-        if (f32_bits_canon(edges[h].x0) == vx && f32_bits_canon(edges[h].y0) == vy)
+        if (f32_bits_canon(edges[map[h]].x0) == vx &&
+            f32_bits_canon(edges[map[h]].y0) == vy)
             return e;
         pos = (pos + 1) & mask;
     }
@@ -2819,6 +3107,7 @@ static int agujas_puentes_construir(const Ruta *r, Matriz m, Aguja **out, int *o
     uint32_t *head = NULL;
     uint32_t *next = NULL;
     uint8_t *used = NULL;
+    uint32_t *rem_idx = NULL;
     TriIdx *tris = NULL;
     Aguja *ag = NULL;
     TramoPuentes tramos[16];
@@ -2913,77 +3202,130 @@ static int agujas_puentes_construir(const Ruta *r, Matriz m, Aguja **out, int *o
         }
     }
 
-    // 3. Cancelación exacta de aristas puente opuestas.
+    // 3. Cancelación exacta de aristas puente opuestas (en paralelo si hay
+    //    bastantes; la serie queda como respaldo si el reparto no cabe o falla).
     int cancel_ok = 0;
-    size_t ns = cancelar_aristas_opuestas(edges, total_ne, &cancel_ok);
+    size_t ns;
+    if (total_ne >= (size_t)PUENTES_PAR_MIN && n_h > 1) {
+        ns = cancelar_aristas_opuestas_par(edges, total_ne, n_h, &cancel_ok);
+        if (!cancel_ok) ns = cancelar_aristas_opuestas(edges, total_ne, &cancel_ok);
+    } else {
+        ns = cancelar_aristas_opuestas(edges, total_ne, &cancel_ok);
+    }
     if (!cancel_ok || ns < (size_t)AGUJAS_MIN * 3 || (ns % 3) != 0) goto fallo;
 
-    // 4. Tabla de adyacencia vértice->aristas salientes y reconstrucción de triángulos.
-    size_t vht_sz = 16;
-    while (vht_sz < ns * 2) {
-        if (vht_sz >= ((size_t)1 << 25)) goto fallo;
-        vht_sz *= 2;
-    }
-    if (vht_sz > SIZE_MAX / sizeof(uint32_t) || ns > SIZE_MAX / sizeof(uint32_t)) goto fallo;
-    size_t vmask = vht_sz - 1;
-    head = a_calloc(vht_sz, sizeof *head);
-    next = a_malloc(ns * sizeof *next);
-    if (!head || !next) goto fallo;
-    for (size_t i = 0; i < ns; i++) {
-        uint32_t vx = f32_bits_canon(edges[i].x0);
-        uint32_t vy = f32_bits_canon(edges[i].y0);
-        size_t slot = 0;
-        if (vert_buscar_o_insertar(head, vmask, edges, vx, vy, &slot) < 0) goto fallo;
-        next[i] = head[slot];
-        head[slot] = (uint32_t)(i + 1);
-    }
-
+    // 4. Triángulos contiguos y, para lo que sobre, tabla de adyacencia
+    //    vértice->aristas salientes y reconstrucción exacta.
+    //
+    //    Los puentes encadenados dejan las tres aristas dirigidas de cada
+    //    triángulo seguidas, así que primero se reconocen de un vistazo (sin
+    //    tabla hash). Solo si queda algo se monta la tabla, y solo sobre esos
+    //    índices sobrantes.
     size_t max_tri = ns / 3;
     if (max_tri > (size_t)INT_MAX || max_tri > SIZE_MAX / sizeof(TriIdx)) goto fallo;
-    used = a_calloc(ns, sizeof *used);
     tris = a_malloc(max_tri * sizeof *tris);
-    if (!used || !tris) goto fallo;
+    if (!tris) goto fallo;
 
     size_t nt = 0;
-    for (size_t i = 0; i < ns; i++) {
-        if (used[i]) continue;
-        uint32_t ax = f32_bits_canon(edges[i].x0);
-        uint32_t ay = f32_bits_canon(edges[i].y0);
-        uint32_t bx = f32_bits_canon(edges[i].x1);
-        uint32_t by = f32_bits_canon(edges[i].y1);
-        int hallado = 0;
-        int pasos_b = 0;
-        for (uint32_t eb = vert_buscar(head, vmask, edges, bx, by);
-             eb != 0 && pasos_b < PUENTES_GRADO_MAX; eb = next[eb - 1], pasos_b++) {
-            size_t j = (size_t)(eb - 1);
-            if (used[j] || j == i) continue;
-            uint32_t cx = f32_bits_canon(edges[j].x1);
-            uint32_t cy = f32_bits_canon(edges[j].y1);
-            if (cx == ax && cy == ay) continue;
-            int pasos_c = 0;
-            for (uint32_t ec = vert_buscar(head, vmask, edges, cx, cy);
-                 ec != 0 && pasos_c < PUENTES_GRADO_MAX; ec = next[ec - 1], pasos_c++) {
-                size_t k = (size_t)(ec - 1);
-                if (used[k] || k == i || k == j) continue;
-                if (f32_bits_canon(edges[k].x1) == ax && f32_bits_canon(edges[k].y1) == ay) {
-                    if (nt >= max_tri) goto fallo;
-                    used[i] = used[j] = used[k] = 1;
-                    tris[nt].e0 = (uint32_t)i;
-                    tris[nt].e1 = (uint32_t)j;
-                    tris[nt].e2 = (uint32_t)k;
-                    nt++;
-                    hallado = 1;
-                    break;
-                }
+    size_t n_rem = 0;
+    for (size_t i = 0; i < ns; ) {
+        if (i + 2 < ns) {
+            const AristaDir *e0 = &edges[i];
+            const AristaDir *e1 = &edges[i + 1];
+            const AristaDir *e2 = &edges[i + 2];
+            if (f32_bits_canon(e0->x1) == f32_bits_canon(e1->x0) &&
+                f32_bits_canon(e0->y1) == f32_bits_canon(e1->y0) &&
+                f32_bits_canon(e1->x1) == f32_bits_canon(e2->x0) &&
+                f32_bits_canon(e1->y1) == f32_bits_canon(e2->y0) &&
+                f32_bits_canon(e2->x1) == f32_bits_canon(e0->x0) &&
+                f32_bits_canon(e2->y1) == f32_bits_canon(e0->y0) &&
+                !(f32_bits_canon(e1->x1) == f32_bits_canon(e0->x0) &&
+                  f32_bits_canon(e1->y1) == f32_bits_canon(e0->y0))) {
+                if (nt >= max_tri) goto fallo;
+                tris[nt].e0 = (uint32_t)i;
+                tris[nt].e1 = (uint32_t)(i + 1);
+                tris[nt].e2 = (uint32_t)(i + 2);
+                nt++;
+                i += 3;
+                continue;
             }
-            if (hallado) break;
         }
-        if (!hallado) goto fallo;
+        if (!rem_idx) {
+            if (ns > SIZE_MAX / sizeof *rem_idx) goto fallo;
+            rem_idx = a_malloc(ns * sizeof *rem_idx);
+            if (!rem_idx) goto fallo;
+        }
+        rem_idx[n_rem++] = (uint32_t)i;
+        i++;
+    }
+
+    if (n_rem > 0) {
+        if (n_rem > SIZE_MAX / 2) goto fallo;
+        size_t vht_sz = 16;
+        while (vht_sz < n_rem * 2) {
+            if (vht_sz >= ((size_t)1 << 25)) goto fallo;
+            vht_sz *= 2;
+        }
+        if (vht_sz > SIZE_MAX / sizeof(uint32_t)) goto fallo;
+        size_t vmask = vht_sz - 1;
+        head = a_calloc(vht_sz, sizeof *head);
+        next = a_malloc(n_rem * sizeof *next);
+        used = a_calloc(n_rem, sizeof *used);
+        if (!head || !next || !used) goto fallo;
+        for (size_t l = 0; l < n_rem; l++) {
+            uint32_t vx = f32_bits_canon(edges[rem_idx[l]].x0);
+            uint32_t vy = f32_bits_canon(edges[rem_idx[l]].y0);
+            size_t slot = 0;
+            if (vert_buscar_o_insertar(head, vmask, edges, rem_idx, vx, vy, &slot) < 0)
+                goto fallo;
+            next[l] = head[slot];
+            head[slot] = (uint32_t)(l + 1);
+        }
+        for (size_t l = 0; l < n_rem; l++) {
+            if (used[l]) continue;
+            size_t i = rem_idx[l];
+            uint32_t ax = f32_bits_canon(edges[i].x0);
+            uint32_t ay = f32_bits_canon(edges[i].y0);
+            uint32_t bx = f32_bits_canon(edges[i].x1);
+            uint32_t by = f32_bits_canon(edges[i].y1);
+            int hallado = 0;
+            int pasos_b = 0;
+            for (uint32_t eb = vert_buscar(head, vmask, edges, rem_idx, bx, by);
+                 eb != 0 && pasos_b < PUENTES_GRADO_MAX; eb = next[eb - 1], pasos_b++) {
+                size_t lj = (size_t)(eb - 1);
+                if (used[lj] || lj == l) continue;
+                size_t j = rem_idx[lj];
+                uint32_t cx = f32_bits_canon(edges[j].x1);
+                uint32_t cy = f32_bits_canon(edges[j].y1);
+                if (cx == ax && cy == ay) continue;
+                int pasos_c = 0;
+                for (uint32_t ec = vert_buscar(head, vmask, edges, rem_idx, cx, cy);
+                     ec != 0 && pasos_c < PUENTES_GRADO_MAX; ec = next[ec - 1], pasos_c++) {
+                    size_t lk = (size_t)(ec - 1);
+                    if (used[lk] || lk == l || lk == lj) continue;
+                    size_t k = rem_idx[lk];
+                    if (f32_bits_canon(edges[k].x1) == ax &&
+                        f32_bits_canon(edges[k].y1) == ay) {
+                        if (nt >= max_tri) goto fallo;
+                        used[l] = used[lj] = used[lk] = 1;
+                        tris[nt].e0 = (uint32_t)i;
+                        tris[nt].e1 = (uint32_t)j;
+                        tris[nt].e2 = (uint32_t)k;
+                        nt++;
+                        hallado = 1;
+                        break;
+                    }
+                }
+                if (hallado) break;
+            }
+            if (!hallado) goto fallo;
+        }
     }
     if (nt != max_tri || nt < (size_t)AGUJAS_MIN) goto fallo;
     free(head); head = NULL;
     free(next); next = NULL;
     free(used); used = NULL;
+    free(rem_idx); rem_idx = NULL;
 
     // 5. Construcción paralela de Aguja[] con el mismo criterio que el camino directo.
     if (nt > SIZE_MAX / sizeof(Aguja)) goto fallo;
@@ -3021,6 +3363,7 @@ static int agujas_puentes_construir(const Ruta *r, Matriz m, Aguja **out, int *o
 
     free(edges);
     free(tris);
+    free(rem_idx);
     *out = ag;
     *out_n = (int)n_ag;
     return 1;
@@ -3032,6 +3375,7 @@ fallo:
     free(next);
     free(used);
     free(tris);
+    free(rem_idx);
     free(ag);
     return -1;
 }
