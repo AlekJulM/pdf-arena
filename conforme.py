@@ -16,6 +16,7 @@ Sin dependencias: solo la librería estándar.
 import argparse
 import base64
 import os
+import struct
 import sys
 import zlib
 
@@ -129,6 +130,63 @@ def lzw_encode(data):
     emit(EOD, width)
     if cnt:
         out.append((buf << (8 - cnt)) & 0xFF)
+    return bytes(out)
+
+
+def ccitt_g4_blanco(cols, rows):
+    """CCITTFaxDecode (G4 / T.6, K=-1) de una imagen TODA blanca (sin transiciones). Cada línea se codifica
+    con un único modo vertical V0 (código '1'); al final, EOFB (dos EOL). Sirve de ImageMask 'todo pinta'."""
+    bits = "1" * rows + "000000000001" * 2       # rows*V0 + EOFB
+    bits += "0" * ((8 - len(bits) % 8) % 8)       # relleno hasta byte
+    return bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+
+
+# tabla de cuantización de luminancia estándar (Anexo K.1), en orden natural
+_JPEG_QL = [
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+    14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+    18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+]
+_JPEG_ZIGZAG = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+]
+
+
+def jpeg_gris(valor):
+    """JPEG baseline (DCTDecode) de un bloque 8x8 gris liso `valor` (0..255). Un solo MCU, un solo componente;
+    todos los AC son cero. Tablas de Huffman mínimas de un símbolo (las genera y las usa esta función).
+    El valor se recupera EXACTO: qdc = round((valor-128)/2), y al decodificar vuelve a `valor`."""
+    s = valor - 128
+    qdc = round(s / 2)                            # DC = 8*s, cuantizado con Q[0]=16 -> 8*s/16
+    mag = abs(qdc)
+    cat = mag.bit_length()                         # categoría (nº de bits); 0 si qdc==0
+    # bits de la entropía: código DC (1 bit '0') + `cat` bits del valor + EOB AC (1 bit '0')
+    bits = "0"
+    if cat:
+        v = qdc if qdc >= 0 else (qdc + (1 << cat) - 1)
+        bits += format(v, "0%db" % cat)
+    bits += "0"                                     # EOB
+    bits += "1" * ((8 - len(bits) % 8) % 8)        # relleno con unos
+    datos = bytearray()
+    for i in range(0, len(bits), 8):
+        by = int(bits[i:i + 8], 2)
+        datos.append(by)
+        if by == 0xFF:
+            datos.append(0x00)                     # byte stuffing
+    qz = bytes(_JPEG_QL[_JPEG_ZIGZAG[i]] for i in range(64))
+    out = bytearray(b"\xff\xd8")                                  # SOI
+    out += b"\xff\xdb\x00\x43\x00" + qz                           # DQT (luminancia)
+    out += b"\xff\xc0\x00\x0b\x08\x00\x08\x00\x08\x01\x01\x11\x00"  # SOF0 8x8, 1 componente
+    # DHT DC: un código de 1 bit -> símbolo (categoría) 0x04... no: el símbolo es la categoría usada.
+    out += b"\xff\xc4\x00\x14\x00\x01" + b"\x00" * 15 + bytes([cat])  # DC: 1 código len1 -> símbolo `cat`
+    out += b"\xff\xc4\x00\x14\x10\x01" + b"\x00" * 15 + b"\x00"       # AC: 1 código len1 -> EOB (0x00)
+    out += b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"            # SOS
+    out += bytes(datos)
+    out += b"\xff\xd9"                                            # EOI
     return bytes(out)
 
 
@@ -326,6 +384,59 @@ def capa_oculta():
     return construir(o, 1)
 
 
+def filtro_ccitt():
+    """CCITTFaxDecode (G4): una ImageMask bilevel 'todo pinta' decodificada con T.6, rellenada del color
+    actual. Prueba el decodificador de fax Grupo 4 y el modelo de ImageMask."""
+    cols, rows = 16, 16
+    datos = ccitt_g4_blanco(cols, rows)
+    # CCITT (BlackIs1 false) codifica la imagen blanca como bits a 1; en una ImageMask, 1 enmascara, así que
+    # /Decode [1 0] invierte el sentido y 1 pasa a pintar -> se pinta la página entera con el color actual.
+    img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true /Decode [1 0] "
+           b"/BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns %d /Rows %d >> "
+           b"/Length %d >>\nstream\n%s\nendstream" % (cols, rows, cols, rows, len(datos), datos))
+    c = b"0.118 0.627 0.431 rg q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H)   # (30,160,110)
+    return pagina(c, recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
+
+
+def filtro_dct():
+    """DCTDecode: una imagen JPEG baseline de 8x8 gris liso (100), escalada a toda la página. El valor se
+    recupera exacto (DC puro, AC cero). Prueba el decodificador JPEG."""
+    jpg = jpeg_gris(100)
+    img = (b"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 "
+           b"/ColorSpace /DeviceGray /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream"
+           % (len(jpg), jpg))
+    return pagina(b"q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H),
+                  recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
+
+
+def sombra_type1():
+    """Sombreado tipo 1 (basado en función): la función tipo 4 ignora (x,y) y devuelve un color constante;
+    el dominio cubre la página entera. Prueba el ShadingType 1, distinto del axial/radial."""
+    prog = b"{ pop pop 0.784 0.471 0.235 }"       # (200,120,60)
+    fn = b"<< /FunctionType 4 /Domain [0 %d 0 %d] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream" % (
+        W, H, len(prog), prog)
+    sh = (b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 %d 0 %d] /Matrix [1 0 0 1 0 0] "
+          b"/Function 6 0 R >>" % (W, H))
+    return pagina(b"q 0 0 %d %d re W n /Sh sh Q" % (W, H),
+                  recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh, 6: fn})
+
+
+def sombra_type4():
+    """Sombreado tipo 4 (malla Gouraud de triángulos libres): dos triángulos cubren la página, todos los
+    vértices del mismo color -> color liso. Prueba el lector de mallas con datos binarios."""
+    r, g, b = 120, 80, 200
+    verts = [(0, 0), (W, 0), (W, H), (0, 0), (W, H), (0, H)]   # dos triángulos, todos flag 0
+    datos = bytearray()
+    for x, y in verts:
+        ex = round(x / W * 65535)
+        ey = round(y / H * 65535)
+        datos += struct.pack(">BHHBBB", 0, ex, ey, r, g, b)    # flag, x, y, r, g, b
+    sh = (b"<< /ShadingType 4 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 "
+          b"/BitsPerFlag 8 /Decode [0 %d 0 %d 0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream"
+          % (W, H, len(datos), bytes(datos)))
+    return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
+
+
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
@@ -334,6 +445,8 @@ PRUEBAS = {
     "filtro_rle":        ("filtro",   "Contenido comprimido con RunLengthDecode.", (50, 90, 220), filtro_rle),
     "filtro_lzw":        ("filtro",   "Contenido comprimido con LZWDecode.", (150, 60, 200), filtro_lzw),
     "filtro_flate_pred": ("filtro",   "Imagen Flate con predictor PNG (Predictor 12).", (210, 120, 30), filtro_flate_predictor),
+    "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6).", (30, 160, 110), filtro_ccitt),
+    "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (100, 100, 100), filtro_dct),
     "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", (230, 120, 20), color_separation),
     "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", (20, 160, 160), color_devicen),
     "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", (200, 200, 40), color_indexed),
@@ -341,6 +454,8 @@ PRUEBAS = {
     "sombra_axial":      ("sombreado","Sombreado tipo 2 (axial).", (180, 70, 120), sombra_axial),
     "sombra_radial":     ("sombreado","Sombreado tipo 3 (radial).", (90, 140, 40), sombra_radial),
     "patron_sombreado":  ("sombreado","Patrón de sombreado (PatternType 2).", (120, 200, 90), patron_sombreado),
+    "sombra_type1":      ("sombreado","Sombreado tipo 1 (basado en función).", (200, 120, 60), sombra_type1),
+    "sombra_type4":      ("sombreado","Sombreado tipo 4 (malla Gouraud de triángulos).", (120, 80, 200), sombra_type4),
     "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", (128, 0, 128), trans_alpha),
     "trans_multiply":    ("transparencia","Modo de fusión Multiply.", (100, 200, 78), trans_multiply),
     "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", (40, 180, 70), trans_grupo),
