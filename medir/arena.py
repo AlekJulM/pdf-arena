@@ -85,7 +85,7 @@ ONLYOFFICE_VERSION = '10.0.0.169'
 DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
 
 # Centollo PDF incluye su propio adaptador de la arena.
-CENTOLLO_COMMIT = 'b5f715ca261912e042ddb2b2d1b2580345604845'
+CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.2.0'
 
