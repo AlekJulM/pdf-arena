@@ -88,8 +88,8 @@ DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
 CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.2.0'
-# Etiqueta de goPDF que se compila (ver compilar), commit 2c245e2.
-GOPDF_TAG = 'v0.1.0'
+# Etiqueta de goPDF que se compila (ver compilar), commit 73d1399.
+GOPDF_TAG = 'v0.1.1'
 
 
 def cargo_bin():
