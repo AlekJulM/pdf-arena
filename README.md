@@ -6,7 +6,7 @@ quieres, nos embadurnamos los dos en aceite, nos tiramos al barro y ganamos view
 
 ## No se lo que es, pero ¿donde puedo verlo?
 
-Aquí: [https://devruso-php-caca.github.io/pdf-arena/](https://devruso-php-caca.github.io/pdf-arena/)
+Aquí: [https://pdf-arena.com/](https://pdf-arena.com/)
 
 ## Lo he visto, pero ¿qué es esto?
 
@@ -89,7 +89,7 @@ python3 medir/estabilidad.py medir --asan     # con los binarios compilados con 
 python3 medir/estabilidad.py tabla            # resumen en texto
 ```
 
-Los resultados, lector por lector, se publican en [la web de la arena](https://devruso-php-caca.github.io/pdf-arena/).
+Los resultados, lector por lector, se publican en [la web de la arena](https://pdf-arena.com/).
 
 ## Conformidad
 
@@ -103,12 +103,12 @@ python3 medir/conformidad.py medir            # se lo pasa a todos los lectores
 python3 medir/conformidad.py tabla            # resumen en texto
 ```
 
-Los resultados se publican en [la web de la arena](https://devruso-php-caca.github.io/pdf-arena/).
+Los resultados se publican en [la web de la arena](https://pdf-arena.com/).
 
 ## Mediciones de referencia
 
 <!-- arena:inicio -->
-**Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://devruso-php-caca.github.io/pdf-arena/).**
+**Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
 Última ronda: 25 lectores en un Apple M1 Pro, 32 GB, con la semilla `836952754`. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1000 px; se corta a los 5 min o si pasa de 24 GB de memoria.
 

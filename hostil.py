@@ -406,6 +406,58 @@ def jpeg_sin_huffman():
     return ensamblar(o, 1)
 
 
+def guion_q(n_guion=100000, n_q=40000):
+    """Un patrón de guiones de 100.000 números y luego 40.000 `q` sin `Q`. Un motor que copia a fondo el
+    estado gráfico en cada `q`, con el array de guiones incluido, y no limita la pila de `q`, reserva
+    100.000 × 8 B × 40.000 ≈ 32 GB (Teseo 6773e16, interp.rs: `saved.push(state.clone())`). Los que
+    comparten el patrón por referencia apenas lo notan. Va comprimido: unos pocos KB en disco."""
+    cont = (b"[" + b"0.1 " * n_guion + b"] 0 d\n" + b"q\n" * n_q + b"0 0 1 RG 10 10 m 490 490 l S\n")
+    comp = zlib.compress(cont, 9)
+    o = pagina_simple(b"")
+    o[4] = b"<< /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (len(comp), comp)
+    return ensamblar(o, 1)
+
+
+def longitud_propia():
+    """El `/Length` del contenido de la página es una referencia indirecta a su propio objeto: para leer el
+    stream hay que resolver el objeto, y para resolverlo hay que leer el stream. Un lector que no marca los
+    objetos a medio leer recursiona sin fin (goPDF v0.1.0, pdf/doc.go: desborda la pila de Go, error fatal)."""
+    o = pagina_simple(b"")
+    data = b"0 0 1 rg 50 50 400 400 re f"
+    o[4] = b"<< /Length 4 0 R >>\nstream\n%s\nendstream" % data
+    return ensamblar(o, 1)
+
+
+def xref_negativa():
+    """Tabla xref clásica cuya subsección empieza en el objeto -1. Un lector que solo comprueba `num < len`
+    indexa su tabla con un número negativo (goPDF v0.1.0, pdf/doc.go: pánico por índice fuera de rango)."""
+    pdf = ensamblar(pagina_simple(b"0 0 1 rg 50 50 400 400 re f"), 1)
+    i = pdf.rindex(b"\nxref\n") + len(b"\nxref\n")
+    j = pdf.index(b"\n", i)
+    cab = pdf[i:j].split()                     # "0 N"
+    return pdf[:i] + b"-1 %d" % (int(cab[1]) + 1) + b"\n0000000000 65535 f \n" + pdf[j + 1:]
+
+
+def type3_anidado(niveles=12):
+    """PDF válido: texto en una fuente Type3 dentro de Form XObjects anidados (cada nivel escribe una letra y
+    dibuja el siguiente), así que los glifos se ejecutan con 2 a 13 marcos ya apilados. Un intérprete que
+    agranda su pila de marcos con `realloc` mientras el bucle de fuera guarda un puntero al marco viejo lee y
+    escribe memoria liberada (Anacleto 0.2.0, contenido.c: `mostrar_type3` → `empuja_marco`)."""
+    o = pagina_simple(b"/Fm0 Do", recursos=b"/XObject << /Fm0 10 0 R >>")
+    o[5] = (b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] "
+            b"/CharProcs << /a 6 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> "
+            b"/FirstChar 97 /LastChar 97 /Widths [1000] /Resources << >> >>")
+    o[6] = flujo(b"1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")
+    for k in range(niveles):
+        c = b"0 0.3 0.6 rg BT /T3 20 Tf %d 400 Td (a) Tj ET" % (20 + 30 * k)
+        rec = b"/Font << /T3 5 0 R >>"
+        if k + 1 < niveles:
+            c += b" /Fm%d Do" % (k + 1)
+            rec += b" /XObject << /Fm%d %d 0 R >>" % (k + 1, 11 + k)
+        o[10 + k] = flujo(c, b"/Type /XObject /Subtype /Form /BBox [0 0 500 500] /Resources << %s >>" % rec)
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -427,6 +479,10 @@ CASOS = {
     "funcion_enorme":     ("interprete",   "Función tipo 4 válida pero descomunal con un salto adelante de >1 MB (JIT ARM64; Anacleto).", funcion_enorme),
     "ccitt_gigante":      ("imagen",       "CCITTFax con /Columns y /Height de 2^24 sobre 3 bytes (relleno de 2^45 bytes; PDFinitivo).", ccitt_gigante),
     "jpeg_sin_huffman":   ("imagen",       "JPEG baseline sin tablas de Huffman (DHT) que el escaneo usa (PDFinitivo).", jpeg_sin_huffman),
+    "guion_q":            ("interprete",   "Guiones de 100.000 números y 40.000 `q` sin `Q` (copia del estado; Teseo).", guion_q),
+    "longitud_propia":    ("estructura",   "El /Length de un stream apunta a su propio objeto (recursión; goPDF).", longitud_propia),
+    "xref_negativa":      ("estructura",   "Subsección de la xref clásica que empieza en el objeto -1 (índice negativo; goPDF).", xref_negativa),
+    "type3_anidado":      ("fuente",       "Texto Type3 dentro de 12 Form XObjects anidados (pila de marcos reubicada; Anacleto).", type3_anidado),
 }
 
 

@@ -118,7 +118,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 1.6.0",
+   "nombre": "BoquitaPDF 2.0.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null
@@ -191,6 +191,20 @@ window.ARENA_INTERACTIVIDAD = {
    "nombre": "tinta 0.2.0",
    "nota": "visor minimalista en Rust, sobre MuPDF",
    "autor": "ivanheral",
+   "emoji": null
+  },
+  {
+   "id": "teseo",
+   "nombre": "Teseo 0.1.0",
+   "nota": "motor propio en Rust, sin dependencias",
+   "autor": "aintoniodev",
+   "emoji": null
+  },
+  {
+   "id": "gopdf",
+   "nombre": "goPDF 0.1.0",
+   "nota": "motor propio en Go puro, sin cgo",
+   "autor": "antooro",
    "emoji": null
   }
  ],
@@ -460,21 +474,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "boquitapdf": {
-   "inter": 0.8925,
+   "inter": 0.9205,
    "ms": {
-    "scroll": 1.89,
-    "salto": 3.96,
-    "zoom": 25.28,
-    "gigante": 901.1
+    "scroll": 1.59,
+    "salto": 3.33,
+    "zoom": 14.52,
+    "gigante": 1041.0
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
-    "zoom": 0.8511,
-    "gigante": 0.7189
+    "zoom": 1.0,
+    "gigante": 0.682
    },
-   "abrir": 0.74,
-   "zoom1000": 4.04,
+   "abrir": 1.01,
+   "zoom1000": 3.38,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
@@ -695,6 +709,50 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 5.53,
    "zoom1000": 12.71,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "teseo": {
+   "inter": 0.8483,
+   "ms": {
+    "scroll": 5.12,
+    "salto": 5.16,
+    "zoom": 29.87,
+    "gigante": 476.65
+   },
+   "notas": {
+    "scroll": 0.708,
+    "salto": 1.0,
+    "zoom": 0.8036,
+    "gigante": 0.8816
+   },
+   "abrir": 42.19,
+   "zoom1000": 4.92,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "gopdf": {
+   "inter": 0.7822,
+   "ms": {
+    "scroll": 4.68,
+    "salto": 6.36,
+    "zoom": 49.18,
+    "gigante": 857.17
+   },
+   "notas": {
+    "scroll": 0.7359,
+    "salto": 1.0,
+    "zoom": 0.6614,
+    "gigante": 0.7316
+   },
+   "abrir": 2.09,
+   "zoom1000": 6.27,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

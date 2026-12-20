@@ -133,12 +133,109 @@ def lzw_encode(data):
     return bytes(out)
 
 
-def ccitt_g4_blanco(cols, rows):
-    """CCITTFaxDecode (G4 / T.6, K=-1) de una imagen TODA blanca (sin transiciones). Cada línea se codifica
-    con un único modo vertical V0 (código '1'); al final, EOFB (dos EOL). Sirve de ImageMask 'todo pinta'."""
-    bits = "1" * rows + "000000000001" * 2       # rows*V0 + EOFB
-    bits += "0" * ((8 - len(bits) % 8) % 8)       # relleno hasta byte
-    return bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+# Códigos de carrera de T.4 (tablas 2 y 3 de la Recomendación T.4): terminación 0..63 y relleno 64..640.
+_T4_BLANCO = (
+    "00110101 000111 0111 1000 1011 1100 1110 1111 10011 10100 00111 01000 001000 000011 110100 110101 "
+    "101010 101011 0100111 0001100 0001000 0010111 0000011 0000100 0101000 0101011 0010011 0100100 0011000 "
+    "00000010 00000011 00011010 00011011 00010010 00010011 00010100 00010101 00010110 00010111 00101000 "
+    "00101001 00101010 00101011 00101100 00101101 00000100 00000101 00001010 00001011 01010010 01010011 "
+    "01010100 01010101 00100100 00100101 01011000 01011001 01011010 01011011 01001010 01001011 00110010 "
+    "00110011 00110100").split()
+_T4_NEGRO = (
+    "0000110111 010 11 10 011 0011 0010 00011 000101 000100 0000100 0000101 0000111 00000100 00000111 "
+    "000011000 0000010111 0000011000 0000001000 00001100111 00001101000 00001101100 00000110111 00000101000 "
+    "00000010111 00000011000 000011001010 000011001011 000011001100 000011001101 000001101000 000001101001 "
+    "000001101010 000001101011 000011010010 000011010011 000011010100 000011010101 000011010110 "
+    "000011010111 000001101100 000001101101 000011011010 000011011011 000001010100 000001010101 "
+    "000001010110 000001010111 000001100100 000001100101 000001010010 000001010011 000000100100 "
+    "000000110111 000000111000 000000100111 000000101000 000001011000 000001011001 000000101011 "
+    "000000101100 000001011010 000001100110 000001100111").split()
+_T4_RELLENO_BLANCO = dict(zip(range(64, 641, 64), (
+    "11011 10010 010111 0110111 00110110 00110111 01100100 01100101 01101000 01100111").split()))
+_T4_RELLENO_NEGRO = dict(zip(range(64, 641, 64), (
+    "0000001111 000011001000 000011001001 000001011011 000000110011 000000110100 000000110101 "
+    "0000001101100 0000001101101 0000001001010").split()))
+_T6_VERTICAL = {0: "1", 1: "011", 2: "000011", 3: "0000011", -1: "010", -2: "000010", -3: "0000010"}
+
+
+def _t4_carrera(n, negro):
+    """Código T.4 de una carrera de `n` píxeles (relleno de 64 en 64 hasta 640 y terminación)."""
+    term, rell = (_T4_NEGRO, _T4_RELLENO_NEGRO) if negro else (_T4_BLANCO, _T4_RELLENO_BLANCO)
+    assert 0 <= n <= 640 + 63
+    bits = ""
+    if n >= 64:
+        bits += rell[n // 64 * 64]
+        n %= 64
+    return bits + term[n]
+
+
+def ccitt_g4(filas):
+    """CCITTFaxDecode G4 (T.6, /K -1, /BlackIs1 false) de una imagen bilevel: `filas` es una lista de filas
+    del mismo ancho, cada una una lista de 0 (blanco) y 1 (negro). Codificador completo de la Recomendación
+    T.6: modo de paso, modo horizontal (carreras de T.4) y los siete modos verticales, con la línea de
+    referencia imaginaria blanca al principio; termina con EOFB."""
+    ancho = len(filas[0])
+    assert ancho <= 640 + 63
+
+    def cambios(fila):
+        # posiciones de los elementos que cambian (el píxel de la izquierda del primero es blanco)
+        return [i for i in range(ancho) if fila[i] != (fila[i - 1] if i else 0)]
+
+    bits = []
+    ref = [0] * ancho
+    for fila in filas:
+        cf, cr = cambios(fila), cambios(ref)
+        a0, color = -1, 0
+
+        def siguiente(lista, despues, col=None, linea=None):
+            for p in lista:
+                if p > despues and (col is None or linea[p] == col):
+                    return p
+            return ancho
+
+        while a0 < ancho:
+            a1 = siguiente(cf, a0)
+            b1 = siguiente(cr, a0, 1 - color, ref)
+            b2 = siguiente(cr, b1)
+            if b2 < a1:                                   # modo de paso
+                bits.append("0001")
+                a0 = b2
+            elif abs(a1 - b1) <= 3:                       # modo vertical
+                bits.append(_T6_VERTICAL[a1 - b1])
+                a0, color = a1, 1 - color
+            else:                                         # modo horizontal
+                a2 = siguiente(cf, a1)
+                bits.append("001" + _t4_carrera(a1 - max(a0, 0), color) + _t4_carrera(a2 - a1, 1 - color))
+                a0 = a2
+        ref = fila
+    s = "".join(bits) + "000000000001" * 2
+    s += "0" * ((8 - len(s) % 8) % 8)
+    return bytes(int(s[i:i + 8], 2) for i in range(0, len(s), 8))
+
+
+def dibujo_g4(lado=512):
+    """Dibujo bilevel para la prueba G4, de unos 30 % de negro repartidos por toda la imagen, que obliga a
+    usar todos los modos de T.6: bandas de rayas diagonales (modos verticales), carreras al azar (modo
+    horizontal con códigos de terminación) y carreras largas (códigos de relleno). Determinista."""
+    import random
+    rnd = random.Random("g4")
+    filas = []
+    for y in range(lado):
+        banda = (y // 16) % 3
+        if banda == 0:
+            fila = [1 if (x + 3 * y) % 10 < 3 else 0 for x in range(lado)]
+        else:
+            fila, negro = [], False
+            while len(fila) < lado:
+                if banda == 1:
+                    n = rnd.randint(1, 12) if negro else rnd.randint(1, 28)
+                else:
+                    n = rnd.randint(60, 200) if negro else rnd.randint(150, 460)
+                fila += [int(negro)] * n
+                negro = not negro
+            fila = fila[:lado]
+        filas.append(fila)
+    return filas
 
 
 # tabla de cuantización de luminancia estándar (Anexo K.1), en orden natural
@@ -384,17 +481,35 @@ def capa_oculta():
     return construir(o, 1)
 
 
+# colores de la prueba G4: el fondo y la tinta de la máscara (el objetivo se calcula con el dibujo)
+_G4_FONDO, _G4_TINTA = (20, 200, 240), (240, 20, 40)
+
+
+def _g4_objetivo():
+    """Color medio exacto del 50 % central de la prueba G4: fondo y tinta mezclados según la fracción de
+    píxeles negros (que pintan) en el cuarto central del dibujo, el mismo que mide el arnés."""
+    filas = dibujo_g4()
+    n = len(filas)
+    c = [f[n // 4:3 * n // 4] for f in filas[n // 4:3 * n // 4]]
+    frac = sum(map(sum, c)) / (len(c) * len(c[0]))
+    return tuple(round(a + frac * (b - a)) for a, b in zip(_G4_FONDO, _G4_TINTA))
+
+
 def filtro_ccitt():
-    """CCITTFaxDecode (G4): una ImageMask bilevel 'todo pinta' decodificada con T.6, rellenada del color
-    actual. Prueba el decodificador de fax Grupo 4 y el modelo de ImageMask."""
-    cols, rows = 16, 16
-    datos = ccitt_g4_blanco(cols, rows)
-    # CCITT (BlackIs1 false) codifica la imagen blanca como bits a 1; en una ImageMask, 1 enmascara, así que
-    # /Decode [1 0] invierte el sentido y 1 pasa a pintar -> se pinta la página entera con el color actual.
-    img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true /Decode [1 0] "
+    """CCITTFaxDecode (G4 / T.6): una ImageMask de 512×512 con un dibujo de verdad (unos 30 % de píxeles
+    negros, con los tres modos de T.6 y códigos de relleno) sobre la página pintada de otro color. Los negros
+    (0 con /BlackIs1 false) pintan con el color actual, así que la página sale de la mezcla de los dos
+    colores. Quien no decodifica deja el fondo; quien pinta la máscara entera, la tinta; quien la invierte,
+    otra mezcla: ninguno cae dentro del umbral."""
+    filas = dibujo_g4()
+    lado = len(filas)
+    datos = ccitt_g4(filas)
+    img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true "
            b"/BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns %d /Rows %d >> "
-           b"/Length %d >>\nstream\n%s\nendstream" % (cols, rows, cols, rows, len(datos), datos))
-    c = b"0.118 0.627 0.431 rg q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H)   # (30,160,110)
+           b"/Length %d >>\nstream\n%s\nendstream" % (lado, lado, lado, lado, len(datos), datos))
+    t = _G4_TINTA
+    c = relleno(*_G4_FONDO) + b" %.5g %.5g %.5g rg q %d 0 0 %d 0 0 cm /Im Do Q" % (
+        t[0] / 255, t[1] / 255, t[2] / 255, W, H)
     return pagina(c, recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
 
@@ -765,7 +880,7 @@ PRUEBAS = {
     "filtro_rle":        ("filtro",   "Contenido comprimido con RunLengthDecode.", (50, 90, 220), filtro_rle),
     "filtro_lzw":        ("filtro",   "Contenido comprimido con LZWDecode.", (150, 60, 200), filtro_lzw),
     "filtro_flate_pred": ("filtro",   "Imagen Flate con predictor PNG (Predictor 12).", (210, 120, 30), filtro_flate_predictor),
-    "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6).", (30, 160, 110), filtro_ccitt),
+    "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.", _g4_objetivo(), filtro_ccitt),
     "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (100, 100, 100), filtro_dct),
     "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", (230, 120, 20), color_separation),
     "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", (20, 160, 160), color_devicen),

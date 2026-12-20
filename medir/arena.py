@@ -575,7 +575,7 @@ def medir(args):
 INICIO, FIN = '<!-- arena:inicio -->', '<!-- arena:fin -->'
 DOCS = os.path.join(RAIZ, 'docs')
 REPO = 'https://github.com/devruso-php-caca/pdf-arena'
-WEB = 'https://devruso-php-caca.github.io/pdf-arena/'
+WEB = 'https://pdf-arena.com/'
 
 # Lo que ataca cada monstruo, para la web (el README tiene su propia tabla).
 MONSTRUOS = {
