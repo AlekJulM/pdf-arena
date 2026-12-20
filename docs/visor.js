@@ -63,7 +63,7 @@ const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify([...ocu
 const visibles = () => A.lectores.filter(l => !ocultos.has(l.id));
 
 let metrica = 'pagina';
-let radarTop = true; // el radar del Resumen arranca en Top 5
+let radarModo = 'media'; // el radar del Resumen arranca en Top 5 por Media ('media'|'rend'|'fid'|'estab'|'conf'|'todos')
 const radarOcultos = new Set(); // lectores tachados en la leyenda del radar
 const orden = {}; // por tabla: { col, asc }
 
@@ -132,29 +132,53 @@ const confBien = l => {
   if (!C || !C.lectores.some(x => x.id === l.id)) return null;
   return C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
 };
+// Fidelidad: cómo de cerca de la respuesta correcta dibuja, de las sesiones que lo intenta (tienen dif).
+// Media de max(0, 1 - dif/FID_D) sobre esas sesiones; independiente del tiempo. null si no intenta ninguna.
+const SES_REF = SESIONES.filter(s => s.referencia);
+const FID_D = 16;
+const fidBien = l => {
+  if (l.emoji) return null;
+  let suma = 0, att = 0;
+  for (const s of SES_REF) { const r = res(l.id, s.pdf, s.id); if (r && r.dif != null) { att++; suma += Math.max(0, 1 - r.dif / FID_D); } }
+  return att ? { media: suma / att, att } : null;
+};
 
 // Un color por lector, repartido por el círculo cromático.
 const colorLector = (i, n) => `hsl(${Math.round(i * 330 / Math.max(1, n))} 68% 55%)`;
 
-// Radar único de los tres ejes con un polígono por lector. `filas` ya viene ordenada y con r/e/c (0..1).
+// Los ejes del radar, en orden alrededor del círculo (empezando arriba, en sentido horario).
+// `frac` de cada fila trae una fracción 0..1 por cada `key`.
+const EJES_RADAR = [
+  { key: 'rend', label: 'Rendimiento' },
+  { key: 'conf', label: 'Conformidad' },
+  { key: 'fid', label: 'Fidelidad' },
+  { key: 'estab', label: 'Estabilidad' },
+];
+
+// Radar de N ejes con un polígono por lector. `filas` ya viene ordenada y con `frac` (0..1 por eje).
 function radarPanorama(filas) {
-  const cx = 150, cy = 118, R = 92, s = 0.866;
-  const V = { rend: [0, -1], estab: [-s, 0.5], conf: [s, 0.5] };
-  const pt = (f, v) => [(cx + R * f * v[0]).toFixed(1), (cy + R * f * v[1]).toFixed(1)];
-  const poly = fs => Object.keys(V).map(k => pt(fs[k], V[k]).join(',')).join(' ');
-  const rings = [0.25, 0.5, 0.75, 1].map(t => `<polygon class="radar-linea${t === 1 ? '' : ' b'}" points="${poly({ rend: t, estab: t, conf: t })}"/>`).join('');
-  const spokes = Object.values(V).map(v => `<line class="radar-linea" x1="${cx}" y1="${cy}" x2="${pt(1, v)[0]}" y2="${pt(1, v)[1]}"/>`).join('');
+  const ejes = EJES_RADAR, m = ejes.length;
+  const cx = 175, cy = 145, R = 94;
+  const dir = i => { const a = (-90 + i * 360 / m) * Math.PI / 180; return [Math.cos(a), Math.sin(a)]; };
+  const pt = (i, f) => { const [dx, dy] = dir(i); return [(cx + R * f * dx).toFixed(1), (cy + R * f * dy).toFixed(1)]; };
+  const polyAt = f => ejes.map((ej, i) => pt(i, typeof f === 'number' ? f : (f[ej.key] || 0)).join(',')).join(' ');
+  const rings = [0.25, 0.5, 0.75, 1].map(t => `<polygon class="radar-linea${t === 1 ? '' : ' b'}" points="${polyAt(t)}"/>`).join('');
+  const spokes = ejes.map((_, i) => { const [x, y] = pt(i, 1); return `<line class="radar-linea" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/>`; }).join('');
   const n = filas.length;
   const areas = filas.map((f, i) => {
     if (radarOcultos.has(f.l.id)) return '';
     const col = colorLector(i, n);
-    return `<polygon class="radar-poly" data-id="${f.l.id}" points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.5" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
+    return `<polygon class="radar-poly" data-id="${f.l.id}" points="${polyAt(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.5" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
   }).join('');
-  const svg = `<svg viewBox="0 0 300 196" class="radar-uno-svg" role="img" aria-label="Radar de los tres ejes por lector">
-    ${rings}${spokes}${areas}
-    <text class="radar-ejes" x="150" y="15" text-anchor="middle">Rendimiento</text>
-    <text class="radar-ejes" x="${(cx - R * s).toFixed(0)}" y="179" text-anchor="middle">Estabilidad</text>
-    <text class="radar-ejes" x="${(cx + R * s).toFixed(0)}" y="179" text-anchor="middle">Conformidad</text>
+  const labels = ejes.map((ej, i) => {
+    const [dx, dy] = dir(i);
+    const lx = (cx + (R + 12) * dx).toFixed(1);
+    const ly = (cy + (R + 12) * dy + (dy > 0.25 ? 9 : dy < -0.25 ? -3 : 4)).toFixed(1);
+    const anchor = dx < -0.25 ? 'end' : dx > 0.25 ? 'start' : 'middle';
+    return `<text class="radar-ejes" x="${lx}" y="${ly}" text-anchor="${anchor}">${ej.label}</text>`;
+  }).join('');
+  const svg = `<svg viewBox="0 0 350 300" class="radar-uno-svg" role="img" aria-label="Radar de los ejes por lector">
+    ${rings}${spokes}${areas}${labels}
   </svg>`;
   const leg = `<ul class="radar-leg">${filas.map((f, i) =>
     `<li class="radar-leg-it${radarOcultos.has(f.l.id) ? ' tachado' : ''}" data-radar-lector="${f.l.id}" title="Pulsa para mostrar u ocultar en el gráfico"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
@@ -169,60 +193,86 @@ function seccionResumen() {
   const celdaEje = (n, tot, href) => n == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro bien"><a href="${href}">${n}/${tot}</a></td>`;
-  // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a su total (0..1).
-  const media = (r, e, c) => {
-    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT].filter(x => x != null);
+  // Celda de fidelidad: porcentaje de cercanía a la respuesta correcta (de las sesiones que lo intenta).
+  const celdaFid = fn => fn == null
+    ? '<td class="centro lim">—</td>'
+    : `<td class="centro media" title="Media de cercanía a la respuesta correcta sobre ${fn.att} de ${SES_REF.length} monstruos con respuesta calculable">${Math.round(fn.media * 100)} %</td>`;
+  // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a 0..1.
+  const media = (r, e, c, fn) => {
+    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT, fn == null ? null : fn.media].filter(x => x != null);
     return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null;
   };
   const filas = ls.map((l, indice) => {
     const r = l.emoji ? null : rendBien(l);
-    const e = estBien(l), c = confBien(l);
-    const m = media(r, e, c);
+    const e = estBien(l), c = confBien(l), fn = fidBien(l);
+    const m = media(r, e, c, fn);
     const claves = {
       lector: l.nombre,
       media: m == null ? 2 : -m,
       rend: r == null ? 1 : -r,
       est: e == null ? 1 : -e,
       conf: c == null ? 1 : -c,
+      fid: fn == null ? 1 : -fn.media,
     };
-    const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0 };
-    return { l, r, e, c, m, frac, claves, indice };
+    const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0, fid: fn ? fn.media : 0 };
+    return { l, r, e, c, fn, m, frac, claves, indice };
   });
   const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const cuerpo = ordenadas.map(f => `<tr>
       <td class="izq lector fija">${conAutor(f.l)}</td>
       ${f.m == null ? celdaEmoji(f.l, 'sin medir') : `<td class="centro media">${Math.round(f.m * 100)} %</td>`}
       ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaEje(f.r, RTOT, '#rendimiento')}
+      ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaFid(f.fn)}
       ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
       ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
     </tr>`).join('');
   // Unas cifras que se mantienen solas al cambiar la ronda.
   const maxRend = Math.max(0, ...A.lectores.map(l => (l.emoji ? 0 : rendBien(l))));
+  const maxFid = Math.max(0, ...A.lectores.map(l => { const fn = fidBien(l); return fn ? fn.media : 0; }));
   const confPlenos = C ? A.lectores.filter(l => confBien(l) === CTOT).length : 0;
   const estPlenos = E ? A.lectores.filter(l => estBien(l) === ETOT).length : 0;
   return `
     <h1>Resumen</h1>
     <p class="meta">Ronda del ${esc(A.actualizado)} · ${A.lectores.length} lectores · ${esc(A.maquina)} · semilla <code>${A.semilla}</code></p>
     <div class="entrada">
-      <p>La arena mide <strong>tres cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.</p>
+      <p>La arena mide <strong>cuatro cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.</p>
       <ul>
         <li><a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${RTOT}).</li>
+        <li><strong>Fidelidad</strong>: de los monstruos con respuesta calculable, cómo de cerca de esa respuesta dibuja cuando lo intenta —independiente del tiempo—. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.</li>
         ${E ? `<li><a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${ETOT} aguanta sin caerse, colgarse ni comerse la memoria.</li>` : ''}
         ${C ? `<li><a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${CTOT}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.</li>` : ''}
       </ul>
-      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los tres ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
+      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos; el más fiel acierta un <strong>${Math.round(maxFid * 100)} %</strong>${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los cuatro ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
     </div>
     ${ls.length ? (() => {
       const conDatos = ordenadas.filter(f => f.m != null);
-      const top = radarTop && conDatos.length > 5;
-      const mostrados = top ? conDatos.slice(0, 5) : conDatos;
-      return `<p class="meta">Cada contrincante es un triángulo sobre los mismos ejes: <strong>Rendimiento</strong> arriba, <strong>Estabilidad</strong> abajo-izquierda y <strong>Conformidad</strong> abajo-derecha (cada eje, de centro a vértice, del 0 al 100 % de su total). Cuanto más grande el triángulo, mejor el motor; su forma enseña los puntos flacos. Filtra lectores en la barra lateral para comparar otros.</p>
-    <div class="radar-ctrl">
+      const hayTop = conDatos.length > 5;
+      const modo = hayTop ? radarModo : 'todos';
+      const metrica = {
+        media: f => f.m,
+        rend: f => f.r == null ? -1 : f.r,
+        fid: f => f.fn ? f.fn.media : -1,
+        estab: f => f.e == null ? -1 : f.e,
+        conf: f => f.c == null ? -1 : f.c,
+      };
+      const mostrados = modo === 'todos' || !metrica[modo]
+        ? conDatos
+        : conDatos.slice().sort((a, b) => metrica[modo](b) - metrica[modo](a)).slice(0, 5);
+      const modos = [
+        { id: 'media', label: 'Media' },
+        { id: 'rend', label: 'Rendimiento' },
+        { id: 'fid', label: 'Fidelidad' },
+        ...(E ? [{ id: 'estab', label: 'Estabilidad' }] : []),
+        ...(C ? [{ id: 'conf', label: 'Conformidad' }] : []),
+      ];
+      return `<p class="meta">Cada contrincante es un polígono sobre los mismos ejes: <strong>Rendimiento</strong> arriba, <strong>Conformidad</strong> a la derecha, <strong>Fidelidad</strong> abajo y <strong>Estabilidad</strong> a la izquierda (cada eje, de centro a vértice, del 0 al 100 % de su total). Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.</p>
+    ${hayTop ? `<div class="radar-ctrl">
+      <span class="radar-ctrl-et">Top 5 por</span>
       <div class="selector" role="group" aria-label="Qué lectores mostrar en el radar">
-        <button type="button" data-radar="top" aria-pressed="${top}">Top 5</button>
-        <button type="button" data-radar="todos" aria-pressed="${!top}">Ver todos</button>
+        ${modos.map(mo => `<button type="button" data-radar="${mo.id}" aria-pressed="${modo === mo.id}">${mo.label}</button>`).join('')}
+        <button type="button" data-radar="todos" aria-pressed="${modo === 'todos'}">Ver todos</button>
       </div>
-    </div>
+    </div>` : ''}
     ${radarPanorama(mostrados)}`;
     })() : ''}
     ${ls.length ? `<div class="desliza"><table class="resumen panorama">
@@ -231,6 +281,7 @@ function seccionResumen() {
           ${cabeceraOrdenable(id, 'lector', 'Lector', 'izq fija')}
           ${cabeceraOrdenable(id, 'media', 'Media', 'centro')}
           ${cabeceraOrdenable(id, 'rend', 'Rendimiento', 'centro')}
+          ${cabeceraOrdenable(id, 'fid', 'Fidelidad', 'centro')}
           ${E ? cabeceraOrdenable(id, 'est', 'Estabilidad', 'centro') : ''}
           ${C ? cabeceraOrdenable(id, 'conf', 'Conformidad', 'centro') : ''}
         </tr>
@@ -239,7 +290,8 @@ function seccionResumen() {
     </table></div>` : sinLectores()}
     <ul class="leyenda">
       <li><span class="bien" style="padding:0 .3em">N/M</span> pruebas superadas de ese eje (más es mejor) · <span class="lim">—</span> ese eje no lo mide</li>
-      <li><strong>Media</strong>: promedio de los tres ejes normalizados a su total; orientativa, cada eje mide algo distinto</li>
+      <li><strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta sobre los monstruos que lo intenta (no cuántos, sino cómo de bien)</li>
+      <li><strong>Media</strong>: promedio de los cuatro ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto</li>
     </ul>`;
 }
 
@@ -693,7 +745,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('button, a');
   if (!t) return;
   if (t.matches('[data-metrica]')) { metrica = t.dataset.metrica; pintar(); return; }
-  if (t.matches('[data-radar]')) { radarTop = t.dataset.radar === 'top'; pintar(); return; }
+  if (t.matches('[data-radar]')) { radarModo = t.dataset.radar; pintar(); return; }
   if (t.matches('button.ordena')) {
     const { tabla, col } = t.dataset;
     const o = orden[tabla];

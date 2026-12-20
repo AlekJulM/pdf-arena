@@ -160,8 +160,9 @@ td.mejor .barra i { background: var(--mejor); }
 .panorama td a:hover { text-decoration: underline; }
 .panorama td.media { font-weight: 700; }
 
-.radar-ctrl { display: flex; justify-content: center; margin: 2px 0 2px; }
-.radar-ctrl .selector { margin: 0; }
+.radar-ctrl { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 2px 0 2px; }
+.radar-ctrl .selector { margin: 0; flex-wrap: wrap; }
+.radar-ctrl-et { color: var(--suave); font-size: 13px; font-weight: 650; }
 .radar-uno { max-width: 640px; margin: 4px auto 2px; }
 .radar-uno-svg { width: 100%; height: auto; display: block; }
 .radar-linea { fill: none; stroke: var(--linea); stroke-width: 0.8; }
