@@ -146,17 +146,17 @@ function radarPanorama(filas) {
   const n = filas.length;
   const areas = filas.map((f, i) => {
     const col = colorLector(i, n);
-    return `<polygon points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.6" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
+    return `<polygon class="radar-poly" data-i="${i}" points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.5" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
   }).join('');
   const svg = `<svg viewBox="0 0 300 196" class="radar-uno-svg" role="img" aria-label="Radar de los tres ejes por lector">
     ${rings}${spokes}${areas}
-    <text class="radar-ejes" x="150" y="16" text-anchor="middle">Rendimiento</text>
-    <text class="radar-ejes" x="${(cx - R * s).toFixed(0)}" y="178" text-anchor="middle">Estabilidad</text>
-    <text class="radar-ejes" x="${(cx + R * s).toFixed(0)}" y="178" text-anchor="middle">Conformidad</text>
+    <text class="radar-ejes" x="150" y="15" text-anchor="middle">Rendimiento</text>
+    <text class="radar-ejes" x="${(cx - R * s).toFixed(0)}" y="179" text-anchor="middle">Estabilidad</text>
+    <text class="radar-ejes" x="${(cx + R * s).toFixed(0)}" y="179" text-anchor="middle">Conformidad</text>
   </svg>`;
   const leg = `<ul class="radar-leg">${filas.map((f, i) =>
-    `<li><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
-  return `<div class="radar-uno">${svg}</div>${leg}`;
+    `<li data-i="${i}"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
+  return `<div class="radar-uno-wrap"><div class="radar-uno">${svg}</div>${leg}</div>`;
 }
 
 function seccionResumen() {
@@ -716,6 +716,24 @@ document.addEventListener('click', ev => {
     $('#boton-menu').setAttribute('aria-expanded', 'false');
   }
 });
+
+// Al pasar el ratón por un nombre de la leyenda del radar, resalta ese lector y atenúa los demás.
+function resaltarRadar(i) {
+  const wrap = document.querySelector('.radar-uno-wrap');
+  if (!wrap) return;
+  wrap.querySelectorAll('.radar-poly').forEach(p => {
+    p.classList.toggle('atenuado', i != null && p.dataset.i !== i);
+    p.classList.toggle('resaltado', i != null && p.dataset.i === i);
+  });
+  wrap.querySelectorAll('.radar-leg li').forEach(li => {
+    li.classList.toggle('atenuado', i != null && li.dataset.i !== i);
+  });
+}
+document.addEventListener('pointerover', ev => {
+  const li = ev.target.closest('.radar-leg li[data-i]');
+  resaltarRadar(li ? li.dataset.i : null);
+});
+document.addEventListener('pointerleave', () => resaltarRadar(null), true);
 
 // Cerrar el visor al pulsar fuera de él.
 $('#visor').addEventListener('click', ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });

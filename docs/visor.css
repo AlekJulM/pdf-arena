@@ -162,13 +162,17 @@ td.mejor .barra i { background: var(--mejor); }
 
 .radar-ctrl { display: flex; justify-content: center; margin: 2px 0 2px; }
 .radar-ctrl .selector { margin: 0; }
-.radar-uno { max-width: 430px; margin: 4px auto 2px; }
+.radar-uno { max-width: 640px; margin: 4px auto 2px; }
 .radar-uno-svg { width: 100%; height: auto; display: block; }
 .radar-linea { fill: none; stroke: var(--linea); stroke-width: 0.8; }
 .radar-linea.b { opacity: 0.55; }
-.radar-ejes { fill: var(--suave); font-size: 11px; font-weight: 650; }
+.radar-ejes { fill: var(--suave); font-size: 7.5px; font-weight: 650; }
+.radar-poly { transition: opacity .12s ease; }
+.radar-poly.atenuado { opacity: 0.1; }
+.radar-poly.resaltado { stroke-width: 2.6; fill-opacity: 0.12; }
 .radar-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin: 4px auto 24px; max-width: 74ch; padding: 0; list-style: none; font-size: 12.5px; }
-.radar-leg li { display: flex; align-items: center; gap: 5px; }
+.radar-leg li { display: flex; align-items: center; gap: 5px; cursor: default; transition: opacity .12s ease; }
+.radar-leg li.atenuado { opacity: 0.35; }
 .radar-leg i { width: 13px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
 .radar-leg span { color: var(--suave); font-weight: 650; }
 
