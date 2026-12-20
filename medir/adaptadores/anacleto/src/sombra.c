@@ -12,8 +12,18 @@
 //
 // Los gradientes (tipos 2 y 3) y las mallas de parches (tipos 4, 6 y 7) van por
 // el mismo camino general.
+#if defined(__APPLE__)
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#endif
+
 #include "sombra.h"
 #include "hilos.h"
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 
 // ---------------------------------------------------------------- constantes
 
@@ -758,13 +768,28 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
     float rgb[3];
     const SombraDef *def = t->def;
     if (def->fn_lote) {
-        // Ruta directa por lotes (16 píxeles por llamada): evita las sondas de
-        // suavidad en funciones con alta frecuencia (p. ej. cifrados por píxel)
-        // y aprovecha evaluación vectorizada.
+        // Ruta directa por fila completa (hasta 2048 píxeles por llamada):
+        // evita trocear la fila en lotes de 32 y aprovecha la evaluación SIMD
+        // y el tiling de rondas en L1D. Si falta memoria cae a pila de 32.
         int ncomp = def->ncomp;
-        double in_b[32 * 2];
-        double out_b[32 * SOMBRA_MAX_COMP];
-        int xs[32];
+        int cap = t->ix1 - t->ix0 + 1;
+        if (cap < 32) cap = 32;
+        if (cap > 2048) cap = 2048;
+        double in_pil[32 * 2];
+        double out_pil[32 * SOMBRA_MAX_COMP];
+        int xs_pil[32];
+        double *in_b = a_malloc((size_t)cap * 2u * sizeof *in_b);
+        double *out_b = a_malloc((size_t)cap * (size_t)ncomp * sizeof *out_b);
+        int *xs = a_malloc((size_t)cap * sizeof *xs);
+        if (!in_b || !out_b || !xs) {
+            free(in_b);
+            free(out_b);
+            free(xs);
+            in_b = in_pil;
+            out_b = out_pil;
+            xs = xs_pil;
+            cap = 32;
+        }
         for (int y = y_ini; y <= y_fin; y++) {
             int nb = 0;
             for (int x = t->ix0; x <= t->ix1; x++) {
@@ -774,9 +799,9 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
                     in_b[nb * 2 + 1] = p.y;
                     xs[nb] = x;
                     nb++;
-                    if (nb == 32) {
-                        def->fn_lote(t->fnctx, in_b, out_b, 32);
-                        for (int k = 0; k < 32; k++) {
+                    if (nb == cap) {
+                        def->fn_lote(t->fnctx, in_b, out_b, cap);
+                        for (int k = 0; k < cap; k++) {
                             aplicar_color(def, out_b + k * ncomp, rgb);
                             lienzo_poner(t->l, xs[k], y, rgb);
                         }
@@ -791,6 +816,11 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
                     lienzo_poner(t->l, xs[k], y, rgb);
                 }
             }
+        }
+        if (in_b != in_pil) {
+            free(in_b);
+            free(out_b);
+            free(xs);
         }
         return;
     }
@@ -832,10 +862,21 @@ static AEstado pintar_tipo1(LienzoSombra *l, const SombraDef *def, Matriz inv,
     // trabajo que núcleos, para que el robo de trabajo equilibre núcleos
     // rápidos y lentos. tipo1_celda no asume CELDA: tipo1_rango recorta cy1
     // a y_fin, así que una franja de 8 filas es una celda de altura 8.
-    if (n_hilos >= 4 && area >= 262144 && alto_r >= 128) t.banda_h = 8;
+    if (def->fn_lote && n_hilos >= 4 && area >= 262144 && alto_r >= 128) t.banda_h = 4;
+    else if (n_hilos >= 4 && area >= 262144 && alto_r >= 128) t.banda_h = 8;
     int n_bandas = (iy1 - iy0) / t.banda_h + 1;
     if (n_hilos > 1 && area >= 65536 && n_bandas >= 2) {
-        Pool *pool = pool_nuevo(n_hilos);
+        int n_pool = n_hilos;
+#if defined(__APPLE__)
+        if (def->fn_lote) {
+            int ncpu = 0;
+            size_t sz = sizeof ncpu;
+            if (sysctlbyname("hw.ncpu", &ncpu, &sz, NULL, 0) == 0 && ncpu > n_pool)
+                n_pool = ncpu;
+            if (n_pool > 16) n_pool = 16;
+        }
+#endif
+        Pool *pool = pool_nuevo(n_pool);
         if (pool) {
             pool_paralelo(pool, tipo1_banda, &t, n_bandas);
             pool_libre(pool);
