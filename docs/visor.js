@@ -64,6 +64,7 @@ const visibles = () => A.lectores.filter(l => !ocultos.has(l.id));
 
 let metrica = 'pagina';
 let radarTop = true; // el radar del Resumen arranca en Top 5
+const radarOcultos = new Set(); // lectores tachados en la leyenda del radar
 const orden = {}; // por tabla: { col, asc }
 
 // ------------------------------------------------------------------ celdas
@@ -145,8 +146,9 @@ function radarPanorama(filas) {
   const spokes = Object.values(V).map(v => `<line class="radar-linea" x1="${cx}" y1="${cy}" x2="${pt(1, v)[0]}" y2="${pt(1, v)[1]}"/>`).join('');
   const n = filas.length;
   const areas = filas.map((f, i) => {
+    if (radarOcultos.has(f.l.id)) return '';
     const col = colorLector(i, n);
-    return `<polygon class="radar-poly" data-i="${i}" points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.5" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
+    return `<polygon class="radar-poly" data-id="${f.l.id}" points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.5" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
   }).join('');
   const svg = `<svg viewBox="0 0 300 196" class="radar-uno-svg" role="img" aria-label="Radar de los tres ejes por lector">
     ${rings}${spokes}${areas}
@@ -155,7 +157,7 @@ function radarPanorama(filas) {
     <text class="radar-ejes" x="${(cx + R * s).toFixed(0)}" y="179" text-anchor="middle">Conformidad</text>
   </svg>`;
   const leg = `<ul class="radar-leg">${filas.map((f, i) =>
-    `<li data-i="${i}"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
+    `<li class="radar-leg-it${radarOcultos.has(f.l.id) ? ' tachado' : ''}" data-radar-lector="${f.l.id}" title="Pulsa para mostrar u ocultar en el gráfico"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
   return `<div class="radar-uno-wrap"><div class="radar-uno">${svg}</div>${leg}</div>`;
 }
 
@@ -681,6 +683,13 @@ function abrirVisor(tituloTxt, imagenes, motivo) {
 // ------------------------------------------------------------------ eventos
 
 document.addEventListener('click', ev => {
+  const leg = ev.target.closest('.radar-leg-it');
+  if (leg) {
+    const id = leg.dataset.radarLector;
+    if (radarOcultos.has(id)) radarOcultos.delete(id); else radarOcultos.add(id);
+    pintar();
+    return;
+  }
   const t = ev.target.closest('button, a');
   if (!t) return;
   if (t.matches('[data-metrica]')) { metrica = t.dataset.metrica; pintar(); return; }
@@ -718,20 +727,20 @@ document.addEventListener('click', ev => {
 });
 
 // Al pasar el ratón por un nombre de la leyenda del radar, resalta ese lector y atenúa los demás.
-function resaltarRadar(i) {
+function resaltarRadar(id) {
   const wrap = document.querySelector('.radar-uno-wrap');
   if (!wrap) return;
   wrap.querySelectorAll('.radar-poly').forEach(p => {
-    p.classList.toggle('atenuado', i != null && p.dataset.i !== i);
-    p.classList.toggle('resaltado', i != null && p.dataset.i === i);
+    p.classList.toggle('atenuado', id != null && p.dataset.id !== id);
+    p.classList.toggle('resaltado', id != null && p.dataset.id === id);
   });
-  wrap.querySelectorAll('.radar-leg li').forEach(li => {
-    li.classList.toggle('atenuado', i != null && li.dataset.i !== i);
+  wrap.querySelectorAll('.radar-leg-it').forEach(li => {
+    li.classList.toggle('atenuado', id != null && li.dataset.radarLector !== id);
   });
 }
 document.addEventListener('pointerover', ev => {
-  const li = ev.target.closest('.radar-leg li[data-i]');
-  resaltarRadar(li ? li.dataset.i : null);
+  const li = ev.target.closest('.radar-leg-it');
+  resaltarRadar(li && !li.classList.contains('tachado') ? li.dataset.radarLector : null);
 });
 document.addEventListener('pointerleave', () => resaltarRadar(null), true);
 
