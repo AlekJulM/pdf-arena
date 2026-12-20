@@ -11,6 +11,7 @@
 // resuelven por tramos con estado propio.
 
 #include "imagen.h"
+#include "jpeg.h"
 
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
@@ -1058,7 +1059,9 @@ static void fila_a_rgb(const FuenteImagen *f, const uint8_t *fila, int64_t ancho
     for (int64_t x = 0; x < ancho; x++) {
         if (f->mascara) {
             unsigned m = muestra_bits(fila, x, 1);
-            int pintado = decodificar(f, 0, m, 1) > 0.5;
+            // ISO 32000 §8.9.6.2: el valor ya pasado por /Decode pinta si es 0
+            // (por defecto [0 1]: la muestra 0 marca; [1 0] invierte).
+            int pintado = decodificar(f, 0, m, 1) < 0.5;
             // El relleno es un color premultiplicado (Color): su alfa es la
             // opacidad (/ca) del esténcil y el color se des-premultiplica
             // porque el dibujo vuelve a premultiplicar por alfa.
@@ -1207,9 +1210,10 @@ static AEstado cadena_montar(const FuenteImagen *f, Flujo *flujos, int *n) {
             tipo = FL_LZW;
             break;
         case IM_FILTRO_CRUDO:
-            continue;
+        case IM_FILTRO_DCT:
+            continue;  // DCT lo abre jpeg_abrir; aquí solo se saltan
         default:
-            return A_ERR_LIMITE;  // DCT, JPX o desconocido
+            return A_ERR_LIMITE;  // JPX o desconocido
         }
         memset(&flujos[k], 0, sizeof flujos[k]);
         flujos[k].tipo = tipo;
@@ -1310,6 +1314,254 @@ static void sumar_rgb(const uint8_t *fila, int64_t desde, int64_t hasta,
 // ni una; el gigapixel (46.341 px RGB) gasta 139 KB. Cubre las muestras
 // empaquetadas y el RGB intermedio de la conversión.
 #define IMAGEN_MAX_FILA ((uint64_t)64 << 20)
+// JPEG ya desfiltrado cuando hay filtros delante de DCT. ponytail: 256 MiB;
+// un JPEG mayor con ASCII/Flate delante se rechaza; el caso habitual (DCT
+// solo, puente ya dejó el JPEG en f->datos) no pasa por este tope.
+#define IMAGEN_MAX_JPEG ((size_t)256 << 20)
+
+static int filtro_dct_final(const FuenteImagen *f) {
+    return f->n_filtros > 0 && f->filtros[f->n_filtros - 1] == IM_FILTRO_DCT;
+}
+
+// Vuelca un flujo ya montado a un búfer propio, con tope.
+static AEstado flujo_volcar(Flujo *fl, uint8_t **out, size_t *n_out) {
+    size_t cap = 4096, n = 0;
+    uint8_t *p = a_malloc(cap);
+    if (!p) return A_ERR_MEMORIA;
+    for (;;) {
+        if (n == cap) {
+            if (cap >= IMAGEN_MAX_JPEG) {
+                free(p);
+                return A_ERR_LIMITE;
+            }
+            size_t ncap = cap * 2;
+            if (ncap > IMAGEN_MAX_JPEG) ncap = IMAGEN_MAX_JPEG;
+            uint8_t *q = a_realloc(p, ncap);
+            if (!q) {
+                free(p);
+                return A_ERR_MEMORIA;
+            }
+            p = q;
+            cap = ncap;
+        }
+        size_t k = flujo_leer(fl, p + n, cap - n);
+        if (k == 0) break;
+        n += k;
+    }
+    if (n == 0) {
+        free(p);
+        return A_ERR_FORMATO;
+    }
+    *out = p;
+    *n_out = n;
+    return A_OK;
+}
+
+// JPEG entrega siempre RGB8. Aplica /Decode, clave de color y, si como_alfa,
+// el canal R como cobertura (SMask). CMYK ya viene convertido: un /Decode de
+// 8 valores no se puede reaplicar aquí.
+static void jpeg_ajustar_fila(const FuenteImagen *f, uint8_t *fila, int64_t ancho,
+                              uint8_t *alfa, int como_alfa) {
+    int ident = decodifica_identidad(f);
+    if (ident && !f->clave_color && !como_alfa) {
+        if (alfa) memset(alfa, 255, (size_t)ancho);
+        return;
+    }
+    int nc = f->componentes;
+    if (nc < 1) nc = 1;
+    if (nc > 4) nc = 4;
+    for (int64_t x = 0; x < ancho; x++) {
+        uint8_t *p = fila + x * 3;
+        unsigned crudo[4] = {p[0], p[1], p[2], 0};
+        int nclave = nc == 1 ? 1 : (nc == 3 ? 3 : 0);
+        int apagado = nclave ? clave_apaga(f, crudo, nclave) : 0;
+        double c0 = p[0] / 255.0, c1 = p[1] / 255.0, c2 = p[2] / 255.0;
+        if (!ident && f->decodifica) {
+            if (nc == 1) {
+                c0 = c1 = c2 = decodificar(f, 0, p[0], 8);
+            } else if (nc == 3 && f->n_decodifica >= 6) {
+                c0 = decodificar(f, 0, p[0], 8);
+                c1 = decodificar(f, 1, p[1], 8);
+                c2 = decodificar(f, 2, p[2], 8);
+            }
+        }
+        if (como_alfa) {
+            uint8_t v = canal(c0);
+            p[0] = p[1] = p[2] = v;
+            if (alfa) alfa[x] = apagado ? 0 : v;
+        } else {
+            p[0] = canal(c0);
+            p[1] = canal(c1);
+            p[2] = canal(c2);
+            if (alfa) alfa[x] = apagado ? 0 : 255;
+        }
+    }
+}
+
+static AEstado reducir_dct(const FuenteImagen *f, int64_t ancho_dst, int64_t alto_dst,
+                           uint8_t *rgb, uint8_t *alfa, int como_alfa, CuentaImagen *cuenta) {
+    if (f->mascara || f->indexed) return A_ERR_FORMATO;
+    for (int i = 0; i < f->n_filtros - 1; i++) {
+        ImFiltro t = f->filtros[i];
+        if (t == IM_FILTRO_DCT || t == IM_FILTRO_JPX || t == IM_FILTRO_OTRO)
+            return A_ERR_LIMITE;
+    }
+
+    const uint8_t *jd = f->datos;
+    size_t jn = f->n_datos;
+    uint8_t *tmp = NULL;
+    Flujo *flujos = NULL;
+    Jpeg *j = NULL;
+    uint8_t *fila = NULL;
+    uint8_t *fila_alfa = NULL;
+    uint64_t *acc = NULL, *ncelda = NULL;
+    int64_t *x0 = NULL, *x1 = NULL;
+    AEstado res = A_ERR_FORMATO;
+
+    int hay_previo = 0;
+    for (int i = 0; i < f->n_filtros - 1; i++)
+        if (f->filtros[i] != IM_FILTRO_CRUDO) hay_previo = 1;
+    if (hay_previo) {
+        FuenteImagen prev = *f;
+        prev.n_filtros = f->n_filtros - 1;
+        flujos = a_malloc(5 * sizeof(Flujo));
+        if (!flujos) {
+            res = A_ERR_MEMORIA;
+            goto fin_dct;
+        }
+        int n_flujos = 0;
+        res = cadena_montar(&prev, flujos, &n_flujos);
+        if (res != A_OK) goto fin_dct;
+        res = flujo_volcar(&flujos[n_flujos - 1], &tmp, &jn);
+        if (res != A_OK) goto fin_dct;
+        jd = tmp;
+    }
+
+    j = jpeg_abrir(jd, jn);
+    if (!j) {
+        res = A_ERR_FORMATO;
+        goto fin_dct;
+    }
+    int jw = jpeg_ancho(j), jh = jpeg_alto(j);
+    if (jw <= 0 || jh <= 0 || (uint64_t)jw * 3 > IMAGEN_MAX_FILA) {
+        res = A_ERR_LIMITE;
+        goto fin_dct;
+    }
+    if (jw < ancho_dst || jh < alto_dst) {
+        res = A_ERR_FORMATO;
+        goto fin_dct;
+    }
+    if (cuenta) {
+        cuenta->pixeles = (uint64_t)jw * (uint64_t)jh;
+        cuenta->bytes = cuenta->pixeles * 3;
+    }
+
+    int con_alfa = alfa != NULL;
+    int comun = decodifica_identidad(f) && !f->clave_color && !como_alfa;
+    fila = a_malloc((size_t)jw * 3);
+    if (con_alfa) fila_alfa = a_malloc((size_t)jw);
+    acc = a_calloc((size_t)ancho_dst * 4, sizeof(uint64_t));
+    ncelda = a_calloc((size_t)ancho_dst, sizeof(uint64_t));
+    x0 = a_malloc((size_t)ancho_dst * sizeof(int64_t));
+    x1 = a_malloc((size_t)ancho_dst * sizeof(int64_t));
+    if (!fila || (con_alfa && !fila_alfa) || !acc || !ncelda || !x0 || !x1) {
+        res = A_ERR_MEMORIA;
+        goto fin_dct;
+    }
+    for (int64_t tx = 0; tx < ancho_dst; tx++) {
+        x0[tx] = tx * jw / ancho_dst;
+        x1[tx] = (tx + 1) * jw / ancho_dst;
+        if (x1[tx] <= x0[tx]) x1[tx] = x0[tx] + 1;
+    }
+
+    res = A_OK;
+    int64_t fila_dst = 0;
+    int64_t fin_caja = jh / alto_dst;
+    for (int y = 0; y < jh; y++) {
+        if (y == fin_caja && fila_dst + 1 < alto_dst) {
+            if (!volcar_fila(fila_dst, ancho_dst, acc, ncelda, con_alfa && !comun, rgb, alfa)) {
+                res = A_ERR_FORMATO;
+                break;
+            }
+            memset(acc, 0, (size_t)ancho_dst * 4 * sizeof(uint64_t));
+            memset(ncelda, 0, (size_t)ancho_dst * sizeof(uint64_t));
+            fila_dst++;
+            fin_caja = (fila_dst + 1) * jh / alto_dst;
+        }
+        if (jpeg_filas(j, y, y + 1, fila) != 1) {
+            res = A_ERR_FORMATO;
+            break;
+        }
+        if (!comun) jpeg_ajustar_fila(f, fila, jw, fila_alfa, como_alfa);
+        if (comun) {
+            for (int64_t tx = 0; tx < ancho_dst; tx++) {
+                uint64_t sr, sg, sb;
+                sumar_rgb(fila, x0[tx], x1[tx], &sr, &sg, &sb);
+                uint64_t *a = acc + tx * 4;
+                a[0] += sr;
+                a[1] += sg;
+                a[2] += sb;
+                if (con_alfa) a[3] += 255u * (uint64_t)(x1[tx] - x0[tx]);
+                ncelda[tx] += (uint64_t)(x1[tx] - x0[tx]);
+            }
+        } else if (con_alfa && rgb) {
+            for (int64_t tx = 0; tx < ancho_dst; tx++) {
+                uint64_t *a = acc + tx * 4;
+                uint64_t sr = 0, sg = 0, sb = 0, sa = 0;
+                for (int64_t x = x0[tx]; x < x1[tx]; x++) {
+                    const uint8_t *p = fila + x * 3;
+                    uint64_t pa = fila_alfa[x];
+                    sr += (uint64_t)p[0] * pa;
+                    sg += (uint64_t)p[1] * pa;
+                    sb += (uint64_t)p[2] * pa;
+                    sa += pa;
+                }
+                a[0] += sr;
+                a[1] += sg;
+                a[2] += sb;
+                a[3] += sa;
+                ncelda[tx] += (uint64_t)(x1[tx] - x0[tx]);
+            }
+        } else if (con_alfa) {
+            for (int64_t tx = 0; tx < ancho_dst; tx++) {
+                uint64_t sa = 0;
+                for (int64_t x = x0[tx]; x < x1[tx]; x++) sa += fila_alfa[x];
+                acc[tx * 4 + 3] += sa;
+                ncelda[tx] += (uint64_t)(x1[tx] - x0[tx]);
+            }
+        } else {
+            for (int64_t tx = 0; tx < ancho_dst; tx++) {
+                uint64_t *a = acc + tx * 4;
+                uint64_t sr = 0, sg = 0, sb = 0;
+                for (int64_t x = x0[tx]; x < x1[tx]; x++) {
+                    const uint8_t *p = fila + x * 3;
+                    sr += p[0];
+                    sg += p[1];
+                    sb += p[2];
+                }
+                a[0] += sr;
+                a[1] += sg;
+                a[2] += sb;
+                ncelda[tx] += (uint64_t)(x1[tx] - x0[tx]);
+            }
+        }
+    }
+    if (res == A_OK &&
+        !volcar_fila(fila_dst, ancho_dst, acc, ncelda, con_alfa && !comun, rgb, alfa))
+        res = A_ERR_FORMATO;
+
+fin_dct:
+    jpeg_libre(j);
+    free(tmp);
+    free(flujos);
+    free(fila);
+    free(fila_alfa);
+    free(acc);
+    free(ncelda);
+    free(x0);
+    free(x1);
+    return res;
+}
 
 // Decodifica f reduciendo por media de cajas a ancho_dst x alto_dst. Solo
 // guarda una fila de origen y los acumuladores de la fila de salida en curso:
@@ -1330,6 +1582,10 @@ static AEstado reducir_fuente(const FuenteImagen *f, int64_t ancho_dst, int64_t 
     e = imagen_medir(f, &c);
     if (e != A_OK) return e;
     if (cuenta) *cuenta = c;
+    if (filtro_dct_final(f))
+        return reducir_dct(f, ancho_dst, alto_dst, rgb, alfa, como_alfa, cuenta);
+    for (int i = 0; i < f->n_filtros; i++)
+        if (f->filtros[i] == IM_FILTRO_DCT) return A_ERR_LIMITE;
 
     Flujo *flujos = a_malloc(5 * sizeof(Flujo));
     if (!flujos) return A_ERR_MEMORIA;

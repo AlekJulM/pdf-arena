@@ -445,17 +445,17 @@ static void prueba_indexed(void) {
 }
 
 static void prueba_mascara(void) {
-    static const uint8_t datos[1] = {0x80};  // píxel 0 pintado, píxel 1 no
+    static const uint8_t datos[1] = {0x80};  // ISO: muestra 1 no pinta, muestra 0 sí
     FuenteImagen f = fuente(2, 1, 1, IM_ESPACIO_GRAY, 1, datos, 1);
     f.mascara = 1;
     f.relleno = (Color){1.0f, 0.0f, 0.0f, 1.0f};
     ImagenReducida im;
     COMPROBAR(imagen_decodificar(&f, 2, 1, &im) == A_OK);
     if (im.rgb && im.alfa) {
-        COMPROBAR_IGUAL(im.rgb[0], 255);
-        COMPROBAR_IGUAL(im.rgb[1], 0);
-        COMPROBAR_IGUAL(im.alfa[0], 255);
-        COMPROBAR_IGUAL(im.alfa[1], 0);
+        COMPROBAR_IGUAL(im.rgb[3], 255);
+        COMPROBAR_IGUAL(im.rgb[4], 0);
+        COMPROBAR_IGUAL(im.alfa[0], 0);
+        COMPROBAR_IGUAL(im.alfa[1], 255);
     } else {
         COMPROBAR(im.rgb != NULL);
         COMPROBAR(im.alfa != NULL);
@@ -467,10 +467,10 @@ static void prueba_mascara(void) {
     f.relleno = (Color){0.5f, 0.0f, 0.0f, 0.5f};
     COMPROBAR(imagen_decodificar(&f, 2, 1, &im) == A_OK);
     if (im.rgb && im.alfa) {
-        COMPROBAR_IGUAL(im.rgb[0], 255);  // 0,5 / 0,5: rojo pleno
-        COMPROBAR_IGUAL(im.rgb[1], 0);
-        COMPROBAR_IGUAL(im.alfa[0], 128);  // 0,5 * 255 = 127,5
-        COMPROBAR_IGUAL(im.alfa[1], 0);
+        COMPROBAR_IGUAL(im.rgb[3], 255);  // 0,5 / 0,5: rojo pleno
+        COMPROBAR_IGUAL(im.rgb[4], 0);
+        COMPROBAR_IGUAL(im.alfa[0], 0);
+        COMPROBAR_IGUAL(im.alfa[1], 128);  // 0,5 * 255 = 127,5
     }
     imagen_reducida_liberar(&im);
 }
@@ -1026,7 +1026,7 @@ static void prueba_rechazos(void) {
 
     FuenteImagen f = fuente(1, 1, 8, IM_ESPACIO_RGB, 3, datos, 1);
     f.filtros[0] = IM_FILTRO_DCT;
-    COMPROBAR(imagen_decodificar(&f, 1, 1, &im) == A_ERR_LIMITE);
+    COMPROBAR(imagen_decodificar(&f, 1, 1, &im) == A_ERR_FORMATO);  // no es JPEG
     imagen_reducida_liberar(&im);
 
     f = fuente(1, 1, 3, IM_ESPACIO_RGB, 3, datos, 1);  // 3 bits no existe
