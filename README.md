@@ -78,7 +78,7 @@ Correr rápido no vale de nada si te caes. Un lector digno también tiene que ag
 * **cuelgue** — no termina nunca (bucle infinito).
 * **memoria** — se come toda la RAM porque no acota lo que reserva.
 
-Los fallos de memoria no siempre revientan un binario normal, así que los motores de los que tenemos el código se compilan también con [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) y UBSan, que cazan la escritura fuera de límites justo cuando ocurre. Y de propina, una tanda de *fuzzing*: cientos de mutaciones del mismo PDF válido (bytes volteados, ficheros truncados, basura inyectada) para ver quién se rompe con una entrada cualquiera.
+Los fallos de memoria no siempre revientan un binario normal, así que los motores de los que tenemos el código se compilan también con [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) y UBSan, que cazan la escritura fuera de límites y el comportamiento indefinido justo cuando ocurren. Y de propina, una tanda de *fuzzing*: cientos de mutaciones de varios PDFs válidos que ejercitan distinto parser (texto, imágenes, funciones PostScript, object streams), con bytes volteados, ficheros truncados, números disparatados y streams corrompidos, para ver quién se rompe con una entrada cualquiera. Ya ha sacado comportamiento indefinido en el parseo de números de algún motor.
 
 Que quede claro: aquí no se escriben exploits que funcionen contra ningún motor. Medimos si se caen y si tienen el agujero, no cómo colarse por él.
 

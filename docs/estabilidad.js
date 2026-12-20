@@ -3184,9 +3184,9 @@ window.ARENA_ESTABILIDAD = {
  "fuzz": {
   "pdfium": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3196,9 +3196,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "mupdf": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3208,9 +3208,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "asscii": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3220,9 +3220,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "sumatrapdf": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3232,9 +3232,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "pdfjs": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3244,9 +3244,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "pdfkit": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3256,9 +3256,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "poppler": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3268,9 +3268,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "ghostscript": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3280,9 +3280,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "xpdf": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3292,9 +3292,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "puntillista": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3304,9 +3304,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "laminapdf": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3314,21 +3314,22 @@ window.ARENA_ESTABILIDAD = {
     "peores": []
    },
    "asan": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
-     "memoria": 0
+     "memoria": 0,
+     "sanitizer": 0
     },
     "peores": []
    }
   },
   "kret-pdf-engine": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3336,43 +3337,97 @@ window.ARENA_ESTABILIDAD = {
     "peores": []
    },
    "asan": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
-     "memoria": 0
+     "memoria": 0,
+     "sanitizer": 0
     },
     "peores": []
    }
   },
   "boquitapdf": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 117,
      "cierre": 0,
-     "cuelgue": 0,
+     "cuelgue": 3,
      "memoria": 0
     },
-    "peores": []
+    "peores": [
+     {
+      "fichero": "fuzz_imagen_0041.pdf",
+      "estado": "cuelgue",
+      "senal": null
+     },
+     {
+      "fichero": "fuzz_objstm_0095.pdf",
+      "estado": "cuelgue",
+      "senal": null
+     },
+     {
+      "fichero": "fuzz_objstm_0113.pdf",
+      "estado": "cuelgue",
+      "senal": null
+     }
+    ]
    },
    "asan": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
-     "cierre": 0,
-     "cuelgue": 0,
-     "memoria": 0
+     "aguanta": 115,
+     "cierre": 2,
+     "cuelgue": 3,
+     "memoria": 0,
+     "sanitizer": 2
     },
-    "peores": []
+    "peores": [
+     {
+      "fichero": "fuzz_basico_0026.pdf",
+      "estado": "cierre",
+      "senal": "SIGABRT",
+      "sanitizer": true,
+      "detalle": "./lectores-asan/boquitapdf/_deps/boquitapdf-src/src/pgb_pdf.c:531:44: runtime error: -1e+308 is outside the range of representable values of type 'int'"
+     },
+     {
+      "fichero": "fuzz_imagen_0041.pdf",
+      "estado": "cuelgue",
+      "senal": null,
+      "sanitizer": false,
+      "detalle": ""
+     },
+     {
+      "fichero": "fuzz_imagen_0057.pdf",
+      "estado": "cierre",
+      "senal": "SIGABRT",
+      "sanitizer": true,
+      "detalle": "    #2 0x0001041708f0 in pgb_parse_obj_at pgb_pdf.c:361"
+     },
+     {
+      "fichero": "fuzz_objstm_0095.pdf",
+      "estado": "cuelgue",
+      "senal": null,
+      "sanitizer": false,
+      "detalle": ""
+     },
+     {
+      "fichero": "fuzz_objstm_0113.pdf",
+      "estado": "cuelgue",
+      "senal": null,
+      "sanitizer": false,
+      "detalle": ""
+     }
+    ]
    }
   },
   "quijote": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3380,21 +3435,37 @@ window.ARENA_ESTABILIDAD = {
     "peores": []
    },
    "asan": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
-     "cierre": 0,
+     "aguanta": 118,
+     "cierre": 2,
      "cuelgue": 0,
-     "memoria": 0
+     "memoria": 0,
+     "sanitizer": 2
     },
-    "peores": []
+    "peores": [
+     {
+      "fichero": "fuzz_funcion_0085.pdf",
+      "estado": "cierre",
+      "senal": "SIGABRT",
+      "sanitizer": true,
+      "detalle": "    #1 0x000100d7ad70 in cargar_xref fichero.c:687"
+     },
+     {
+      "fichero": "fuzz_imagen_0057.pdf",
+      "estado": "cierre",
+      "senal": "SIGABRT",
+      "sanitizer": true,
+      "detalle": "    #3 0x000102a4a750 in cargar_xref fichero.c:687"
+     }
+    ]
    }
   },
   "sioyek": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3404,9 +3475,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "churro": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3416,9 +3487,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "anacleto": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3426,21 +3497,30 @@ window.ARENA_ESTABILIDAD = {
     "peores": []
    },
    "asan": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
-     "cierre": 0,
+     "aguanta": 119,
+     "cierre": 1,
      "cuelgue": 0,
-     "memoria": 0
+     "memoria": 0,
+     "sanitizer": 1
     },
-    "peores": []
+    "peores": [
+     {
+      "fichero": "fuzz_objstm_0107.pdf",
+      "estado": "cierre",
+      "senal": "SIGABRT",
+      "sanitizer": true,
+      "detalle": "medir/adaptadores/anacleto/src/pdf.c:2087:26: runtime error: 1e+308 is outside the range of representable values of type 'unsigned long'"
+     }
+    ]
    }
   },
   "pdfinitivo": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3450,9 +3530,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "darkline": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3462,9 +3542,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "onlyoffice": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3474,9 +3554,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "galgo": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3486,9 +3566,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "centollo": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0
@@ -3498,9 +3578,9 @@ window.ARENA_ESTABILIDAD = {
   },
   "tinta": {
    "normal": {
-    "n": 64,
+    "n": 120,
     "cuenta": {
-     "aguanta": 64,
+     "aguanta": 120,
      "cierre": 0,
      "cuelgue": 0,
      "memoria": 0

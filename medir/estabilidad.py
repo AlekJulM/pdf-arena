@@ -153,6 +153,13 @@ def medir(args):
         os.environ["UBSAN_OPTIONS"] = "abort_on_error=1:halt_on_error=1:print_stacktrace=1"
     for lector in args.lectores:
         disponible = True
+        if args.solo_fuzz:
+            # Solo el fuzzing (los casos estructurales no cambian); comprobar antes que el lector existe.
+            if (comando_asan if args.asan else arena.comando)(lector, os.path.join(HOSTIL, "basico.pdf"), "/tmp/x", [1]) is None:
+                print("%s: no disponible%s" % (lector, " con ASan" if args.asan else ""), file=sys.stderr)
+                continue
+            medir_fuzz(lector, args.limite, args.asan)
+            continue
         for caso in pedidos:
             pdf = os.path.join(HOSTIL, caso + ".pdf")
             if not os.path.exists(pdf):
@@ -175,22 +182,26 @@ def medir(args):
 def medir_fuzz(lector, limite, asan):
     carpeta = os.path.join(HOSTIL, "fuzz")
     ficheros = sorted(f for f in os.listdir(carpeta) if f.endswith(".pdf"))
-    cuenta = {"aguanta": 0, "cierre": 0, "cuelgue": 0, "memoria": 0}
+    cuenta = {"aguanta": 0, "cierre": 0, "cuelgue": 0, "memoria": 0, "sanitizer": 0}
     peores = []
     for fich in ficheros:
         estado, senal, real, cpu, rss, stderr = ejecutar(
             (comando_asan if asan else arena.comando)(lector, os.path.join(carpeta, fich),
                                                       "/tmp/estab_fuzz", [1]), limite)
         cuenta[estado] = cuenta.get(estado, 0) + 1
+        san = bool(asan and any(RE_SAN.search(x) for x in stderr))
+        if san:
+            cuenta["sanitizer"] += 1
         if estado != "aguanta":
-            peores.append({"fichero": fich, "estado": estado, "senal": senal})
+            peores.append({"fichero": fich, "estado": estado, "senal": senal, "sanitizer": san,
+                           "detalle": (stderr[0] if san and stderr else "")})
     r = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
          "lector": lector, "caso": "fuzz", "asan": asan, "n": len(ficheros), "cuenta": cuenta, "peores": peores}
     with open(RESULTADOS, "a") as f:
         f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print("%-14s %-20s aguanta %d/%d  (cierres %d, cuelgues %d, memoria %d)" % (
+    print("%-14s %-20s aguanta %d/%d  (cierres %d, cuelgues %d, memoria %d, sanitizer %d)" % (
         lector, "fuzz", cuenta["aguanta"], len(ficheros), cuenta["cierre"], cuenta["cuelgue"],
-        cuenta["memoria"]), flush=True)
+        cuenta["memoria"], cuenta["sanitizer"]), flush=True)
 
 
 def tabla(_args):
@@ -281,6 +292,7 @@ def main():
     m.add_argument("--casos", nargs="+")
     m.add_argument("--limite", type=float, default=LIMITE)
     m.add_argument("--sin-fuzz", action="store_true")
+    m.add_argument("--solo-fuzz", action="store_true", help="mide solo el fuzzing (los casos estructurales no cambian)")
     m.add_argument("--asan", action="store_true")
     m.set_defaults(func=medir)
     t = sub.add_parser("tabla")

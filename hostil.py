@@ -17,6 +17,7 @@ Sin dependencias: solo la librería estándar (zlib para las bombas).
 import argparse
 import os
 import random
+import re
 import sys
 import zlib
 
@@ -68,6 +69,72 @@ def base_valido():
     objetos = pagina_simple(c, recursos=b"/Font << /F1 5 0 R >>")
     objetos[5] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
     return ensamblar(objetos, 1)
+
+
+def construir_xrefstream(reg, en_stream, root=1):
+    """Un PDF VÁLIDO con cross-reference stream y object stream (objetos comprimidos). Para el fuzzing: así se
+    machaca también el parseo de xref stream y object streams, como en el monstruo del infinito. `reg` y
+    `en_stream` son {num: cuerpo}; el ObjStm y el XRef toman los dos números siguientes."""
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    offs, dentro = {}, {}
+    for num in sorted(reg):
+        offs[num] = len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (num, reg[num])
+    objstm_num = max(list(reg) + list(en_stream)) + 1
+    xref_num = objstm_num + 1
+    cab, cuerpo = b"", b""
+    for i, num in enumerate(sorted(en_stream)):
+        dentro[num] = i
+        cab += b"%d %d " % (num, len(cuerpo))
+        cuerpo += en_stream[num] + b" "
+    datos = cab + b"\n" + cuerpo
+    comp = zlib.compress(datos, 9)
+    offs[objstm_num] = len(out)
+    out += (b"%d 0 obj\n<< /Type /ObjStm /N %d /First %d /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream\nendobj\n"
+            % (objstm_num, len(en_stream), len(cab) + 1, len(comp), comp))
+    xref_off = len(out)
+    size = xref_num + 1
+    ent = lambda t, a, b: bytes([t]) + a.to_bytes(4, "big") + b.to_bytes(2, "big")
+    filas = [ent(0, 0, 65535)]
+    for n in range(1, size):
+        filas.append(ent(1, offs[n], 0) if n in offs else ent(2, objstm_num, dentro[n]) if n in dentro else ent(0, 0, 0))
+    data = b"".join(filas)
+    out += (b"%d 0 obj\n<< /Type /XRef /Size %d /Root %d 0 R /W [1 4 2] /Length %d >>\nstream\n%s\nendstream\nendobj\n"
+            % (xref_num, size, root, len(data), data))
+    out += b"startxref\n%d\n%%%%EOF\n" % xref_off
+    return bytes(out)
+
+
+def seed_imagen():
+    """PDF válido con una imagen RGB comprimida con Flate: ejercita el decodificador de imágenes."""
+    w = h = 8
+    crudo = bytes(((x * 32 + y * 8) % 256) for y in range(h) for x in range(w) for _ in range(3))
+    comp = zlib.compress(crudo, 9)
+    xobj = (b"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace /DeviceRGB "
+            b"/Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream" % (len(comp), comp))
+    o = pagina_simple(b"q 400 0 0 400 50 50 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = xobj
+    return ensamblar(o, 1)
+
+
+def seed_funcion():
+    """PDF válido con un sombreado de función y una función PostScript tipo 4 (válida): ejercita el intérprete."""
+    prog = b"{ pop pop 0.2 0.6 0.9 }"
+    fn = (b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream"
+          % (len(prog), prog))
+    o = pagina_simple(b"q 0 0 500 500 re W n /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>")
+    o[5] = b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Function 6 0 R >>"
+    o[6] = fn
+    return ensamblar(o, 1)
+
+
+def seed_objstm():
+    """PDF válido con el catálogo, el árbol y la página dentro de un object stream, con xref stream."""
+    return construir_xrefstream(
+        reg={4: flujo(b"0.6 0.2 0.3 rg 40 40 420 420 re f")},
+        en_stream={1: b"<< /Type /Catalog /Pages 2 0 R >>",
+                   2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                   3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /Contents 4 0 R >>"}, root=1)
 
 
 # --------------------------------------------------------------------------------------------- casos
@@ -249,28 +316,61 @@ CASOS = {
 
 # --------------------------------------------------------------------------------------------- fuzzing
 
+SEMILLAS_FUZZ = {"basico": base_valido, "imagen": seed_imagen, "funcion": seed_funcion, "objstm": seed_objstm}
+
+_EXTREMOS = [b"0", b"1", b"-1", b"2147483647", b"-2147483648", b"4294967295",
+             b"999999999999", b"18446744073709551615", b"0.0", b"1e308", b"-1e308"]
+
+
+def _mutar(base, rng):
+    """Una mutación determinista del PDF `base`, con una estrategia al azar."""
+    m = bytearray(base)
+    modo = rng.random()
+    if modo < 0.26:  # voltear bits sueltos
+        for _ in range(rng.randint(1, 48)):
+            p = rng.randrange(len(m))
+            m[p] ^= 1 << rng.randrange(8)
+    elif modo < 0.44:  # truncar
+        m = m[:rng.randrange(max(1, len(m)))]
+    elif modo < 0.60:  # inyectar basura
+        p = rng.randrange(len(m))
+        m[p:p] = bytes(rng.randrange(256) for _ in range(rng.randint(1, 96)))
+    elif modo < 0.80:  # cambiar un número por un valor extremo (longitudes, offsets, /Width, /Index...)
+        nums = list(re.finditer(rb"-?\d+", m))
+        if nums:
+            g = rng.choice(nums)
+            m = m[:g.start()] + rng.choice(_EXTREMOS) + m[g.end():]
+        else:
+            m[rng.randrange(len(m))] ^= 0xff
+    else:  # corromper el interior de un stream (datos comprimidos, imágenes...)
+        i = m.find(b"stream")
+        j = m.find(b"endstream", i + 6) if i != -1 else -1
+        if i != -1 and j > i + 7:
+            for _ in range(rng.randint(1, 24)):
+                m[rng.randrange(i + 7, j)] ^= 1 << rng.randrange(8)
+        else:
+            m[rng.randrange(len(m))] ^= 0xff
+    return bytes(m)
+
+
 def fuzz(semilla, n, out):
-    """Muta el PDF base de forma determinista: voltea bytes y lo trunca. Un fuzzing suave y reproducible."""
-    base = bytearray(base_valido())
+    """Muta de forma determinista varios PDFs válidos que ejercitan distinto parser (texto, imagen, función tipo 4,
+    object streams con xref stream), con varias estrategias. Reproducible con la semilla."""
     rng = random.Random(semilla)
     carpeta = os.path.join(out, "fuzz")
     os.makedirs(carpeta, exist_ok=True)
-    for i in range(n):
-        m = bytearray(base)
-        modo = rng.random()
-        if modo < 0.45:  # voltear de 1 a 40 bytes al azar
-            for _ in range(rng.randint(1, 40)):
-                p = rng.randrange(len(m))
-                m[p] ^= 1 << rng.randrange(8)
-        elif modo < 0.75:  # truncar
-            m = m[:rng.randrange(len(m))]
-        else:  # inyectar un trozo de basura
-            p = rng.randrange(len(m))
-            m[p:p] = bytes(rng.randrange(256) for _ in range(rng.randint(1, 64)))
-        ruta = os.path.join(carpeta, "fuzz_%04d.pdf" % i)
-        with open(ruta, "wb") as f:
-            f.write(m)
-    print("fuzz: %d ficheros en %s (semilla %d)" % (n, carpeta, semilla))
+    for viejo in os.listdir(carpeta):  # no dejar ficheros de una tanda anterior
+        if viejo.endswith(".pdf"):
+            os.remove(os.path.join(carpeta, viejo))
+    por = max(1, n // len(SEMILLAS_FUZZ))
+    i = 0
+    for nombre, fn in SEMILLAS_FUZZ.items():
+        base = fn()
+        for _ in range(por):
+            with open(os.path.join(carpeta, "fuzz_%s_%04d.pdf" % (nombre, i)), "wb") as f:
+                f.write(_mutar(base, rng))
+            i += 1
+    print("fuzz: %d ficheros (%d semillas × %d) en %s, semilla %d" % (i, len(SEMILLAS_FUZZ), por, carpeta, semilla))
 
 
 # --------------------------------------------------------------------------------------------- principal
@@ -280,7 +380,7 @@ def main():
     ap.add_argument("casos", nargs="+", help="'todos', 'fuzz' o nombres de casos: " + ", ".join(CASOS))
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out", "hostil"))
     ap.add_argument("--semilla", type=int, default=20261220, help="semilla del fuzzing")
-    ap.add_argument("--n", type=int, default=64, help="número de ficheros de fuzzing")
+    ap.add_argument("--n", type=int, default=120, help="número de ficheros de fuzzing")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 

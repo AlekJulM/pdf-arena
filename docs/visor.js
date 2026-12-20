@@ -371,9 +371,10 @@ function celdaFuzz(l) {
   const c = f.normal.cuenta, n = f.normal.n;
   const malo = (c.cierre || 0) + (c.cuelgue || 0) + (c.memoria || 0);
   const sanAsan = f.asan ? ((f.asan.cuenta.cierre || 0) + (f.asan.cuenta.cuelgue || 0) + (f.asan.cuenta.memoria || 0)) : 0;
+  const bichos = f.asan ? (f.asan.cuenta.sanitizer || 0) : 0;
   const det = [`normal: aguanta ${c.aguanta}/${n}` + (malo ? `, cierres ${c.cierre || 0}, cuelgues ${c.cuelgue || 0}, memoria ${c.memoria || 0}` : '')];
-  if (f.asan) det.push(`ASan: aguanta ${f.asan.cuenta.aguanta}/${f.asan.n}`);
-  return `<td class="centro ${malo || sanAsan ? 'est-cierre' : 'est-ok'}" title="${esc(det.join(' · '))}">${c.aguanta}/${n}</td>`;
+  if (f.asan) det.push(`ASan: aguanta ${f.asan.cuenta.aguanta}/${f.asan.n}` + (bichos ? `, ${bichos} con informe del sanitizer` : ''));
+  return `<td class="centro ${malo || sanAsan ? 'est-cierre' : 'est-ok'}" title="${esc(det.join(' · '))}">${c.aguanta}/${n}${bichos ? ' 🐞' : ''}</td>`;
 }
 
 function seccionEstabilidad() {
@@ -385,8 +386,11 @@ function seccionEstabilidad() {
     if (u && u.cat === c.categoria) u.casos.push(c); else grupos.push({ cat: c.categoria, casos: [c] });
   });
   const estable = l => E.casos.filter(c => { const e = estEfectivo((E.resultados[l.id] || {})[c.id]); return e && e.estable; }).length;
+  const fuzzBien = l => { const f = (E.fuzz || {})[l.id]; return f && f.normal ? f.normal.cuenta.aguanta : -1; };
   const tot = E.casos.length;
-  const filas = ls.map(l => {
+  // Ordenado por los que más aguantan; desempate por el fuzzing y luego por nombre.
+  const ordenados = ls.slice().sort((a, b) => estable(b) - estable(a) || fuzzBien(b) - fuzzBien(a) || a.nombre.localeCompare(b.nombre, 'es'));
+  const filas = ordenados.map(l => {
     const n = estable(l);
     const celdas = E.casos.map(c => celdaEst((E.resultados[l.id] || {})[c.id])).join('');
     return `<tr>
