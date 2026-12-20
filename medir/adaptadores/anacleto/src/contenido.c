@@ -3625,8 +3625,8 @@ static const uint8_t *salta_blancos_y_comentarios(const uint8_t *p,
     }
 }
 
-static void bucle_rapido(Interprete *it, Marco *m) {
-    Lexico *l = &m->lex;
+static void bucle_rapido(Interprete *it, int idx_marco) {
+    Lexico *l = &it->marcos[idx_marco].lex;
     Estado *e = &it->estado;
     const uint8_t *datos = l->datos;
     const uint8_t *fin = datos + l->n;
@@ -3766,6 +3766,7 @@ static void bucle_rapido(Interprete *it, Marco *m) {
                 return;
             }
             mostrar(it, str_ini, str_len);
+            l = &it->marcos[idx_marco].lex;
             it->operaciones += 2;
             p = q;
             if (it->error != A_OK) {
@@ -3798,6 +3799,7 @@ static void bucle_rapido(Interprete *it, Marco *m) {
                 return;
             }
             mostrar(it, hbuf, hlen);
+            l = &it->marcos[idx_marco].lex;
             it->operaciones += 2;
             p = q;
             if (it->error != A_OK) {
@@ -3855,6 +3857,7 @@ static void bucle_rapido(Interprete *it, Marco *m) {
                 return;
             }
             mostrar(it, sptr, slen);
+            l = &it->marcos[idx_marco].lex;
             it->operaciones += 4;
             p = q;
             if (it->error != A_OK) {
@@ -4149,11 +4152,12 @@ static void paso_token(Interprete *it, Marco *m, const Token *t) {
 // quieren solo su propio marco.
 static void bucle_marco(Interprete *it, int base) {
     while (it->n_marcos > base && it->error == A_OK) {
-        Marco *m = &it->marcos[it->n_marcos - 1];
-        if (it->n_pila == 0 && m->lex.pos < m->lex.n) {
-            bucle_rapido(it, m);
+        int idx = it->n_marcos - 1;
+        if (it->n_pila == 0 && it->marcos[idx].lex.pos < it->marcos[idx].lex.n) {
+            bucle_rapido(it, idx);
             if (it->error != A_OK) break;
         }
+        Marco *m = &it->marcos[idx];
         Token t;
         int r = lexico_siguiente(&m->lex, &t);
         if (r < 0) {
@@ -4266,12 +4270,13 @@ static void bucle_hasta(Interprete *it, size_t fin) {
     if (fin > n_guardado) fin = n_guardado;
     it->marcos[base].lex.n = fin;
     while (it->error == A_OK && it->n_marcos > base) {
-        Marco *m = &it->marcos[it->n_marcos - 1];
-        if (it->n_marcos == base + 1 && m->lex.pos >= fin) break;
-        if (it->n_pila == 0 && m->lex.pos < m->lex.n) {
-            bucle_rapido(it, m);
+        int idx = it->n_marcos - 1;
+        if (it->n_marcos == base + 1 && it->marcos[idx].lex.pos >= fin) break;
+        if (it->n_pila == 0 && it->marcos[idx].lex.pos < it->marcos[idx].lex.n) {
+            bucle_rapido(it, idx);
             if (it->error != A_OK) break;
         }
+        Marco *m = &it->marcos[idx];
         Token t;
         int r = lexico_siguiente(&m->lex, &t);
         if (r < 0) {
