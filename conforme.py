@@ -247,6 +247,85 @@ def patron_teselado():
                   recursos=b"/Pattern << /P 5 0 R >>", extra_obj={5: pat})
 
 
+def patron_sombreado():
+    """Un patrón de sombreado (PatternType 2): un sombreado axial constante usado como relleno."""
+    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [0.471 0.784 0.353] /C1 [0.471 0.784 0.353] /N 1 >>"
+    pat = (b"<< /Type /Pattern /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB "
+           b"/Coords [0 0 %d 0] /Function 6 0 R /Extend [true true] >> >>" % W)
+    return pagina(b"/Pattern cs /P scn 0 0 %d %d re f" % (W, H),
+                  recursos=b"/Pattern << /P 5 0 R >>", extra_obj={5: pat, 6: fn})
+
+
+def trans_alpha():
+    """Alfa constante (ca de un ExtGState): rojo al 50 % sobre un fondo azul opaco -> morado."""
+    c = (b"0 0 1 rg 0 0 %d %d re f "           # base azul opaca
+         b"/GS gs 1 0 0 rg 0 0 %d %d re f" % (W, H, W, H))  # rojo con ca 0.5
+    return pagina(c, recursos=b"/ExtGState << /GS << /ca 0.5 >> >>")
+
+
+def trans_multiply():
+    """Modo de fusión Multiply: (128,255,200) multiplicado sobre (200,200,100) -> (100,200,78)."""
+    c = (b"0.784 0.784 0.392 rg 0 0 %d %d re f "
+         b"/GS gs 0.502 1 0.784 rg 0 0 %d %d re f" % (W, H, W, H))
+    return pagina(c, recursos=b"/ExtGState << /GS << /BM /Multiply >> >>")
+
+
+def trans_grupo():
+    """Grupo de transparencia (Form XObject con /Group): relleno verde dentro del grupo."""
+    cont = relleno(40, 180, 70)
+    fm = (b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] /Group << /S /Transparency >> "
+          b"/Length %d >>\nstream\n%s\nendstream" % (W, H, len(cont), cont))
+    return pagina(b"q /Fm Do Q", recursos=b"/XObject << /Fm 5 0 R >>", extra_obj={5: fm})
+
+
+def trans_softmask():
+    """Máscara suave de luminancia (SMask en el ExtGState): rojo enmascarado al 50 % sobre azul -> morado.
+    La máscara es un grupo de transparencia gris 0.5 (luminancia 0.5)."""
+    mcont = b"0.5 g 0 0 %d %d re f" % (W, H)
+    mask = (b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] "
+            b"/Group << /S /Transparency /CS /DeviceGray >> /Length %d >>\nstream\n%s\nendstream"
+            % (W, H, len(mcont), mcont))
+    c = (b"0 0 1 rg 0 0 %d %d re f "
+         b"/GS gs 1 0 0 rg 0 0 %d %d re f" % (W, H, W, H))
+    return pagina(c, recursos=b"/ExtGState << /GS << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+                  extra_obj={5: mask})
+
+
+def fuente_type3():
+    """Fuente Type3: un glifo cuyo procedimiento rellena la celda entera; se dibuja a tamaño de página."""
+    proc = b"1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f"
+    glifo = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(proc), proc)
+    fuente = (b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] "
+              b"/CharProcs << /g1 6 0 R >> /Encoding << /Type /Encoding /Differences [65 /g1] >> "
+              b"/FirstChar 65 /LastChar 65 /Widths [1000] >>")
+    c = b"0.078 0.627 0.627 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: glifo})
+
+
+def color_lab():
+    """Espacio /Lab (CIE): un gris neutro L*=60 (a*=b*=0). El sRGB correcto es ~(145,145,145); al no tener
+    componentes cromáticas no hay ambigüedad de adaptación, así que todos los motores deben coincidir."""
+    cs = b"[/Lab << /WhitePoint [0.9505 1.0 1.089] /Range [-128 127 -128 127] >>]"
+    return pagina(b"/CS0 cs 60 0 0 sc 0 0 %d %d re f" % (W, H),
+                  recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs})
+
+
+def capa_oculta():
+    """Contenido opcional (OCG): una capa marcada OFF rellena de azul encima del rojo base. El motor que
+    honra el /OCProperties deja ver el rojo; el que ignora las capas pinta el azul."""
+    cont = (b"0.863 0.157 0.157 rg 0 0 %d %d re f "          # rojo base (220,40,40)
+            b"/OC /Capa BDC 0 0 1 rg 0 0 %d %d re f EMC" % (W, H, W, H))  # azul en la capa OFF
+    o = {
+        1: b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >> >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
+           b"/Resources << /Properties << /Capa 6 0 R >> >> /Contents 4 0 R >>" % (W, H),
+        4: b"<< /Length %d >>\nstream\n%s\nendstream" % (len(cont), cont),
+        6: b"<< /Type /OCG /Name (Capa oculta) >>",
+    }
+    return construir(o, 1)
+
+
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
@@ -258,8 +337,16 @@ PRUEBAS = {
     "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", (230, 120, 20), color_separation),
     "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", (20, 160, 160), color_devicen),
     "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", (200, 200, 40), color_indexed),
+    "color_lab":         ("color",    "Espacio /Lab (CIE), gris neutro L*=60.", (145, 145, 145), color_lab),
     "sombra_axial":      ("sombreado","Sombreado tipo 2 (axial).", (180, 70, 120), sombra_axial),
     "sombra_radial":     ("sombreado","Sombreado tipo 3 (radial).", (90, 140, 40), sombra_radial),
+    "patron_sombreado":  ("sombreado","Patrón de sombreado (PatternType 2).", (120, 200, 90), patron_sombreado),
+    "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", (128, 0, 128), trans_alpha),
+    "trans_multiply":    ("transparencia","Modo de fusión Multiply.", (100, 200, 78), trans_multiply),
+    "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", (40, 180, 70), trans_grupo),
+    "trans_softmask":    ("transparencia","Máscara suave de luminancia (SMask).", (128, 0, 128), trans_softmask),
+    "fuente_type3":      ("fuente",    "Fuente Type3 (glifo con procedimiento propio).", (20, 160, 160), fuente_type3),
+    "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", (220, 40, 40), capa_oculta),
     "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", (240, 150, 30), imagen_inline),
     "form_xobject":      ("estructura","Form XObject invocado con Do.", (200, 40, 160), form_xobject),
     "patron_teselado":   ("estructura","Patrón de teselado (PatternType 1).", (60, 60, 200), patron_teselado),
