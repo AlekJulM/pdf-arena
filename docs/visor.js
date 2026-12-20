@@ -4,6 +4,7 @@
 const A = window.ARENA;
 const E = window.ARENA_ESTABILIDAD || null;
 const C = window.ARENA_CONFORMIDAD || null;
+const I = window.ARENA_INTERACTIVIDAD || null;
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -142,6 +143,8 @@ const fidBien = l => {
   for (const s of SES_REF) { const r = res(l.id, s.pdf, s.id); if (r && r.dif != null) { att++; suma += Math.max(0, 1 - r.dif / FID_D); } }
   return att ? { media: suma / att, att } : null;
 };
+// Interactividad: nota 0..1 (media de scroll/salto/zoom/gigante), calculada por interactividad.py.
+const interBien = l => (I && I.resultados[l.id]) ? I.resultados[l.id].inter : null;
 
 // Un color por lector, repartido por el círculo cromático.
 const colorLector = (i, n) => `hsl(${Math.round(i * 330 / Math.max(1, n))} 68% 55%)`;
@@ -150,9 +153,10 @@ const colorLector = (i, n) => `hsl(${Math.round(i * 330 / Math.max(1, n))} 68% 5
 // `frac` de cada fila trae una fracción 0..1 por cada `key`.
 const EJES_RADAR = [
   { key: 'rend', label: 'Rendimiento' },
-  { key: 'conf', label: 'Conformidad' },
+  ...(C ? [{ key: 'conf', label: 'Conformidad' }] : []),
+  ...(I ? [{ key: 'inter', label: 'Interactividad' }] : []),
   { key: 'fid', label: 'Fidelidad' },
-  { key: 'estab', label: 'Estabilidad' },
+  ...(E ? [{ key: 'estab', label: 'Estabilidad' }] : []),
 ];
 
 // Radar de N ejes con un polígono por lector. `filas` ya viene ordenada y con `frac` (0..1 por eje).
@@ -197,15 +201,20 @@ function seccionResumen() {
   const celdaFid = fn => fn == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro media" title="Media de cercanía a la respuesta correcta sobre ${fn.att} de ${SES_REF.length} monstruos con respuesta calculable">${Math.round(fn.media * 100)} %</td>`;
+  // Celda de interactividad: porcentaje (nota media de fluidez al desplazarse y ampliar).
+  const celdaInter = iv => iv == null
+    ? '<td class="centro lim">—</td>'
+    : `<td class="centro media"><a href="#interactividad" title="Fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante">${Math.round(iv * 100)} %</a></td>`;
   // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a 0..1.
-  const media = (r, e, c, fn) => {
-    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT, fn == null ? null : fn.media].filter(x => x != null);
+  const media = (r, e, c, fn, iv) => {
+    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT,
+               fn == null ? null : fn.media, iv == null ? null : iv].filter(x => x != null);
     return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null;
   };
   const filas = ls.map((l, indice) => {
     const r = l.emoji ? null : rendBien(l);
-    const e = estBien(l), c = confBien(l), fn = fidBien(l);
-    const m = media(r, e, c, fn);
+    const e = estBien(l), c = confBien(l), fn = fidBien(l), iv = interBien(l);
+    const m = media(r, e, c, fn, iv);
     const claves = {
       lector: l.nombre,
       media: m == null ? 2 : -m,
@@ -213,15 +222,18 @@ function seccionResumen() {
       est: e == null ? 1 : -e,
       conf: c == null ? 1 : -c,
       fid: fn == null ? 1 : -fn.media,
+      inter: iv == null ? 1 : -iv,
     };
-    const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0, fid: fn ? fn.media : 0 };
-    return { l, r, e, c, fn, m, frac, claves, indice };
+    const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0,
+                   fid: fn ? fn.media : 0, inter: iv != null ? iv : 0 };
+    return { l, r, e, c, fn, iv, m, frac, claves, indice };
   });
   const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const cuerpo = ordenadas.map(f => `<tr>
       <td class="izq lector fija">${conAutor(f.l)}</td>
       ${f.m == null ? celdaEmoji(f.l, 'sin medir') : `<td class="centro media">${Math.round(f.m * 100)} %</td>`}
       ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaEje(f.r, RTOT, '#rendimiento')}
+      ${I ? (f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaInter(f.iv)) : ''}
       ${f.l.emoji ? celdaEmoji(f.l, 'sin medir') : celdaFid(f.fn)}
       ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
       ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
@@ -229,20 +241,22 @@ function seccionResumen() {
   // Unas cifras que se mantienen solas al cambiar la ronda.
   const maxRend = Math.max(0, ...A.lectores.map(l => (l.emoji ? 0 : rendBien(l))));
   const maxFid = Math.max(0, ...A.lectores.map(l => { const fn = fidBien(l); return fn ? fn.media : 0; }));
+  const maxInter = Math.max(0, ...A.lectores.map(l => interBien(l) || 0));
   const confPlenos = C ? A.lectores.filter(l => confBien(l) === CTOT).length : 0;
   const estPlenos = E ? A.lectores.filter(l => estBien(l) === ETOT).length : 0;
   return `
     <h1>Resumen</h1>
     <p class="meta">Ronda del ${esc(A.actualizado)} · ${A.lectores.length} lectores · ${esc(A.maquina)} · semilla <code>${A.semilla}</code></p>
     <div class="entrada">
-      <p>La arena mide <strong>cuatro cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.</p>
+      <p>La arena mide <strong>${I ? 'cinco' : 'cuatro'} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.</p>
       <ul>
         <li><a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${RTOT}).</li>
+        ${I ? `<li><a href="#interactividad"><strong>Interactividad</strong></a>: la razón de ser del proyecto, <em>scroll y zoom fluidos en PDFs grandes</em>. Mide la latencia al pasar páginas, saltar a otra zona, ampliar y abrir un documento gigante; los motores de 20 años no destacan aquí.</li>` : ''}
         <li><strong>Fidelidad</strong>: de los monstruos con respuesta calculable, cómo de cerca de esa respuesta dibuja cuando lo intenta —independiente del tiempo—. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.</li>
         ${E ? `<li><a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${ETOT} aguanta sin caerse, colgarse ni comerse la memoria.</li>` : ''}
         ${C ? `<li><a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${CTOT}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.</li>` : ''}
       </ul>
-      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos; el más fiel acierta un <strong>${Math.round(maxFid * 100)} %</strong>${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los cuatro ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
+      <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos; el más fiel acierta un <strong>${Math.round(maxFid * 100)} %</strong>${I ? `; el más fluido saca un <strong>${Math.round(maxInter * 100)} %</strong> de interactividad` : ''}${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los ${I ? 'cinco' : 'cuatro'} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
     </div>
     ${ls.length ? (() => {
       const conDatos = ordenadas.filter(f => f.m != null);
@@ -251,6 +265,7 @@ function seccionResumen() {
       const metrica = {
         media: f => f.m,
         rend: f => f.r == null ? -1 : f.r,
+        inter: f => f.iv == null ? -1 : f.iv,
         fid: f => f.fn ? f.fn.media : -1,
         estab: f => f.e == null ? -1 : f.e,
         conf: f => f.c == null ? -1 : f.c,
@@ -261,11 +276,13 @@ function seccionResumen() {
       const modos = [
         { id: 'media', label: 'Media' },
         { id: 'rend', label: 'Rendimiento' },
+        ...(I ? [{ id: 'inter', label: 'Interactividad' }] : []),
         { id: 'fid', label: 'Fidelidad' },
         ...(E ? [{ id: 'estab', label: 'Estabilidad' }] : []),
         ...(C ? [{ id: 'conf', label: 'Conformidad' }] : []),
       ];
-      return `<p class="meta">Cada contrincante es un polígono sobre los mismos ejes: <strong>Rendimiento</strong> arriba, <strong>Conformidad</strong> a la derecha, <strong>Fidelidad</strong> abajo y <strong>Estabilidad</strong> a la izquierda (cada eje, de centro a vértice, del 0 al 100 % de su total). Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.</p>
+      const posiciones = EJES_RADAR.map(e => e.label).join(' · ');
+      return `<p class="meta">Cada contrincante es un polígono con un eje por dimensión (${posiciones}), cada uno de centro a vértice del 0 al 100 % de su total. Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.</p>
     ${hayTop ? `<div class="radar-ctrl">
       <span class="radar-ctrl-et">Top 5 por</span>
       <div class="selector" role="group" aria-label="Qué lectores mostrar en el radar">
@@ -281,6 +298,7 @@ function seccionResumen() {
           ${cabeceraOrdenable(id, 'lector', 'Lector', 'izq fija')}
           ${cabeceraOrdenable(id, 'media', 'Media', 'centro')}
           ${cabeceraOrdenable(id, 'rend', 'Rendimiento', 'centro')}
+          ${I ? cabeceraOrdenable(id, 'inter', 'Interactividad', 'centro') : ''}
           ${cabeceraOrdenable(id, 'fid', 'Fidelidad', 'centro')}
           ${E ? cabeceraOrdenable(id, 'est', 'Estabilidad', 'centro') : ''}
           ${C ? cabeceraOrdenable(id, 'conf', 'Conformidad', 'centro') : ''}
@@ -291,7 +309,8 @@ function seccionResumen() {
     <ul class="leyenda">
       <li><span class="bien" style="padding:0 .3em">N/M</span> pruebas superadas de ese eje (más es mejor) · <span class="lim">—</span> ese eje no lo mide</li>
       <li><strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta sobre los monstruos que lo intenta (no cuántos, sino cómo de bien)</li>
-      <li><strong>Media</strong>: promedio de los cuatro ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto</li>
+      ${I ? '<li><strong>Interactividad</strong>: nota de fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante (más es mejor)</li>' : ''}
+      <li><strong>Media</strong>: promedio de los ${I ? 'cinco' : 'cuatro'} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto</li>
     </ul>`;
 }
 
@@ -669,6 +688,52 @@ function seccionConformidad() {
     </ul>`;
 }
 
+function celdaInteract(ms, nt, estado) {
+  if (ms == null) {
+    const s = estado === 'cuelgue' ? '∞' : estado === 'memoria' ? 'RAM' : estado === 'cierre' ? '✕' : '–';
+    return `<td class="est-aviso" title="${esc(estado || 'no dibujó')}">${s}</td>`;
+  }
+  const cls = nt >= 0.66 ? 'it-bien' : nt >= 0.33 ? 'it-medio' : 'it-mal';
+  const txt = ms >= 1000 ? (ms / 1000).toFixed(ms >= 10000 ? 0 : 1) + ' s' : Math.round(ms) + ' ms';
+  return `<td class="centro ${cls}" title="nota ${Math.round(nt * 100)}/100 · ${ms} ms">${txt}</td>`;
+}
+
+function seccionInteractividad() {
+  const ls = visibles().filter(a => I.lectores.some(l => l.id === a.id)).map(a => I.lectores.find(l => l.id === a.id));
+  const sp = I.subpruebas;
+  const ordenados = ls.slice().sort((a, b) => I.resultados[b.id].inter - I.resultados[a.id].inter
+    || a.nombre.localeCompare(b.nombre, 'es'));
+  const filas = ordenados.map(l => {
+    const r = I.resultados[l.id];
+    return `<tr>
+      <td class="izq lector fija">${conAutor(l)}</td>
+      <td class="bien">${Math.round(r.inter * 100)} %</td>
+      ${sp.map(s => celdaInteract(r.ms[s.id], (r.notas || {})[s.id] || 0, (r.estados || {})[s.id])).join('')}
+    </tr>`;
+  }).join('');
+  const cab = sp.map(s => `<th scope="col" class="est-col"><span title="${esc(s.desc)} · bueno ≤ ${s.bueno} ms, malo ≥ ${s.malo} ms">${esc(s.id)}</span></th>`).join('');
+  return `
+    <h1>Interactividad</h1>
+    <p class="meta">${esc(I.generado)} · ${esc(I.maquina)}</p>
+    <div class="entrada">
+      <p>La razón de ser del proyecto: abrir PDFs gigantes y <strong>moverse por ellos con fluidez</strong>. Correr rápido una vez no basta; lo que se siente es la latencia al <strong>pasar páginas</strong>, <strong>saltar</strong> a otra zona, <strong>ampliar</strong> y abrir un <strong>documento gigante</strong>. Cada subprueba es una latencia que se convierte en una nota de 0 a 100 (presupuesto en escala logarítmica); la Interactividad es la media de las cuatro.</p>
+      <p>Las tres primeras se miden sobre el <strong>pergamino</strong> (un PDF sano de 1000 páginas normales pero densas, con una cenefa compartida que castiga a quien no cachea los recursos); la cuarta, sobre el <strong>abismo</strong> (una página de 381 km). Aquí los motores de 20 años no destacan: desplazar o ampliar un documento gigante no es lo suyo.</p>
+    </div>
+    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
+      <thead><tr>
+        <th scope="col" class="izq fija">Lector</th>
+        <th scope="col">Inter.</th>
+        ${cab}
+      </tr></thead>
+      <tbody>${filas}</tbody>
+    </table></div>` : sinLectores()}
+    <ul class="leyenda">
+      <li>Cada celda es la latencia medida; <span class="it-bien">verde</span> fluido, <span class="it-medio">ámbar</span> regular, <span class="it-mal">rojo</span> lento (la nota, en el título)</li>
+      <li><strong>scroll</strong> mediana por página · <strong>salto</strong> primera página fría · <strong>zoom</strong> pergamino a 4000 px · <strong>gigante</strong> abismo a 1000 px</li>
+      <li><span class="est-aviso">– / ∞ / RAM / ✕</span> no dibujó, se colgó, se quedó sin memoria o se cayó</li>
+    </ul>`;
+}
+
 // ------------------------------------------------------------------ barra lateral y navegación
 
 function pintarLateral() {
@@ -678,6 +743,7 @@ function pintarLateral() {
     <a href="#resumen">Resumen</a>
     <a href="#rendimiento">Rendimiento</a>
     <a href="#dibujos">Lo que dibuja cada uno</a>
+    ${I ? '<a href="#interactividad">Interactividad</a>' : ''}
     ${E ? '<a href="#estabilidad">Estabilidad</a>' : ''}
     ${C ? '<a href="#conformidad">Conformidad</a>' : ''}
     <span class="grupo">Pruebas</span>
@@ -695,6 +761,7 @@ function seccionActual() {
   const base = h.split('-')[0];
   if (base === 'estabilidad' && E) return base;
   if (base === 'conformidad' && C) return base;
+  if (base === 'interactividad' && I) return base;
   if (['resumen', 'rendimiento', 'dibujos', 'metodo'].includes(base)) return base;
   return A.pruebas.some(p => p.id === base) ? base : 'resumen';
 }
@@ -707,13 +774,14 @@ function pintar(volverArriba = false) {
     : sec === 'metodo' ? seccionMetodo()
     : sec === 'estabilidad' ? seccionEstabilidad()
     : sec === 'conformidad' ? seccionConformidad()
+    : sec === 'interactividad' ? seccionInteractividad()
     : sec === 'rendimiento' ? seccionRendimiento()
     : p ? seccionPrueba(p) : seccionResumen();
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : sec === 'conformidad' ? 'Conformidad' : sec === 'rendimiento' ? 'Rendimiento' : 'Resumen'} · PDF arena`;
+  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : sec === 'conformidad' ? 'Conformidad' : sec === 'interactividad' ? 'Interactividad' : sec === 'rendimiento' ? 'Rendimiento' : 'Resumen'} · PDF arena`;
   if (volverArriba) {
     const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
     if (ancla) ancla.scrollIntoView();

@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Arena de INTERACTIVIDAD: mide si cada lector va FLUIDO en un PDF grande, no si se cae ni cuánto tarda
+en abrir. Es el eje alineado con el objetivo del proyecto (scroll y zoom fluidos en PDFs gigantes).
+
+Cuatro subpruebas, cada una una latencia (ms) que se convierte en una nota de 0 a 1 (presupuesto en
+escala logarítmica); la Interactividad es la media de las cuatro notas:
+
+  scroll    pasar páginas: la mediana de la latencia por página al dibujar páginas seguidas del pergamino
+            (un PDF SANO de 1000 páginas normales); lo que se siente al desplazarse de forma continua.
+  salto     ir a una zona nueva: la latencia de la primera página (fría), con la cenefa compartida sin
+            cachear todavía; lo que se siente al saltar a otra parte del documento.
+  zoom      ampliar: la latencia de dibujar una página del pergamino a 4000 px (rasterizar a más
+            resolución); quien no escala bien se atasca al hacer zoom.
+  gigante   un documento gigante: la latencia de dibujar la página 1 del abismo (381 km, millones de
+            rectángulos) a 1000 px; desplazarse o ampliar un plano enorme.
+
+No hay oráculo de dibujo: se mide tiempo. Reutiliza arena.comando y la ejecución con tope de memoria.
+
+  python3 medir/interactividad.py {medir|tabla|web} [--lectores ...] [--limite S]
+"""
+import argparse
+import json
+import math
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(__file__))
+import arena  # noqa: E402
+
+RAIZ = arena.RAIZ
+OUT = os.path.join(RAIZ, "out")
+DOCS = os.path.join(RAIZ, "docs")
+RESULTADOS = os.path.join(arena.MEDIR, "interactividad.jsonl")
+LIMITE = 120  # segundos por proceso
+
+PERGAMINO = os.path.join(OUT, "singularidad_pergamino.pdf")
+ABISMO = os.path.join(OUT, "singularidad_abismo.pdf")
+SCROLL_PAGS = list(range(1, 13))   # 12 páginas seguidas en un proceso
+
+# Cada subprueba: (descripción corta, medida, presupuesto bueno->1.0 y malo->0.0 en ms, en escala log).
+SUBPRUEBAS = {
+    "scroll":  ("Pasar páginas (mediana por página, pergamino)", 2.0, 50.0),
+    "salto":   ("Saltar a una zona nueva (primera página fría)", 10.0, 300.0),
+    "zoom":    ("Ampliar (pergamino a 4000 px)", 15.0, 500.0),
+    "gigante": ("Documento gigante (abismo a 1000 px)", 300.0, 15000.0),
+}
+
+
+def nota(ms, bueno, malo):
+    """Latencia (ms) -> nota 0..1 en escala log; None (no dibujó) -> 0."""
+    if ms is None:
+        return 0.0
+    if ms <= bueno:
+        return 1.0
+    if ms >= malo:
+        return 0.0
+    return (math.log(malo) - math.log(ms)) / (math.log(malo) - math.log(bueno))
+
+
+def ejecutar_pasos(cmd, limite):
+    """Lanza cmd, lo corta por tiempo o memoria, y devuelve (estado, pasos) donde pasos es {n: s, 'abrir': s}
+    con el tiempo de reloj de cada paso que emitió el adaptador por la salida estándar."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            cwd=arena.MEDIR, start_new_session=True)
+    salida = []
+    hilo = threading.Thread(target=lambda: salida.extend(
+        proc.stdout.read().decode("utf-8", "replace").splitlines()))
+    hilo.start()
+    cortado = threading.Event()
+    sin_memoria = threading.Event()
+    terminado = threading.Event()
+
+    def cortar():
+        cortado.set()
+        try:
+            os.kill(proc.pid, signal.SIGTERM)
+            for _ in range(30):
+                time.sleep(0.1)
+                if proc.returncode is not None:
+                    return
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def vigilar():
+        while not terminado.wait(0.25):
+            if arena.huella_grupo(proc.pid) > arena.MEMORIA_GB * 2**30:
+                sin_memoria.set()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                return
+
+    reloj = threading.Timer(limite, cortar)
+    threading.Thread(target=vigilar, daemon=True).start()
+    reloj.start()
+    _, estado_proc, _ = os.wait4(proc.pid, 0)
+    terminado.set()
+    reloj.cancel()
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    hilo.join()
+    codigo = os.waitstatus_to_exitcode(estado_proc)
+    pasos = {}
+    for ln in salida:
+        try:
+            d = json.loads(ln)
+        except Exception:
+            continue
+        if d.get("paso") == "abrir" and "s" in d:
+            pasos["abrir"] = d["s"]
+        elif d.get("paso") == "pagina" and "s" in d:
+            pasos[d["n"]] = d["s"]
+    if sin_memoria.is_set():
+        estado = "memoria"
+    elif cortado.is_set():
+        estado = "cuelgue"
+    elif codigo < 0:
+        estado = "cierre"
+    else:
+        estado = "ok"
+    return estado, pasos
+
+
+def limpiar_ppm(prefijo):
+    carpeta, base = os.path.dirname(prefijo), os.path.basename(prefijo)
+    try:
+        for f in os.listdir(carpeta):
+            if f.startswith(base) and f.endswith(".ppm"):
+                os.remove(os.path.join(carpeta, f))
+    except OSError:
+        pass
+
+
+def correr(lector, fichero, paginas, lado, limite):
+    """Un proceso del adaptador a `lado` px; devuelve (estado, pasos)."""
+    lado_previo = arena.LADO
+    arena.LADO = lado
+    prefijo = os.path.join("/tmp", "interact_%s_%d" % (lector, lado))
+    cmd = arena.comando(lector, fichero, prefijo, paginas)
+    arena.LADO = lado_previo
+    if cmd is None:
+        return None, {}
+    estado, pasos = ejecutar_pasos(cmd, limite)
+    limpiar_ppm(prefijo)
+    return estado, pasos
+
+
+def medir_lector(lector, limite):
+    """Las cuatro subpruebas de un lector. Devuelve el registro o None si no está disponible."""
+    reg = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
+           "lector": lector, "limite": limite}
+
+    # scroll + salto: un solo proceso con páginas seguidas del pergamino a 1000 px.
+    estado, pasos = correr(lector, PERGAMINO, SCROLL_PAGS, 1000, limite)
+    if estado is None:
+        return None
+    t = [pasos[n] * 1000 for n in SCROLL_PAGS if pasos.get(n) is not None]
+    reg["scroll_estado"] = estado
+    reg["abrir"] = round(pasos.get("abrir", 0) * 1000, 2) if pasos.get("abrir") is not None else None
+    reg["salto_ms"] = round(t[0], 2) if t else None            # primera página (fría)
+    resto = sorted(t[1:])
+    reg["scroll_ms"] = round(resto[len(resto) // 2], 2) if resto else None   # mediana del resto
+
+    # zoom: pergamino página 1 a 1000 y a 4000 px.
+    e1, p1 = correr(lector, PERGAMINO, [1], 1000, limite)
+    e4, p4 = correr(lector, PERGAMINO, [1], 4000, limite)
+    reg["zoom1000_ms"] = round(p1[1] * 1000, 2) if p1.get(1) is not None else None
+    reg["zoom_ms"] = round(p4[1] * 1000, 2) if p4.get(1) is not None else None
+    reg["zoom_estado"] = e4
+
+    # gigante: abismo página 1 a 1000 px.
+    eg, pg = correr(lector, ABISMO, [1], 1000, limite)
+    reg["gigante_ms"] = round(pg[1] * 1000, 2) if pg.get(1) is not None else None
+    reg["gigante_estado"] = eg
+    return reg
+
+
+def puntuar(reg):
+    """Notas 0..1 de cada subprueba y la media (Interactividad)."""
+    med = {"scroll": reg.get("scroll_ms"), "salto": reg.get("salto_ms"),
+           "zoom": reg.get("zoom_ms"), "gigante": reg.get("gigante_ms")}
+    notas = {k: nota(med[k], SUBPRUEBAS[k][1], SUBPRUEBAS[k][2]) for k in SUBPRUEBAS}
+    return notas, sum(notas.values()) / len(notas)
+
+
+def medir(args):
+    for lector in args.lectores:
+        if not os.path.exists(PERGAMINO):
+            raise SystemExit("falta %s: python3 generar.py pergamino --semilla <la de la ronda>" % PERGAMINO)
+        reg = medir_lector(lector, args.limite)
+        if reg is None:
+            print("%s: no disponible" % lector, file=sys.stderr)
+            continue
+        with open(RESULTADOS, "a") as f:
+            f.write(json.dumps(reg, ensure_ascii=False) + "\n")
+        notas, inter = puntuar(reg)
+        print("%-16s inter=%4.2f  scroll=%-8s salto=%-8s zoom=%-9s gigante=%-10s" % (
+            lector, inter,
+            _ms(reg["scroll_ms"]), _ms(reg["salto_ms"]), _ms(reg["zoom_ms"]), _ms(reg["gigante_ms"])),
+            flush=True)
+
+
+def _ms(v):
+    return "%.0fms" % v if isinstance(v, (int, float)) else "-"
+
+
+def ultimos():
+    if not os.path.exists(RESULTADOS):
+        return {}
+    out = {}
+    for l in open(RESULTADOS):
+        r = json.loads(l)
+        out[r["lector"]] = r
+    return out
+
+
+def tabla(_args):
+    datos = ultimos()
+    if not datos:
+        raise SystemExit("no hay %s: python3 medir/interactividad.py medir" % RESULTADOS)
+    filas = []
+    for l in arena.LECTORES:
+        if l not in datos:
+            continue
+        notas, inter = puntuar(datos[l])
+        filas.append((inter, l, datos[l], notas))
+    filas.sort(reverse=True)
+    print("  Interactividad (media de 4 notas 0..1; latencias en ms)\n")
+    print("  %-16s %5s | %-9s %-9s %-9s %-9s" % ("lector", "INTER", "scroll", "salto", "zoom", "gigante"))
+    for inter, l, r, notas in filas:
+        print("  %-16s %5.2f | %-9s %-9s %-9s %-9s" % (
+            l, inter, _ms(r["scroll_ms"]), _ms(r["salto_ms"]), _ms(r["zoom_ms"]), _ms(r["gigante_ms"])))
+
+
+def web(_args):
+    """Vuelca docs/interactividad.js (window.ARENA_INTERACTIVIDAD)."""
+    datos = ultimos()
+    if not datos:
+        raise SystemExit("no hay resultados: python3 medir/interactividad.py medir")
+    reg_nombres = arena.ultimos()
+    subpruebas = [{"id": k, "desc": SUBPRUEBAS[k][0], "bueno": SUBPRUEBAS[k][1], "malo": SUBPRUEBAS[k][2]}
+                  for k in SUBPRUEBAS]
+    lectores, resultados = [], {}
+    for l in arena.LECTORES:
+        if l not in datos:
+            continue
+        r = datos[l]
+        notas, inter = puntuar(r)
+        lectores.append({"id": l, "nombre": arena.nombre_motor(reg_nombres, l) or l, "nota": arena.LECTORES.get(l),
+                         "autor": arena.AUTORES.get(l), "emoji": arena.EMOJI.get(l)})
+        resultados[l] = {
+            "inter": round(inter, 4),
+            "ms": {k: r.get(k + "_ms") for k in SUBPRUEBAS},
+            "notas": {k: round(notas[k], 4) for k in SUBPRUEBAS},
+            "abrir": r.get("abrir"), "zoom1000": r.get("zoom1000_ms"),
+            "estados": {"scroll": r.get("scroll_estado"), "zoom": r.get("zoom_estado"), "gigante": r.get("gigante_estado")},
+        }
+    salida = {"generado": max((r["fecha"] for r in datos.values()), default="")[:10], "maquina": arena.maquina(),
+              "repo": arena.REPO, "limite": LIMITE, "memoria_gb": arena.MEMORIA_GB,
+              "subpruebas": subpruebas, "lectores": lectores, "resultados": resultados}
+    with open(os.path.join(DOCS, "interactividad.js"), "w") as f:
+        f.write("// Generado por medir/interactividad.py web: no editar a mano.\nwindow.ARENA_INTERACTIVIDAD = ")
+        json.dump(salida, f, ensure_ascii=False, indent=1)
+        f.write(";\n")
+    print("docs/interactividad.js: %d lectores, %d subpruebas" % (len(lectores), len(subpruebas)))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="orden", required=True)
+    m = sub.add_parser("medir")
+    m.add_argument("--lectores", nargs="+", default=[l for l in arena.LECTORES if l not in arena.SIN_MEDIR])
+    m.add_argument("--limite", type=float, default=LIMITE)
+    m.set_defaults(func=medir)
+    t = sub.add_parser("tabla")
+    t.set_defaults(func=tabla)
+    w = sub.add_parser("web")
+    w.set_defaults(func=web)
+    args = ap.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

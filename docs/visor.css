@@ -176,6 +176,9 @@ td.mejor .barra i { background: var(--mejor); }
 .radar-leg li.atenuado { opacity: 0.35; }
 .radar-leg li.tachado { opacity: 0.5; text-decoration: line-through; text-decoration-color: var(--suave); }
 .radar-leg li.tachado i { opacity: 0.4; }
+.it-bien { background: rgba(70, 180, 90, 0.22); }
+.it-medio { background: rgba(220, 165, 40, 0.22); }
+.it-mal { background: rgba(220, 80, 70, 0.22); }
 .radar-leg i { width: 13px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
 .radar-leg span { color: var(--suave); font-weight: 650; }
 
