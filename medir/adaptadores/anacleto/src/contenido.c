@@ -2519,6 +2519,8 @@ static void form_saltado(Interprete *it, const uint8_t *datos, int datos_libres,
     if (it->disp->grupo_fin) it->disp->grupo_fin(it->ctx);
 }
 
+static inline double escala_disp_de(const Interprete *it);
+
 static void hacer_xobject(Interprete *it, const char *nombre) {
     if (it->disp->saltando && it->disp->saltando(it->ctx)) return;
     if (it->oc_oculto > 0) return;
@@ -2551,6 +2553,8 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
             memset(&im, 0, sizeof im);
             im.objeto = xo;
             im.matriz = it->estado.ctm;
+            im.color = it->estado.relleno;
+            im.opacidad = it->estado.opacidad_r;
             Clip clip = clip_actual(it);
             it->disp->imagen(it->ctx, &im, &clip);
             if (grupo) it->disp->grupo_fin(it->ctx);
@@ -2691,26 +2695,31 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
                it->disp->grupo_inicio && it->disp->grupo_fin &&
                !dget(it, rec, "ExtGState")) {
         // Form puro (sin /Group) con estado neutro: se ofrece al dispositivo
-        // como grupo aislado cacheable. Si su caché lo tiene, saltando() lo
-        // dice y se evita interpretar el contenido entero.
-        Grupo gr;
-        memset(&gr, 0, sizeof gr);
-        gr.aislado = 1;
-        gr.objeto = xo;
-        gr.bbox_local = caja;
-        gr.hay_bbox_local = 1;
-        gr.ctm_local = e->ctm;
-        gr.caja = rect_transforma(e->ctm, caja);
-        gr.fusion = "Normal";
-        gr.alfa = 1.0;
-        it->disp->grupo_inicio(it->ctx, &gr);
-        grupo = 1;
-        it->estado.opacidad_r = 1.0;
-        it->estado.opacidad_t = 1.0;
-        it->estado.fusion = "Normal";
-        if (it->disp->saltando && it->disp->saltando(it->ctx)) {
-            form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
-            return;
+        // como grupo aislado cacheable si su área en píxeles cabe en 2048x2048.
+        // En zoom 4000 px se dibuja directo sin lienzo fuera de pantalla.
+        Rect caja_pag = rect_transforma(e->ctm, caja);
+        double esc_d = escala_disp_de(it);
+        double px_area = (caja_pag.x1 - caja_pag.x0) * (caja_pag.y1 - caja_pag.y0) * esc_d * esc_d;
+        if (px_area > 0.0 && px_area <= 4194304.0) {
+            Grupo gr;
+            memset(&gr, 0, sizeof gr);
+            gr.aislado = 1;
+            gr.objeto = xo;
+            gr.bbox_local = caja;
+            gr.hay_bbox_local = 1;
+            gr.ctm_local = e->ctm;
+            gr.caja = caja_pag;
+            gr.fusion = "Normal";
+            gr.alfa = 1.0;
+            it->disp->grupo_inicio(it->ctx, &gr);
+            grupo = 1;
+            it->estado.opacidad_r = 1.0;
+            it->estado.opacidad_t = 1.0;
+            it->estado.fusion = "Normal";
+            if (it->disp->saltando && it->disp->saltando(it->ctx)) {
+                form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
+                return;
+            }
         }
     }
 
@@ -2825,6 +2834,8 @@ static int imagen_inline(Interprete *it, Lexico *l) {
         im.filtro = filtro;
         im.con_mascara = con_mascara;
         im.matriz = it->estado.ctm;
+        im.color = it->estado.relleno;
+        im.opacidad = it->estado.opacidad_r;
         Clip clip = clip_actual(it);
         it->disp->imagen(it->ctx, &im, &clip);
         if (grupo) it->disp->grupo_fin(it->ctx);
@@ -4455,8 +4466,11 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
             continue;
         }
         if (en_comentario) {
-            if (c == '\n' || c == '\r') en_comentario = 0;
-            i++;
+            while (i < fin && d[i] != '\n' && d[i] != '\r') i++;
+            if (i < fin) {
+                en_comentario = 0;
+                i++;
+            }
             continue;
         }
         if (en_cadena) {
@@ -4464,12 +4478,19 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
             else if (c == '\\') escapa = 1;
             else if (c == '(') nivel++;
             else if (c == ')' && --nivel <= 0) en_cadena = 0;
+            else {
+                while (i < fin && d[i] != ')' && d[i] != '(' && d[i] != '\\') i++;
+                continue;
+            }
             i++;
             continue;
         }
         if (en_hex) {
-            if (c == '>') en_hex = 0;
-            i++;
+            while (i < fin && d[i] != '>') i++;
+            if (i < fin) {
+                en_hex = 0;
+                i++;
+            }
             continue;
         }
         if (ES_ESPACIO[c]) {
@@ -4592,20 +4613,33 @@ static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t 
     return 1;
 }
 
+static int bloque_pon_color(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
+    if (b->n_cmds > 0 && b->cmds[b->n_cmds - 1].op == op) {
+        CmdRapido *prev = &b->cmds[b->n_cmds - 1];
+        prev->n_v = (uint8_t)n_v;
+        for (int i = 0; i < n_v; i++) prev->v[i] = v[i];
+        return 1;
+    }
+    return bloque_pon(b, op, n_v, v, ops);
+}
+
 // Si el camino en curso es solo un rectángulo y su área en píxeles es
-// despreciable, sustituye el relleno por CR_NADA: en reproduce() limpia el
-// camino sin pintar si de verdad era solo ese rectángulo, y pinta normal si
-// venía un camino abierto de un tramo anterior (que no se puede saber aquí,
-// porque los tramos se analizan en paralelo). La suma de operaciones no cambia
-// (5 del re + 1 del relleno). El área se mide transformada por la CTM: un
-// rectángulo diminuto en espacio de usuario puede ser enorme en página.
-static int rect_insignificante(Bloque *b, const Instantanea *s, int camino_n, int regla) {
+// despreciable, descarta el CR_RECT directamente cuando sabemos seguro que el
+// camino estaba vacío antes de este `re`, o lo sustituye por CR_NADA si venía
+// de otro tramo. La suma de operaciones no cambia (5 del re + 1 del relleno).
+static int rect_insignificante(Bloque *b, const Instantanea *s, int camino_n,
+                               int camino_seguro, int regla) {
     if (camino_n != 5 || s->hay_w || b->n_cmds == 0) return 0;
     const CmdRapido *r = &b->cmds[b->n_cmds - 1];
     if (r->op != CR_RECT) return 0;
     double det = s->ctm.a * s->ctm.d - s->ctm.b * s->ctm.c;
     double area = fabs(r->v[2] * r->v[3] * det) * s->escala_disp * s->escala_disp;
     if (!(area <= 1e-6)) return 0;
+    if (camino_seguro) {
+        b->n_cmds--;
+        b->total_ops += 1;
+        return 1;
+    }
     double v = (double)regla;
     if (!bloque_pon(b, CR_NADA, 1, &v, 1)) return 0;
     b->total_ops += 1;
@@ -4624,6 +4658,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
     size_t nom_ini = 0, nom_fin = 0;
     int fijado_r = 0, fijado_t = 0;
     int camino_n = s->hay_camino ? 1 : 0;  // 1: nunca 5 si el camino venía abierto
+    int camino_seguro = 0;                 // 1 tras cerrar/pintar un camino en este tramo
     Matriz tm = s->tm, tlm = s->tlm;
     double tam = s->tam_fuente;
     for (;;) {
@@ -4710,18 +4745,20 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
         }
         if (on == 2 && op[0] == 'f' && op[1] == '*') {
             if (nn != 0) return 1;
-            if (rect_insignificante(b, s, camino_n, 1)) {
+            if (rect_insignificante(b, s, camino_n, camino_seguro, 1)) {
                 camino_n = 0;
+                camino_seguro = 1;
                 continue;
             }
             if (!bloque_pon(b, CR_FILL_PAR, 0, NULL, 1)) return 1;
             b->total_ops += 1;
             camino_n = 0;
+            camino_seguro = 1;
             continue;
         }
         if (on == 2 && op[0] == 'r' && op[1] == 'g') {
             if (nn != 3) return 1;
-            if (!bloque_pon(b, CR_COLOR_R, 3, nums, 4)) return 1;
+            if (!bloque_pon_color(b, CR_COLOR_R, 3, nums, 4)) return 1;
             b->total_ops += 4;
             fijado_r = 1;
             nn = 0;
@@ -4729,7 +4766,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
         }
         if (on == 2 && op[0] == 'R' && op[1] == 'G') {
             if (nn != 3) return 1;
-            if (!bloque_pon(b, CR_COLOR_T, 3, nums, 4)) return 1;
+            if (!bloque_pon_color(b, CR_COLOR_T, 3, nums, 4)) return 1;
             b->total_ops += 4;
             fijado_t = 1;
             nn = 0;
@@ -4740,7 +4777,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             if (nn != 3) return 1;
             if (fijado_r < 0) return 1;  // tras g/G el espacio ya no es de fiar
             if (fijado_r == 0) b->req_esp_r = 1;
-            if (!bloque_pon(b, CR_COLOR_R, 3, nums, 4)) return 1;
+            if (!bloque_pon_color(b, CR_COLOR_R, 3, nums, 4)) return 1;
             b->total_ops += 4;
             nn = 0;
             continue;
@@ -4750,7 +4787,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             if (nn != 3) return 1;
             if (fijado_t < 0) return 1;  // tras g/G el espacio ya no es de fiar
             if (fijado_t == 0) b->req_esp_t = 1;
-            if (!bloque_pon(b, CR_COLOR_T, 3, nums, 4)) return 1;
+            if (!bloque_pon_color(b, CR_COLOR_T, 3, nums, 4)) return 1;
             b->total_ops += 4;
             nn = 0;
             continue;
@@ -4775,42 +4812,47 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             case 'f':
             case 'F':
                 if (nn != 0) return 1;
-                if (rect_insignificante(b, s, camino_n, 0)) {
+                if (rect_insignificante(b, s, camino_n, camino_seguro, 0)) {
                     camino_n = 0;
+                    camino_seguro = 1;
                     continue;
                 }
                 if (!bloque_pon(b, CR_FILL, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
+                camino_seguro = 1;
                 continue;
             case 'S':
                 if (nn != 0) return 1;
                 if (!bloque_pon(b, CR_STROKE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
+                camino_seguro = 1;
                 continue;
             case 's':
                 if (nn != 0) return 1;
                 if (!bloque_pon(b, CR_STROKE_CLOSE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
+                camino_seguro = 1;
                 continue;
             case 'n':
                 if (nn != 0) return 1;
                 if (!bloque_pon(b, CR_ENDPATH, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
+                camino_seguro = 1;
                 continue;
             case 'g':
                 if (nn != 1) return 1;
-                if (!bloque_pon(b, CR_COLOR_R, 1, nums, 2)) return 1;
+                if (!bloque_pon_color(b, CR_COLOR_R, 1, nums, 2)) return 1;
                 b->total_ops += 2;
                 fijado_r = -1;
                 nn = 0;
                 continue;
             case 'G':
                 if (nn != 1) return 1;
-                if (!bloque_pon(b, CR_COLOR_T, 1, nums, 2)) return 1;
+                if (!bloque_pon_color(b, CR_COLOR_T, 1, nums, 2)) return 1;
                 b->total_ops += 2;
                 fijado_t = -1;
                 nn = 0;

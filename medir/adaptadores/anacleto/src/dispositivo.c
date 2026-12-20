@@ -965,6 +965,47 @@ static void textura_componer_afin(DispositivoAnacleto *d, const uint8_t *datos,
     if (w <= 0 || h <= 0) return;
     int dx0 = (int)floor(area.x0 - d->origen.x);
     int dy0 = (int)floor(area.y0 - d->origen.y);
+    // Ruta rápida 1:1 alineada a ejes (p. ej. la cenefa compartida de pergamino):
+    // evita el búfer intermedio, el muestreo bilineal y los píxeles transparentes.
+    if (modo == TRANS_NORMAL && alfa >= 0.999f && !mascara &&
+        fabs(m_local_dev.b) < 1e-6 && fabs(m_local_dev.c) < 1e-6 &&
+        m_local_dev.a > 0.0 && tw == w && th == h) {
+        double x_a = m_local_dev.a * bbox_local.x0 + m_local_dev.e;
+        double x_b = m_local_dev.a * bbox_local.x1 + m_local_dev.e;
+        double y_a = m_local_dev.d * bbox_local.y0 + m_local_dev.f;
+        double y_b = m_local_dev.d * bbox_local.y1 + m_local_dev.f;
+        int flip_y = m_local_dev.d < 0.0;
+        if (fabs(x_a - area.x0) < 0.05 && fabs(x_b - area.x1) < 0.05 &&
+            fabs((flip_y ? y_b : y_a) - area.y0) < 0.05 &&
+            fabs((flip_y ? y_a : y_b) - area.y1) < 0.05) {
+            int fy0 = dy0 < 0 ? -dy0 : 0;
+            int fy1 = dy0 + h > destino.alto ? destino.alto - dy0 : h;
+            int fx0 = dx0 < 0 ? -dx0 : 0;
+            int fx1 = dx0 + w > destino.ancho ? destino.ancho - dx0 : w;
+            for (int fy = fy0; fy < fy1; fy++) {
+                int sy = flip_y ? (th - 1 - fy) : fy;
+                const uint8_t *sr = datos + (size_t)sy * (size_t)tpaso;
+                uint8_t *dr = destino.datos + (size_t)(dy0 + fy) * (size_t)destino.zancada;
+                for (int fx = fx0; fx < fx1; fx++) {
+                    const uint8_t *s = sr + (size_t)fx * 4;
+                    unsigned sa = s[3];
+                    if (sa == 0u) continue;
+                    uint8_t *dst = dr + (size_t)(dx0 + fx) * 4;
+                    if (sa == 255u) {
+                        memcpy(dst, s, 4);
+                    } else {
+                        unsigned inv = 255u - sa;
+                        for (int c = 0; c < 4; c++) {
+                            unsigned t = (unsigned)dst[c] * inv + 128u;
+                            unsigned v = (unsigned)s[c] + ((t + (t >> 8)) >> 8);
+                            dst[c] = (uint8_t)(v > 255u ? 255u : v);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+    }
     uint8_t tmp_pila[4096 * 4];
     uint8_t *tmp;
     int tmp_en_pila = (size_t)w * (size_t)h <= 4096;
@@ -3034,7 +3075,9 @@ static void imagen_inline(DispositivoAnacleto *d, Estado *e, const ImagenPintada
     fi.espacio = fi.componentes == 3 ? IM_ESPACIO_RGB
                  : (fi.componentes == 4 ? IM_ESPACIO_CMYK : IM_ESPACIO_GRAY);
     fi.mascara = im->con_mascara;
-    fi.relleno = e->relleno;
+    fi.relleno = (im->color.a > 0.0f || im->opacidad > 0.0)
+                     ? color_con_alfa(im->color, im->opacidad)
+                     : color_con_alfa(e->relleno, e->opacidad_relleno);
     fi.datos = im->datos;
     fi.n_datos = im->n_datos;
     if (im->filtro) {
@@ -3177,8 +3220,10 @@ static void imagen(void *base, const ImagenPintada *im, const Clip *clip) {
         Matriz m_l = matriz_mul(m_dev, traslacion(-d->origen.x, -d->origen.y));
         Rect ra = rect_trasladar(area, -d->origen.x, -d->origen.y);
         if (!intentar_flate_rgb8_directo(d, im->objeto, m_l, ra)) {
-            AEstado estado = imagen_dibujar_color(d->doc, im->objeto, d->destino, m_l, ra,
-                                                  color_con_alfa(e->relleno, e->opacidad_relleno));
+            Color col_mask = (im->color.a > 0.0f || im->opacidad > 0.0)
+                                 ? color_con_alfa(im->color, im->opacidad)
+                                 : color_con_alfa(e->relleno, e->opacidad_relleno);
+            AEstado estado = imagen_dibujar_color(d->doc, im->objeto, d->destino, m_l, ra, col_mask);
             anotar_error(d, estado, "imagen");
         }
     } else {

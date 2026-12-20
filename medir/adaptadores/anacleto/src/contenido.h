@@ -89,6 +89,8 @@ typedef struct {
     const char *filtro;       // filtro inline ("Fl", "AHx"...) o NULL
     int con_mascara;          // /IM true
     Matriz matriz;            // cuadrado unidad -> página
+    Color color;              // color de relleno para /ImageMask
+    double opacidad;          // opacidad de relleno (/ca) para /ImageMask
 } ImagenPintada;
 
 typedef struct {
