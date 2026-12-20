@@ -3,6 +3,7 @@
 
 const A = window.ARENA;
 const E = window.ARENA_ESTABILIDAD || null;
+const C = window.ARENA_CONFORMIDAD || null;
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -440,6 +441,59 @@ function seccionEstabilidad() {
     ${fallos}`;
 }
 
+// ------------------------------------------------------------------ conformidad
+
+function celdaConf(c) {
+  if (!c) return '<td></td>';
+  if (c.clase === 'bien') return `<td class="est-ok" title="dibuja la feature · dif ${c.dif}">✓</td>`;
+  if (c.clase === 'mal') return `<td class="est-aviso" title="color erróneo: dibujó rgb(${(c.medio || []).join(', ')}) · dif ${c.dif}">✕</td>`;
+  if (c.clase === 'sin_salida') return `<td class="est-aviso" title="no dibuja nada (error al abrir o dibujar)">–</td>`;
+  const s = c.clase === 'cuelgue' ? '∞' : c.clase === 'memoria' ? 'RAM' : '✕';
+  return `<td class="est-cierre" title="${esc(c.clase)}">${s}</td>`;
+}
+
+function seccionConformidad() {
+  const ls = visibles().filter(a => C.lectores.some(l => l.id === a.id)).map(a => C.lectores.find(l => l.id === a.id));
+  const grupos = [];
+  C.pruebas.forEach(p => {
+    const u = grupos[grupos.length - 1];
+    if (u && u.cat === p.categoria) u.pruebas.push(p); else grupos.push({ cat: p.categoria, pruebas: [p] });
+  });
+  const bien = l => C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
+  const tot = C.pruebas.length;
+  const ordenados = ls.slice().sort((a, b) => bien(b) - bien(a) || a.nombre.localeCompare(b.nombre, 'es'));
+  const filas = ordenados.map(l => `<tr>
+      <td class="izq lector fija">${conAutor(l)}</td>
+      <td class="bien">${bien(l)}/${tot}</td>
+      ${C.pruebas.map(p => celdaConf((C.resultados[l.id] || {})[p.id])).join('')}
+    </tr>`).join('');
+  const cab1 = grupos.map(g => `<th scope="colgroup" colspan="${g.pruebas.length}" class="centro est-cat">${esc(g.cat)}</th>`).join('');
+  const cab2 = C.pruebas.map(p => `<th scope="col" class="est-col"><span title="${esc(p.desc)} · objetivo rgb(${p.objetivo.join(', ')})">${esc(p.id)}</span></th>`).join('');
+  return `
+    <h1>Conformidad</h1>
+    <p class="meta">${esc(C.generado)} · ${esc(C.maquina)}</p>
+    <div class="entrada">
+      <p>Un motor puede ser rapidísimo y aguantarlo todo y aun así entender solo un rincón del ISO 32000. Aquí cada lector recibe PDFs <strong>válidos y minúsculos</strong>, cada uno con UNA sola feature del estándar: un filtro de stream (LZW, ASCII85…), un espacio de color (Separation, DeviceN, Indexed…), un sombreado, una imagen en línea, un patrón… Se premia la <strong>amplitud</strong>: cuántas features dibuja de verdad. Es lo que separa a un motor de 20 años de uno escrito en un día, aunque los dos corran rápido y no se caigan.</p>
+      <p>La respuesta correcta se sabe por construcción, sin ningún motor de oráculo: cada prueba está hecha para que la página salga de un color liso conocido. Si el motor soporta la feature, sale ese color; si no, la deja en blanco, la dibuja mal o da error. Pasa el ratón por una celda para ver qué color salió.</p>
+    </div>
+    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
+      <thead>
+        <tr>
+          <th scope="col" rowspan="2" class="izq fija">Lector</th>
+          <th scope="col" rowspan="2">Conforme</th>
+          ${cab1}
+        </tr>
+        <tr>${cab2}</tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table></div>` : sinLectores()}
+    <ul class="leyenda">
+      <li><span class="est-ok">✓</span> dibuja la feature</li>
+      <li><span class="est-aviso">✕</span> color erróneo (casi siempre la deja en blanco: no la soporta) · <span class="est-aviso">–</span> no dibuja nada</li>
+      <li><span class="est-cierre">∞ / RAM / ✕</span> se cuelga, se queda sin memoria o se cae · pasa el ratón por una celda para el detalle</li>
+    </ul>`;
+}
+
 // ------------------------------------------------------------------ barra lateral y navegación
 
 function pintarLateral() {
@@ -449,6 +503,7 @@ function pintarLateral() {
     <a href="#resumen">Resumen</a>
     <a href="#dibujos">Lo que dibuja cada uno</a>
     ${E ? '<a href="#estabilidad">Estabilidad</a>' : ''}
+    ${C ? '<a href="#conformidad">Conformidad</a>' : ''}
     <span class="grupo">Pruebas</span>
     ${A.pruebas.map(p => `<a class="sub" href="#${p.id}">${p.id}</a>`).join('')}
     <span class="grupo">Más</span>
@@ -463,6 +518,7 @@ function seccionActual() {
   const h = decodeURIComponent(location.hash.slice(1));
   const base = h.split('-')[0];
   if (base === 'estabilidad' && E) return base;
+  if (base === 'conformidad' && C) return base;
   if (['resumen', 'dibujos', 'metodo'].includes(base)) return base;
   return A.pruebas.some(p => p.id === base) ? base : 'resumen';
 }
@@ -474,12 +530,13 @@ function pintar(volverArriba = false) {
   main.innerHTML = sec === 'dibujos' ? seccionDibujos()
     : sec === 'metodo' ? seccionMetodo()
     : sec === 'estabilidad' ? seccionEstabilidad()
+    : sec === 'conformidad' ? seccionConformidad()
     : p ? seccionPrueba(p) : seccionResumen();
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : 'Resultados'} · PDF arena`;
+  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : sec === 'conformidad' ? 'Conformidad' : 'Resultados'} · PDF arena`;
   if (volverArriba) {
     const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
     if (ancla) ancla.scrollIntoView();
