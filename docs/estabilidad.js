@@ -196,7 +196,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 1.5.1",
+   "nombre": "BoquitaPDF 1.6.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null,
@@ -2038,58 +2038,6 @@ window.ARENA_ESTABILIDAD = {
   },
   "boquitapdf": {
    "arbol_ciclo": {
-    "estado": "cuelgue",
-    "senal": null,
-    "sanitizer": false,
-    "real": 45.003,
-    "stderr": "",
-    "asan": {
-     "estado": "cuelgue",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "arbol_hondo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.054,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "prev_bucle": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.002,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "xrefstm_bucle": {
-    "estado": "cuelgue",
-    "senal": null,
-    "sanitizer": false,
-    "real": 45.006,
-    "stderr": "",
-    "asan": {
-     "estado": "cuelgue",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "indice_desborde": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
@@ -2102,11 +2050,63 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
-   "longitud_enorme": {
+   "arbol_hondo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.061,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "prev_bucle": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.003,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "xrefstm_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
     "real": 0.004,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "indice_desborde": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.002,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "longitud_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.003,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2145,7 +2145,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.258,
+    "real": 1.257,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2158,7 +2158,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2184,7 +2184,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 2.639,
+    "real": 1.991,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2197,7 +2197,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2223,7 +2223,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.014,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2262,7 +2262,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.011,
+    "real": 0.013,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3952,96 +3952,24 @@ window.ARENA_ESTABILIDAD = {
    "normal": {
     "n": 150,
     "cuenta": {
-     "aguanta": 146,
+     "aguanta": 150,
      "cierre": 0,
-     "cuelgue": 4,
+     "cuelgue": 0,
      "memoria": 0,
      "sanitizer": 0
     },
-    "peores": [
-     {
-      "fichero": "fuzz_fuente_0149.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_imagen_0041.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_objstm_0095.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_objstm_0113.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     }
-    ]
+    "peores": []
    },
    "asan": {
     "n": 150,
     "cuenta": {
-     "aguanta": 144,
-     "cierre": 2,
-     "cuelgue": 4,
+     "aguanta": 150,
+     "cierre": 0,
+     "cuelgue": 0,
      "memoria": 0,
-     "sanitizer": 2
+     "sanitizer": 0
     },
-    "peores": [
-     {
-      "fichero": "fuzz_basico_0026.pdf",
-      "estado": "cierre",
-      "senal": "SIGABRT",
-      "sanitizer": true,
-      "detalle": "./lectores-asan/boquitapdf/_deps/boquitapdf-src/src/pgb_pdf.c:531:44: runtime error: -1e+308 is outside the range of representable values of type 'int'"
-     },
-     {
-      "fichero": "fuzz_fuente_0149.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_imagen_0041.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_imagen_0057.pdf",
-      "estado": "cierre",
-      "senal": "SIGABRT",
-      "sanitizer": true,
-      "detalle": "    #2 0x0001049308f0 in pgb_parse_obj_at pgb_pdf.c:361"
-     },
-     {
-      "fichero": "fuzz_objstm_0095.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     },
-     {
-      "fichero": "fuzz_objstm_0113.pdf",
-      "estado": "cuelgue",
-      "senal": null,
-      "sanitizer": false,
-      "detalle": ""
-     }
-    ]
+    "peores": []
    }
   },
   "quijote": {
@@ -4224,7 +4152,7 @@ window.ARENA_ESTABILIDAD = {
   "pdfjs": "Se cuelga con la bomba de descompresión (bomba_flate) y con los 200.000 recortes anidados (clip_hondo).",
   "laminapdf": "Se cuelga con la bomba de descompresión (bomba_flate): guarda el flujo entero en vez de leerlo poco a poco. Se cae (SIGSEGV; ASan: stack-overflow en cmap.cpp:24) con un CMap de millones de llaves `{`, porque el lexer recursiona una vez por llave (caso dirigido cmap_enorme). Bajo UBSan, un /Index de xref con la suma desbordada da comportamiento indefinido en document.cpp:521 (indice_signo).",
   "kret-pdf-engine": "Aguanta los 18 casos en caja negra. Bajo ASan/UBSan, un xref stream con un /Index cuya suma first+cnt desborda int64 esquiva el guarda >INT_MAX y lleva a una escritura fuera del array xref (caso dirigido indice_signo); UBSan aborta en el desbordamiento con signo, bp_pdf.c:1829. En release pasa callada.",
-  "boquitapdf": "Se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y cuando /XRefStm y /Prev se apuntan en bucle (xrefstm_bucle; es el fallo ya señalado al revisar su PR, confirmado en vivo). En el fuzzing, cuatro cuelgues más con imágenes y object streams mutados. Bajo UBSan, comportamiento indefinido al parsear números: parse_xref_at convierte -1e308 a int (pgb_pdf.c:531) y parse_obj_depth desborda un entero con signo (pgb_pdf.c:315).",
+  "boquitapdf": "La v1.6.0 (PR n.º 27) aguanta los 18 casos y el fuzzing (150/150) limpio bajo ASan/UBSan: corrige los cuelgues de arbol_ciclo y xrefstm_bucle y el comportamiento indefinido de parse_xref_at/parse_obj_depth que tenía la v1.5.1. Quedan fallos solo alcanzables con entradas a medida que no están en el corpus: una lectura fuera de límites en el parser CFF cuando los offsets del INDEX no son monótonos (FontFile3 malicioso), y los del intérprete PostScript (tpool[18], reg[64], eval_prefix_to_pc). Solo debe abrir los PDFs de la arena.",
   "quijote": "Aguanta los 18 casos estructurales. Bajo UBSan, el fuzzing destapa comportamiento indefinido al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280).",
   "churro": "Se cuelga con un ciclo en el árbol de páginas (arbol_ciclo).",
   "anacleto": "Se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB: su JIT ARM64 no comprueba el alcance de los saltos (caso dirigido funcion_enorme). Además, bajo UBSan, el fuzzing destapa comportamiento indefinido al reparar la tabla de referencias: convierte 1e308 a unsigned long (pdf.c:2087).",

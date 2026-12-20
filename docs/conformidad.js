@@ -424,7 +424,7 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 1.5.1",
+   "nombre": "BoquitaPDF 1.6.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null
@@ -4109,12 +4109,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "filtro_ascii85": {
-    "clase": "mal",
-    "dif": 158.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     40,
+     180,
+     70
     ]
    },
    "filtro_rle": {
@@ -4127,12 +4127,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "filtro_lzw": {
-    "clase": "mal",
-    "dif": 118.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     150,
+     60,
+     200
     ]
    },
    "filtro_flate_pred": {
@@ -4145,66 +4145,66 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "filtro_ccitt": {
-    "clase": "mal",
-    "dif": 155.0,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     30,
+     160,
+     110
     ]
    },
    "filtro_dct": {
-    "clase": "mal",
-    "dif": 53.6,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     46,
-     46,
-     46
+     100,
+     100,
+     100
     ]
    },
    "color_separation": {
-    "clase": "mal",
-    "dif": 131.7,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     230,
+     120,
+     20
     ]
    },
    "color_devicen": {
-    "clase": "mal",
-    "dif": 113.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     0,
-     0,
-     0
+     20,
+     160,
+     160
     ]
    },
    "color_indexed": {
-    "clase": "mal",
-    "dif": 108.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     200,
+     200,
+     40
     ]
    },
    "color_lab": {
-    "clase": "mal",
-    "dif": 133.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     0,
-     0
+     145,
+     145,
+     145
     ]
    },
    "sombra_axial": {
-    "clase": "mal",
-    "dif": 131.7,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     180,
+     70,
+     120
     ]
    },
    "sombra_radial": {
@@ -4217,12 +4217,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "patron_sombreado": {
-    "clase": "mal",
-    "dif": 118.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     120,
+     200,
+     90
     ]
    },
    "sombra_type1": {
@@ -4235,12 +4235,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "sombra_type4": {
-    "clase": "mal",
-    "dif": 121.7,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     120,
+     80,
+     200
     ]
    },
    "sombra_type5": {
@@ -4253,21 +4253,21 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "sombra_type6": {
-    "clase": "mal",
-    "dif": 145.0,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     200,
+     90,
+     40
     ]
    },
    "sombra_type7": {
-    "clase": "mal",
-    "dif": 125.0,
+    "clase": "bien",
+    "dif": 0.1,
     "medio": [
-     255,
-     255,
-     255
+     150,
+     70,
+     170
     ]
    },
    "trans_alpha": {
@@ -4307,66 +4307,66 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "fuente_type3": {
-    "clase": "mal",
-    "dif": 115.5,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     212,
-     237,
-     237
+     20,
+     160,
+     160
     ]
    },
    "fuente_truetype": {
-    "clase": "mal",
-    "dif": 107.4,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     250,
      230,
-     212
+     120,
+     20
     ]
    },
    "fuente_type0": {
-    "clase": "mal",
-    "dif": 155.0,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     120,
+     20,
+     160
     ]
    },
    "fuente_cff": {
-    "clase": "mal",
-    "dif": 110.1,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     215,
-     230,
-     245
+     40,
+     120,
+     200
     ]
    },
    "fuente_type1": {
-    "clase": "mal",
-    "dif": 126.4,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     237,
-     230,
-     212
+     160,
+     120,
+     20
     ]
    },
    "capa_oculta": {
-    "clase": "mal",
-    "dif": 158.3,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     0,
-     0,
-     255
+     220,
+     40,
+     40
     ]
    },
    "imagen_inline": {
-    "clase": "mal",
-    "dif": 115.0,
+    "clase": "bien",
+    "dif": 0.0,
     "medio": [
-     255,
-     255,
-     255
+     240,
+     150,
+     30
     ]
    },
    "form_xobject": {

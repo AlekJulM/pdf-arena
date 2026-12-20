@@ -118,7 +118,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 1.5.1",
+   "nombre": "BoquitaPDF 1.6.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null
@@ -460,21 +460,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "boquitapdf": {
-   "inter": 0.7158,
+   "inter": 0.8925,
    "ms": {
-    "scroll": 5.3,
-    "salto": 9.19,
-    "zoom": 119.19,
-    "gigante": 775.49
+    "scroll": 1.89,
+    "salto": 3.96,
+    "zoom": 25.28,
+    "gigante": 901.1
    },
    "notas": {
-    "scroll": 0.6972,
+    "scroll": 1.0,
     "salto": 1.0,
-    "zoom": 0.4089,
-    "gigante": 0.7572
+    "zoom": 0.8511,
+    "gigante": 0.7189
    },
-   "abrir": 0.68,
-   "zoom1000": 9.59,
+   "abrir": 0.74,
+   "zoom1000": 4.04,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
