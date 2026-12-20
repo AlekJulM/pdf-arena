@@ -131,6 +131,27 @@ const confBien = l => {
   return C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
 };
 
+// Mini radar (triángulo) de los tres ejes: R arriba, E abajo-izquierda, C abajo-derecha. r/e/c en 0..1.
+function miniRadar(r, e, c) {
+  const cx = 60, cy = 48, R = 34, s = 0.866;
+  const V = { rend: [0, -1], estab: [-s, 0.5], conf: [s, 0.5] };
+  const pt = (f, v) => [(cx + R * f * v[0]).toFixed(1), (cy + R * f * v[1]).toFixed(1)];
+  const poly = fs => Object.keys(V).map(k => pt(fs[k], V[k]).join(',')).join(' ');
+  const spokes = Object.values(V).map(v => `<line x1="${cx}" y1="${cy}" x2="${pt(1, v)[0]}" y2="${pt(1, v)[1]}"/>`).join('');
+  const dots = [['rend', r], ['estab', e], ['conf', c]]
+    .map(([k, f]) => { const p = pt(f, V[k]); return `<circle cx="${p[0]}" cy="${p[1]}" r="1.7"/>`; }).join('');
+  return `<svg viewBox="0 0 120 88" class="radar-svg" role="img" aria-hidden="true">
+    <polygon class="radar-linea" points="${poly({ rend: 1, estab: 1, conf: 1 })}"/>
+    <polygon class="radar-linea b" points="${poly({ rend: 0.5, estab: 0.5, conf: 0.5 })}"/>
+    <g class="radar-linea">${spokes}</g>
+    <polygon class="radar-area" points="${poly({ rend: r, estab: e, conf: c })}"/>
+    <g class="radar-punto">${dots}</g>
+    <text class="radar-ax" x="60" y="7" text-anchor="middle">R</text>
+    <text class="radar-ax" x="20" y="78" text-anchor="start">E</text>
+    <text class="radar-ax" x="100" y="78" text-anchor="end">C</text>
+  </svg>`;
+}
+
 function seccionResumen() {
   const ls = visibles();
   const id = 'resumen';
@@ -181,6 +202,13 @@ function seccionResumen() {
       </ul>
       <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los tres ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
     </div>
+    ${ls.length ? `<p class="meta">Cada triángulo es un contrincante: <strong>R</strong> arriba (rendimiento), <strong>E</strong> abajo-izquierda (estabilidad), <strong>C</strong> abajo-derecha (conformidad). Cuanto más lleno, mejor; un vértice corto es un punto flaco.</p>
+    <div class="radar-grid">
+      ${ordenadas.filter(f => f.m != null).map(f => `<figure class="radar">
+        ${miniRadar((f.r || 0) / RTOT, E ? (f.e || 0) / ETOT : 0, C ? (f.c || 0) / CTOT : 0)}
+        <figcaption>${conAutor(f.l)} <span>${Math.round(f.m * 100)} %</span></figcaption>
+      </figure>`).join('')}
+    </div>` : ''}
     ${ls.length ? `<div class="desliza"><table class="resumen panorama">
       <thead>
         <tr>
