@@ -775,18 +775,24 @@ static void paridad_lote(const char *programa, JitFunc *f, const double (*pts)[2
 static void prueba_rondas_modulares(void) {
     if (!jit_disponible()) return;
 
-    double pts[64][2];
-    for (int k = 0; k < 64; k++) {
+    double pts[137][2];
+    for (int k = 0; k < 137; k++) {
         pts[k][0] = (double)((k * 613 + 7) % 4093);
         pts[k][1] = (double)((k * 977 + 3) % 4093);
     }
+    // Puntos extremos en [0, P-1] para cubrir los bordes de PM16.
+    pts[132][0] = 0.0;    pts[132][1] = 0.0;
+    pts[133][0] = 4092.0; pts[133][1] = 4092.0;
+    pts[134][0] = 2046.0; pts[134][1] = 2047.0;
+    pts[135][0] = 128.0;  pts[135][1] = 3972.0;
+    pts[136][0] = 4009.0; pts[136][1] = 4092.0;
 
-    // 1. Red canónica con R par y R impar (n = 41 = 32 + cola de 9).
+    // 1. Red canónica con R par y R impar (n = 137 = 2×64 + cola de 9).
     for (int impar = 0; impar < 2; impar++) {
         char *prog = programa_feistel(200 + impar, 4093, 0);
         JitFunc *f = prog ? jit_compilar((const uint8_t *)prog, strlen(prog)) : NULL;
         EXIGIR(f != NULL && jit_tiene_lote(f) == 1, "red Feistel canónica usa el lote");
-        if (f) paridad_lote(prog, f, (const double (*)[2])pts, 41, "red Feistel canónica");
+        if (f) paridad_lote(prog, f, (const double (*)[2])pts, 137, "red Feistel canónica");
         jit_libre(f);
         free(prog);
     }
@@ -821,18 +827,40 @@ static void prueba_rondas_modulares(void) {
         free(b.s);
     }
 
-    // 3. Primo no pseudo-Mersenne (P = 1009).
+    // 3. Primo no pseudo-Mersenne (P = 1009, n = 65 = 64 + cola de 1).
     {
         char *prog = programa_feistel(100, 1009, 1);
         JitFunc *f = prog ? jit_compilar((const uint8_t *)prog, strlen(prog)) : NULL;
         EXIGIR(f != NULL && jit_tiene_lote(f) == 1, "P = 1009 usa el lote");
         if (f) {
-            double pts3[41][2];
-            for (int k = 0; k < 41; k++) {
+            double pts3[65][2];
+            for (int k = 0; k < 65; k++) {
                 pts3[k][0] = (double)((k * 131 + 5) % 1009);
                 pts3[k][1] = (double)((k * 271 + 9) % 1009);
             }
-            paridad_lote(prog, f, (const double (*)[2])pts3, 41, "red con P = 1009");
+            pts3[63][0] = 0.0;    pts3[63][1] = 0.0;
+            pts3[64][0] = 1008.0; pts3[64][1] = 1008.0;
+            paridad_lote(prog, f, (const double (*)[2])pts3, 65, "red con P = 1009");
+        }
+        jit_libre(f);
+        free(prog);
+    }
+
+    // 3b. Primo grande cercano a 32768 (P = 32749, paridad exacta o respaldo).
+    {
+        char *prog = programa_feistel(100, 32749, 0);
+        JitFunc *f = prog ? jit_compilar((const uint8_t *)prog, strlen(prog)) : NULL;
+        EXIGIR(f != NULL && jit_tiene_lote(f) == 1, "P = 32749 usa el lote");
+        if (f) {
+            double pts4[65][2];
+            for (int k = 0; k < 65; k++) {
+                pts4[k][0] = (double)((k * 1999 + 13) % 32749);
+                pts4[k][1] = (double)((k * 4001 + 29) % 32749);
+            }
+            pts4[62][0] = 0.0;     pts4[62][1] = 0.0;
+            pts4[63][0] = 16374.0; pts4[63][1] = 16375.0;
+            pts4[64][0] = 32748.0; pts4[64][1] = 32748.0;
+            paridad_lote(prog, f, (const double (*)[2])pts4, 65, "red con P = 32749");
         }
         jit_libre(f);
         free(prog);
@@ -1001,9 +1029,97 @@ static void prueba_quad_puro_paso(const char *paso, int reps, const char *que) {
     free(prog);
 }
 
+static void prueba_quad_puro_cardioide(void) {
+    if (!jit_disponible()) return;
+    Buf b = {0};
+    buf_anexa(&b, "{ 0 0 0 ");
+    for (int i = 0; i < 200; i++) buf_anexa(&b, PURO_MODO2_PASO);
+    buf_anexa(&b, "exch pop exch pop }");
+    EXIGIR(b.s != NULL, "quad puro cardioide: programa construido");
+    if (!b.s) return;
+    size_t largo = strlen(b.s);
+    JitFunc *f = jit_compilar((const uint8_t *)b.s, largo);
+    EXIGIR(f != NULL && jit_bucles(f) == 1, "quad puro cardioide: compila como 1 bucle");
+    if (f) {
+        // Interior de cardioide, bulbo 2, fronteras (cuspide/cuello), bulbo 3 y exteriores.
+        static const double pts[12][2] = {
+            {0.0, 0.0},     {-0.5, 0.1},       {0.2506, -0.0006},
+            {-1.0, 0.0},    {-0.95, 0.1},      {0.25, 0.0},
+            {-0.75, 0.0},   {-1.25, 0.0},      {-0.12, 0.74},
+            {1.5, 1.5},     {0.26, 0.0},       {-1.0, 0.26},
+        };
+        for (int k = 0; k < 12; k++) {
+            double ref = 0.0, sal = 0.0;
+            EXIGIR(jit_interpretar((const uint8_t *)b.s, largo, pts[k], 2, &ref, 1) == 0,
+                   "quad puro cardioide: intérprete");
+            int rs = jit_eval(f, pts[k], 2, &sal, 1);
+            EXIGIR(rs == 0 && sal == ref, "quad puro cardioide: paridad exacta");
+        }
+        jit_libre(f);
+    }
+    free(b.s);
+}
+
 static void prueba_quad_puro(void) {
     prueba_quad_puro_paso(PURO_MODO2_PASO, 40, "quad puro modo 2");
     prueba_quad_puro_paso(PURO_MODO1_PASO, 8, "quad puro modo 1");
+    prueba_quad_puro_cardioide();
+}
+
+// ------------------------------------------------------------------ lote grande
+//
+// La ruta PM16 en NEON procesa bloques mixtos de 72 px (64 NEON + 8 escalares
+// con tablas sq/red en L1D) y bloques de 64 px en NEON puro, con franjas de
+// 2048 rondas. Se comprueban los restos de R módulo 4, el cruce de franja
+// (R = 2500), una fila exacta de 1000 px (13*72 + 64) y dos módulos más
+// (P = 8191 sin tablas y P = 1021 con tablas) bit a bit contra jit_eval.
+
+static void probar_lote_pm16(unsigned P, int n, int R, const char *etiqueta) {
+    char *prog = programa_feistel(R, P, 0);
+    JitFunc *f = prog ? jit_compilar((const uint8_t *)prog, strlen(prog)) : NULL;
+    EXIGIR(f != NULL, etiqueta);
+    if (!f) {
+        free(prog);
+        return;
+    }
+    double *ent = malloc(sizeof(double) * 2 * (size_t)n);
+    double *ref = malloc(sizeof(double) * 2 * (size_t)n);
+    double *lot = malloc(sizeof(double) * 2 * (size_t)n);
+    EXIGIR(ent && ref && lot, etiqueta);
+    if (ent && ref && lot) {
+        for (int k = 0; k < n; k++) {
+            double pt[2] = {(double)((k * 613 + 7) % P), (double)((k * 977 + 3) % P)};
+            ent[2 * k] = pt[0];
+            ent[2 * k + 1] = pt[1];
+            EXIGIR(jit_eval(f, pt, 2, ref + 2 * k, 2) == 0, etiqueta);
+        }
+        EXIGIR(jit_eval_lote(f, ent, 2, lot, 2, n) == 0, etiqueta);
+        int malo = -1;
+        for (int k = 0; k < 2 * n; k++)
+            if (lot[k] != ref[k]) {
+                malo = k;
+                break;
+            }
+        EXIGIR(malo < 0, etiqueta);
+        if (malo >= 0)
+            printf("  %s (P=%u, n=%d, R=%d): primer valor distinto en el píxel %d\n",
+                   etiqueta, P, n, R, malo / 2);
+    }
+    free(ent);
+    free(ref);
+    free(lot);
+    jit_libre(f);
+    free(prog);
+}
+
+static void prueba_rondas_lote_grande(void) {
+    if (!jit_disponible()) return;
+    static const int RONDAS[] = {64, 65, 66, 67, 2500};
+    for (size_t ri = 0; ri < sizeof RONDAS / sizeof *RONDAS; ri++)
+        probar_lote_pm16(4093, 260, RONDAS[ri], "lote PM16 P=4093");
+    probar_lote_pm16(4093, 1000, 200, "lote PM16 fila exacta 1000 px");
+    probar_lote_pm16(8191, 137, 129, "lote PM16 P=8191 sin tablas");
+    probar_lote_pm16(1021, 137, 129, "lote PM16 P=1021 con tablas");
 }
 
 // ------------------------------------------------------------------ main
@@ -1025,6 +1141,7 @@ int main(void) {
     prueba_invalidas();
     prueba_errores_pila();
     prueba_rondas_modulares();
+    prueba_rondas_lote_grande();
     prueba_quad_trig_modo2();
     prueba_quad_puro();
     if (jit_disponible()) prueba_aleatorias();

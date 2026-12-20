@@ -118,6 +118,7 @@ typedef struct {
     int modo2;
     int s_cx, s_cy, s_zx, s_zy, s_n;  // índices de slot [0..n_slots-1]
     int cond_es_le;                  // 0: zx^2+zy^2 < R2, 1: <= R2
+    uint8_t z_muerto;                // 1 si el bloque siguiente descarta zx y zy sin leerlos
     double r2;                       // umbral de escape
     double delta_n;                  // incremento del contador
 } SimbQuadPuro;
@@ -139,7 +140,7 @@ typedef struct {
 
 // Secuencia de rondas parametrizadas (x, y) -> (y, (x + y^2 + k_r) mod P) con
 // claves variables por ronda. Se guarda solo la tabla compacta de claves y un
-// único bucle en C/NEON evalúa bloques de 16 píxeles en paralelo.
+// bucle NEON/AVX2 evalúa lotes de píxeles en paralelo.
 typedef struct {
     uint32_t modulo;
     uint32_t barrett_m;
@@ -148,6 +149,10 @@ typedef struct {
     uint8_t pm_c;
     uint8_t pm_lazy;       // 1 si la reducción perezosa (un solo clamp final) es exacta
     uint8_t pre_es_cvi_id; // 1 si el prefijo solo hace (cvi, cvi) en el mismo orden
+    uint8_t pm16_ok;       // 1 si P = 2^b - c (8 <= b <= 14) cierra en uint16 sin signo
+    uint16_t pm16_mp;      // M * P con M = 2^(15 - b), 2^15 = pm16_mp + M * c
+    uint16_t *pm16_sq;     // tabla opcional sq[v] = v^2 mod P (tamaño P, si P <= 4096)
+    uint16_t *pm16_red;    // tabla opcional red[t] = t mod P (tamaño 3*P, si P <= 4096)
     uint16_t *claves;
     int n_rondas;
     int hay_pre_cvi;
@@ -2025,6 +2030,22 @@ static int64_t ejecutar_simb_plan(const SimbPlan *pl, double *pila, int64_t sp, 
         double n = base[q->s_n];
         const double dn = q->delta_n;
         const double r2 = q->r2;
+        // Cardioide principal y bulbo de periodo 2 de Mandelbrot puro: solo si
+        // zx y zy se descartan después (z_muerto), se arranca en (0, 0), n == 0,
+        // R2 == 4 y dn == 1. El margen evita saltar puntos de frontera.
+        if (q->z_muerto && zx == 0.0 && zy == 0.0 && n == 0.0 && r2 == 4.0 &&
+            dn == 1.0 && reps > 0) {
+            const double xm = cx - 0.25;
+            const double cy2 = cy * cy;
+            const double qc = xm * xm + cy2;
+            const double rhs_c = 0.25 * cy2;
+            const double xp = cx + 1.0;
+            if (qc * (qc + xm) < rhs_c - 1e-12 * (1.0 + rhs_c) ||
+                xp * xp + cy2 < 0.0625 - 1e-12) {
+                base[q->s_n] = (double)reps;
+                return sp;
+            }
+        }
         uint64_t snap_x = dbl_bits(zx), snap_y = dbl_bits(zy);
         uint64_t zxb = snap_x, zyb = snap_y;
         double snap_n = n;
@@ -3618,14 +3639,35 @@ static void ar_retorno_error(Codigo *c) { arm(c, 0x92800000u); }  // movn x0, #0
 
 static void ar_parchear(Codigo *c, size_t pos, int tipo, int64_t desp) {
     uint32_t w;
-    codigo_leer32(c, pos, &w);
+    if (c->error) return;  // ya falló la emisión: no se toca el búfer
+    int64_t off = desp >> 2;  // desplazamiento en instrucciones (desp es múltiplo de 4)
+    // Fuera de rango el campo imm se truncaría y el salto caería en cualquier
+    // sitio (SIGBUS en funcion_enorme): se aborta la compilación y se usa el intérprete.
     switch (tipo) {
     case PARCHE_ARM_B:
-        w |= ((uint32_t)(desp >> 2)) & 0x03FFFFFFu;
+        if ((desp & 3) != 0 || off < -(1LL << 25) || off >= (1LL << 25)) {
+            c->error = 1;
+            return;
+        }
         break;
     case PARCHE_ARM_COND:
     case PARCHE_ARM_CBNZ:
-        w |= (((uint32_t)(desp >> 2)) & 0x7FFFFu) << 5;
+        if ((desp & 3) != 0 || off < -(1LL << 18) || off >= (1LL << 18)) {
+            c->error = 1;
+            return;
+        }
+        break;
+    default:
+        break;
+    }
+    codigo_leer32(c, pos, &w);
+    switch (tipo) {
+    case PARCHE_ARM_B:
+        w |= ((uint32_t)off) & 0x03FFFFFFu;
+        break;
+    case PARCHE_ARM_COND:
+    case PARCHE_ARM_CBNZ:
+        w |= (((uint32_t)off) & 0x7FFFFu) << 5;
         break;
     default:
         break;
@@ -3997,7 +4039,14 @@ static void ar_retorno_error(Codigo *c) { x64_mov_i_imm(c, X_AX, -1); }
 
 static void ar_parchear(Codigo *c, size_t pos, int tipo, int64_t desp) {
     (void)tipo;
-    codigo_escribir32(c, pos, (uint32_t)(int32_t)(desp - 4));
+    if (c->error) return;  // ya falló la emisión: no se toca el búfer
+    int64_t rel = desp - 4;  // el desplazamiento se mide desde el final de la instrucción
+    // Si no cabe en 32 bits con signo, el truncado rompería el salto: se aborta.
+    if (rel < INT32_MIN || rel > INT32_MAX) {
+        c->error = 1;
+        return;
+    }
+    codigo_escribir32(c, pos, (uint32_t)(int32_t)rel);
 }
 
 #endif  // JIT_X86_64
@@ -4810,6 +4859,14 @@ typedef struct {
 static inline RElem re_const(int64_t v) { return (RElem){0, 0, 0, v}; }
 static inline int re_es_const(RElem r) { return r.cx == 0 && r.cy == 0 && r.cyy == 0; }
 
+static void rondas_libre(JitRondas *jr) {
+    if (!jr) return;
+    free(jr->pm16_sq);
+    free(jr->pm16_red);
+    free(jr->claves);
+    free(jr);
+}
+
 static int detectar_rondas_mod(const Bloque *raiz, int *out_pre_fin, int *out_post_ini,
                                JitRondas **out_rondas) {
     if (!raiz || raiz->n < 256) return 0;
@@ -5057,6 +5114,37 @@ ronda_ok:
                     if (B_next <= B) { jr->pm_lazy = 1; break; }
                     B = B_next;
                 }
+                // Cierre en uint16 sin signo para P = 2^b - c (8 <= b <= 14):
+                // con M = 2^(15 - b), MP = M*P y Mc = M*c, se cumple
+                // 2^15 = MP + Mc, así que y^2 - q1*MP = (y^2 mod 2^15) + Mc*q1
+                // donde q1 = floor(y^2 / 2^15). Un único desplazamiento lógico
+                // >> b y resta de q2*P devuelve el estado a [0, B] < 2*P.
+                if (b <= 14) {
+                    uint64_t M = UINT64_C(1) << (15u - b);
+                    uint64_t MP = M * (uint64_t)modulo;
+                    uint64_t Mc = M * c;
+                    if (MP < 65536u) {
+                        uint64_t B16 = (uint64_t)modulo - 1u;
+                        for (int iter = 0; iter < 6; iter++) {
+                            if (B16 >= 32768u) break;
+                            uint64_t q1_max = (B16 * B16) >> 15;
+                            if (q1_max >= 32768u) break;
+                            uint64_t t_max = B16 + ((uint64_t)modulo - 1u) + 32767u + Mc * q1_max;
+                            if (t_max > 65535u) break;
+                            uint64_t q2_max = t_max >> b;
+                            uint64_t hi_max = (t_max & mask) + c * q2_max;
+                            uint64_t hi_ant = q2_max > 0 ? mask + c * (q2_max - 1u) : 0;
+                            uint64_t B_next = hi_max > hi_ant ? hi_max : hi_ant;
+                            if (B_next >= 2u * (uint64_t)modulo) break;
+                            if (B_next <= B16) {
+                                jr->pm16_ok = 1;
+                                jr->pm16_mp = (uint16_t)MP;
+                                break;
+                            }
+                            B16 = B_next;
+                        }
+                    }
+                }
             }
         }
     }
@@ -5064,6 +5152,23 @@ ronda_ok:
     jr->n_rondas = n_rondas;
     jr->hay_pre_cvi = hay_cvi;
     jr->pre_es_cvi_id = (uint8_t)pre_es_cvi_id;
+#if defined(__ARM_NEON) && defined(__aarch64__)
+    if (jr->pm16_ok && modulo <= 4096u) {
+        uint16_t *sq = a_malloc((size_t)modulo * sizeof *sq);
+        uint16_t *red = a_malloc((size_t)(3u * modulo) * sizeof *red);
+        if (sq && red) {
+            for (uint32_t v = 0; v < modulo; v++)
+                sq[v] = (uint16_t)(((uint64_t)v * (uint64_t)v) % (uint64_t)modulo);
+            for (uint32_t t = 0; t < 3u * modulo; t++)
+                red[t] = (uint16_t)(t % modulo);
+            jr->pm16_sq = sq;
+            jr->pm16_red = red;
+        } else {
+            free(sq);
+            free(red);
+        }
+    }
+#endif
     *out_pre_fin = pre_fin;
     *out_post_ini = last_round_end;
     *out_rondas = jr;
@@ -5541,6 +5646,206 @@ static int quad_puro_eval_2_neon(const SimbQuadPuro *q, int reps,
     vst1q_f64(nn, vn);
     return iter;
 }
+
+// Núcleo NEON de 4 píxeles (2 × float64x2_t) del bucle cuadrático-trigonométrico
+// para ocultar la latencia de FP en ARM64. Sin FMA (solo vmulq/vaddq/vsubq).
+static int quad_eval_4_neon(const SimbQuadTrig *q, double max_frac, int reps,
+                            double cx[4], double cy[4], double zx[4], double zy[4],
+                            double nn[4]) {
+    const float64x2_t vcx0 = vld1q_f64(cx);
+    const float64x2_t vcx1 = vld1q_f64(cx + 2);
+    const float64x2_t vcy0 = vld1q_f64(cy);
+    const float64x2_t vcy1 = vld1q_f64(cy + 2);
+    float64x2_t vzx0 = vld1q_f64(zx);
+    float64x2_t vzx1 = vld1q_f64(zx + 2);
+    float64x2_t vzy0 = vld1q_f64(zy);
+    float64x2_t vzy1 = vld1q_f64(zy + 2);
+    float64x2_t vn0 = vld1q_f64(nn);
+    float64x2_t vn1 = vld1q_f64(nn + 2);
+    const float64x2_t vkx90 = vdupq_n_f64(q->k_x * (1.0 / 90.0));
+    const float64x2_t vky90 = vdupq_n_f64(q->k_y * (1.0 / 90.0));
+    const float64x2_t vr2 = vdupq_n_f64(q->r2);
+    const float64x2_t vdn = vdupq_n_f64(q->delta_n);
+    const float64x2_t vdos = vdupq_n_f64(2.0);
+    const float64x2_t vmax = vdupq_n_f64(max_frac);
+    const float64x2_t vlim = vdupq_n_f64(1e9);
+    const float64x2_t vmenoslim = vdupq_n_f64(-1e9);
+    const float64x2_t vmedio = vdupq_n_f64(0.5);
+    const float64x2_t vmenosmedio = vdupq_n_f64(-0.5);
+    const int64x2_t vuno = vdupq_n_s64(1);
+    const int64x2_t vtres = vdupq_n_s64(3);
+    const int64x2_t vcero = vdupq_n_s64(0);
+    uint64x2_t vsnap_x0 = vreinterpretq_u64_f64(vzx0);
+    uint64x2_t vsnap_x1 = vreinterpretq_u64_f64(vzx1);
+    uint64x2_t vsnap_y0 = vreinterpretq_u64_f64(vzy0);
+    uint64x2_t vsnap_y1 = vreinterpretq_u64_f64(vzy1);
+    int snap_len = 1, snap_step = 0;
+    int iter = 0;
+    while (iter < reps) {
+        const float64x2_t vzx2_0 = vmulq_f64(vzx0, vzx0);
+        const float64x2_t vzx2_1 = vmulq_f64(vzx1, vzx1);
+        const float64x2_t vzy2_0 = vmulq_f64(vzy0, vzy0);
+        const float64x2_t vzy2_1 = vmulq_f64(vzy1, vzy1);
+        const float64x2_t vmag0 = vaddq_f64(vzx2_0, vzy2_0);
+        const float64x2_t vmag1 = vaddq_f64(vzx2_1, vzy2_1);
+        if (!ambos_u64(vandq_u64(vcltq_f64(vmag0, vr2), vcltq_f64(vmag1, vr2)))) break;
+        const float64x2_t vtx0 = vaddq_f64(vsubq_f64(vzx2_0, vzy2_0), vcx0);
+        const float64x2_t vtx1 = vaddq_f64(vsubq_f64(vzx2_1, vzy2_1), vcx1);
+        const float64x2_t vty0 = vaddq_f64(vmulq_f64(vmulq_f64(vdos, vzx0), vzy0), vcy0);
+        const float64x2_t vty1 = vaddq_f64(vmulq_f64(vmulq_f64(vdos, vzx1), vzy1), vcy1);
+        const float64x2_t vqx0 = vmulq_f64(vtx0, vkx90);
+        const float64x2_t vqx1 = vmulq_f64(vtx1, vkx90);
+        const float64x2_t vqy0 = vmulq_f64(vty0, vky90);
+        const float64x2_t vqy1 = vmulq_f64(vty1, vky90);
+        const uint64x2_t vrango0 = vandq_u64(
+            vandq_u64(vcgtq_f64(vqx0, vmenoslim), vcltq_f64(vqx0, vlim)),
+            vandq_u64(vcgtq_f64(vqy0, vmenoslim), vcltq_f64(vqy0, vlim)));
+        const uint64x2_t vrango1 = vandq_u64(
+            vandq_u64(vcgtq_f64(vqx1, vmenoslim), vcltq_f64(vqx1, vlim)),
+            vandq_u64(vcgtq_f64(vqy1, vmenoslim), vcltq_f64(vqy1, vlim)));
+        if (!ambos_u64(vandq_u64(vrango0, vrango1))) break;
+        const float64x2_t vrx0 =
+            vaddq_f64(vqx0, vbslq_f64(vcltzq_f64(vqx0), vmenosmedio, vmedio));
+        const float64x2_t vrx1 =
+            vaddq_f64(vqx1, vbslq_f64(vcltzq_f64(vqx1), vmenosmedio, vmedio));
+        const float64x2_t vry0 =
+            vaddq_f64(vqy0, vbslq_f64(vcltzq_f64(vqy0), vmenosmedio, vmedio));
+        const float64x2_t vry1 =
+            vaddq_f64(vqy1, vbslq_f64(vcltzq_f64(vqy1), vmenosmedio, vmedio));
+        const int64x2_t kix0 = vcvtq_s64_f64(vrx0);
+        const int64x2_t kix1 = vcvtq_s64_f64(vrx1);
+        const int64x2_t kiy0 = vcvtq_s64_f64(vry0);
+        const int64x2_t kiy1 = vcvtq_s64_f64(vry1);
+        const float64x2_t vfx0 = vsubq_f64(vqx0, vcvtq_f64_s64(kix0));
+        const float64x2_t vfx1 = vsubq_f64(vqx1, vcvtq_f64_s64(kix1));
+        const float64x2_t vfy0 = vsubq_f64(vqy0, vcvtq_f64_s64(kiy0));
+        const float64x2_t vfy1 = vsubq_f64(vqy1, vcvtq_f64_s64(kiy1));
+        const uint64x2_t vpeligro0 = vandq_u64(
+            vandq_u64(vceqq_s64(vandq_s64(kix0, vuno), vuno),
+                      vcleq_f64(vabsq_f64(vfx0), vmax)),
+            vandq_u64(vceqq_s64(vandq_s64(veorq_s64(kix0, kiy0), vtres), vcero),
+                      vcleq_f64(vabsq_f64(vfy0), vmax)));
+        const uint64x2_t vpeligro1 = vandq_u64(
+            vandq_u64(vceqq_s64(vandq_s64(kix1, vuno), vuno),
+                      vcleq_f64(vabsq_f64(vfx1), vmax)),
+            vandq_u64(vceqq_s64(vandq_s64(veorq_s64(kix1, kiy1), vtres), vcero),
+                      vcleq_f64(vabsq_f64(vfy1), vmax)));
+        const uint64x2_t vfijo0 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx0), vreinterpretq_u64_f64(vzx0)),
+            vceqq_u64(vreinterpretq_u64_f64(vty0), vreinterpretq_u64_f64(vzy0)));
+        const uint64x2_t vfijo1 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx1), vreinterpretq_u64_f64(vzx1)),
+            vceqq_u64(vreinterpretq_u64_f64(vty1), vreinterpretq_u64_f64(vzy1)));
+        if (alguno_u64(vorrq_u64(vorrq_u64(vpeligro0, vpeligro1),
+                                 vorrq_u64(vfijo0, vfijo1))))
+            break;
+        vzx0 = vtx0;
+        vzx1 = vtx1;
+        vzy0 = vty0;
+        vzy1 = vty1;
+        vn0 = vaddq_f64(vn0, vdn);
+        vn1 = vaddq_f64(vn1, vdn);
+        iter++;
+        const uint64x2_t vciclo0 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx0), vsnap_x0),
+            vceqq_u64(vreinterpretq_u64_f64(vty0), vsnap_y0));
+        const uint64x2_t vciclo1 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx1), vsnap_x1),
+            vceqq_u64(vreinterpretq_u64_f64(vty1), vsnap_y1));
+        if (alguno_u64(vorrq_u64(vciclo0, vciclo1))) break;
+        if (++snap_step >= snap_len) {
+            vsnap_x0 = vreinterpretq_u64_f64(vtx0);
+            vsnap_x1 = vreinterpretq_u64_f64(vtx1);
+            vsnap_y0 = vreinterpretq_u64_f64(vty0);
+            vsnap_y1 = vreinterpretq_u64_f64(vty1);
+            snap_step = 0;
+            if (snap_len < 1024) snap_len <<= 1;
+        }
+    }
+    vst1q_f64(zx, vzx0);
+    vst1q_f64(zx + 2, vzx1);
+    vst1q_f64(zy, vzy0);
+    vst1q_f64(zy + 2, vzy1);
+    vst1q_f64(nn, vn0);
+    vst1q_f64(nn + 2, vn1);
+    return iter;
+}
+
+// Núcleo NEON de 4 píxeles (2 × float64x2_t) del bucle cuadrático puro, sin FMA.
+static int quad_puro_eval_4_neon(const SimbQuadPuro *q, int reps,
+                                 double cx[4], double cy[4], double zx[4], double zy[4],
+                                 double nn[4]) {
+    const float64x2_t vcx0 = vld1q_f64(cx);
+    const float64x2_t vcx1 = vld1q_f64(cx + 2);
+    const float64x2_t vcy0 = vld1q_f64(cy);
+    const float64x2_t vcy1 = vld1q_f64(cy + 2);
+    float64x2_t vzx0 = vld1q_f64(zx);
+    float64x2_t vzx1 = vld1q_f64(zx + 2);
+    float64x2_t vzy0 = vld1q_f64(zy);
+    float64x2_t vzy1 = vld1q_f64(zy + 2);
+    float64x2_t vn0 = vld1q_f64(nn);
+    float64x2_t vn1 = vld1q_f64(nn + 2);
+    const float64x2_t vr2 = vdupq_n_f64(q->r2);
+    const float64x2_t vdn = vdupq_n_f64(q->delta_n);
+    const float64x2_t vdos = vdupq_n_f64(2.0);
+    uint64x2_t vsnap_x0 = vreinterpretq_u64_f64(vzx0);
+    uint64x2_t vsnap_x1 = vreinterpretq_u64_f64(vzx1);
+    uint64x2_t vsnap_y0 = vreinterpretq_u64_f64(vzy0);
+    uint64x2_t vsnap_y1 = vreinterpretq_u64_f64(vzy1);
+    int snap_len = 1, snap_step = 0;
+    int iter = 0;
+    while (iter < reps) {
+        const float64x2_t vzx2_0 = vmulq_f64(vzx0, vzx0);
+        const float64x2_t vzx2_1 = vmulq_f64(vzx1, vzx1);
+        const float64x2_t vzy2_0 = vmulq_f64(vzy0, vzy0);
+        const float64x2_t vzy2_1 = vmulq_f64(vzy1, vzy1);
+        const float64x2_t vmag0 = vaddq_f64(vzx2_0, vzy2_0);
+        const float64x2_t vmag1 = vaddq_f64(vzx2_1, vzy2_1);
+        const uint64x2_t vd0 = q->cond_es_le ? vcleq_f64(vmag0, vr2) : vcltq_f64(vmag0, vr2);
+        const uint64x2_t vd1 = q->cond_es_le ? vcleq_f64(vmag1, vr2) : vcltq_f64(vmag1, vr2);
+        if (!ambos_u64(vandq_u64(vd0, vd1))) break;
+        const float64x2_t vtx0 = vaddq_f64(vsubq_f64(vzx2_0, vzy2_0), vcx0);
+        const float64x2_t vtx1 = vaddq_f64(vsubq_f64(vzx2_1, vzy2_1), vcx1);
+        const float64x2_t vty0 = vaddq_f64(vmulq_f64(vmulq_f64(vdos, vzx0), vzy0), vcy0);
+        const float64x2_t vty1 = vaddq_f64(vmulq_f64(vmulq_f64(vdos, vzx1), vzy1), vcy1);
+        const uint64x2_t vfijo0 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx0), vreinterpretq_u64_f64(vzx0)),
+            vceqq_u64(vreinterpretq_u64_f64(vty0), vreinterpretq_u64_f64(vzy0)));
+        const uint64x2_t vfijo1 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx1), vreinterpretq_u64_f64(vzx1)),
+            vceqq_u64(vreinterpretq_u64_f64(vty1), vreinterpretq_u64_f64(vzy1)));
+        if (alguno_u64(vorrq_u64(vfijo0, vfijo1))) break;
+        vzx0 = vtx0;
+        vzx1 = vtx1;
+        vzy0 = vty0;
+        vzy1 = vty1;
+        vn0 = vaddq_f64(vn0, vdn);
+        vn1 = vaddq_f64(vn1, vdn);
+        iter++;
+        const uint64x2_t vciclo0 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx0), vsnap_x0),
+            vceqq_u64(vreinterpretq_u64_f64(vty0), vsnap_y0));
+        const uint64x2_t vciclo1 = vandq_u64(
+            vceqq_u64(vreinterpretq_u64_f64(vtx1), vsnap_x1),
+            vceqq_u64(vreinterpretq_u64_f64(vty1), vsnap_y1));
+        if (alguno_u64(vorrq_u64(vciclo0, vciclo1))) break;
+        if (++snap_step >= snap_len) {
+            vsnap_x0 = vreinterpretq_u64_f64(vtx0);
+            vsnap_x1 = vreinterpretq_u64_f64(vtx1);
+            vsnap_y0 = vreinterpretq_u64_f64(vty0);
+            vsnap_y1 = vreinterpretq_u64_f64(vty1);
+            snap_step = 0;
+            if (snap_len < 1024) snap_len <<= 1;
+        }
+    }
+    vst1q_f64(zx, vzx0);
+    vst1q_f64(zx + 2, vzx1);
+    vst1q_f64(zy, vzy0);
+    vst1q_f64(zy + 2, vzy1);
+    vst1q_f64(nn, vn0);
+    vst1q_f64(nn + 2, vn1);
+    return iter;
+}
 #endif  // aarch64
 
 static void rondas_eval_bloque32(const JitRondas *jr, uint32_t x[32], uint32_t y[32]) {
@@ -5701,6 +6006,163 @@ static void rondas_eval_bloque32(const JitRondas *jr, uint32_t x[32], uint32_t y
     }
 }
 
+#if defined(__ARM_NEON) && defined(__aarch64__)
+// Reducción pseudo-Mersenne sin signo de 16 bits en NEON (P = 2^b - c, 8 <= b <= 14).
+// Con M = 2^(15 - b), MP = M*P y Mc = M*c, se cumple 2^15 = MP + Mc, de modo que:
+//   q1 = vqdmulhq_s16(y, y) = floor(y^2 / 2^15)  (exacto para 0 <= y <= 32767)
+//   t  = x + k + y^2 - q1 * MP                   (exacto en uint16 si t_max <= 65535)
+//   q2 = t >> b                                  (desplazamiento lógico sin signo)
+//   x' = t - q2 * P                              (en [0, B] < 2*P, un clamp final)
+#define PASO_PM16_NEON(dx_, sy_, vk_)                                          \
+    do {                                                                       \
+        uint16x8_t q1_ = vreinterpretq_u16_s16(vqdmulhq_s16(                   \
+            vreinterpretq_s16_u16(sy_), vreinterpretq_s16_u16(sy_)));          \
+        uint16x8_t t_ = vmlaq_u16(vaddq_u16((dx_), (vk_)), (sy_), (sy_));      \
+        t_ = vmlsq_u16(t_, q1_, vMP);                                          \
+        uint16x8_t q2_ = vshlq_u16(t_, vneg_b);                                \
+        (dx_) = vmlsq_u16(t_, q2_, vP);                                        \
+    } while (0)
+
+// 64 píxeles en paralelo en 8 vectores NEON de uint16, ejecutando [r0, r1)
+// (r1 - r0 par) con desenrollado 2x sin copias de intercambio.
+static void rondas_pm16_bloque64_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
+                                      int r0, int r1) {
+    const uint16_t *ks = jr->claves;
+    const uint16x8_t vMP = vdupq_n_u16(jr->pm16_mp);
+    const uint16x8_t vP = vdupq_n_u16((uint16_t)jr->modulo);
+    const int16x8_t vneg_b = vdupq_n_s16((int16_t)(-(int)jr->pm_b));
+
+    uint16x8_t vx0 = vld1q_u16(bx + 0),  vy0 = vld1q_u16(by + 0);
+    uint16x8_t vx1 = vld1q_u16(bx + 8),  vy1 = vld1q_u16(by + 8);
+    uint16x8_t vx2 = vld1q_u16(bx + 16), vy2 = vld1q_u16(by + 16);
+    uint16x8_t vx3 = vld1q_u16(bx + 24), vy3 = vld1q_u16(by + 24);
+    uint16x8_t vx4 = vld1q_u16(bx + 32), vy4 = vld1q_u16(by + 32);
+    uint16x8_t vx5 = vld1q_u16(bx + 40), vy5 = vld1q_u16(by + 40);
+    uint16x8_t vx6 = vld1q_u16(bx + 48), vy6 = vld1q_u16(by + 48);
+    uint16x8_t vx7 = vld1q_u16(bx + 56), vy7 = vld1q_u16(by + 56);
+
+    for (int r = r0; r < r1; r += 2) {
+        uint16x8_t vk = vdupq_n_u16(ks[r]);
+        PASO_PM16_NEON(vx0, vy0, vk);
+        PASO_PM16_NEON(vx1, vy1, vk);
+        PASO_PM16_NEON(vx2, vy2, vk);
+        PASO_PM16_NEON(vx3, vy3, vk);
+        PASO_PM16_NEON(vx4, vy4, vk);
+        PASO_PM16_NEON(vx5, vy5, vk);
+        PASO_PM16_NEON(vx6, vy6, vk);
+        PASO_PM16_NEON(vx7, vy7, vk);
+
+        vk = vdupq_n_u16(ks[r + 1]);
+        PASO_PM16_NEON(vy0, vx0, vk);
+        PASO_PM16_NEON(vy1, vx1, vk);
+        PASO_PM16_NEON(vy2, vx2, vk);
+        PASO_PM16_NEON(vy3, vx3, vk);
+        PASO_PM16_NEON(vy4, vx4, vk);
+        PASO_PM16_NEON(vy5, vx5, vk);
+        PASO_PM16_NEON(vy6, vx6, vk);
+        PASO_PM16_NEON(vy7, vx7, vk);
+    }
+
+    vst1q_u16(bx + 0, vx0);  vst1q_u16(by + 0, vy0);
+    vst1q_u16(bx + 8, vx1);  vst1q_u16(by + 8, vy1);
+    vst1q_u16(bx + 16, vx2); vst1q_u16(by + 16, vy2);
+    vst1q_u16(bx + 24, vx3); vst1q_u16(by + 24, vy3);
+    vst1q_u16(bx + 32, vx4); vst1q_u16(by + 32, vy4);
+    vst1q_u16(bx + 40, vx5); vst1q_u16(by + 40, vy5);
+    vst1q_u16(bx + 48, vx6); vst1q_u16(by + 48, vy6);
+    vst1q_u16(bx + 56, vx7); vst1q_u16(by + 56, vy7);
+}
+
+// 72 píxeles por bloque: 64 en NEON (PM16) + 8 carriles escalares en la unidad
+// de enteros por tablas sq/red en L1D, intercalados 4+4 para ocultar latencia.
+static void rondas_pm16_mixto72_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
+                                     int r0, int r1) {
+    const uint16_t *ks = jr->claves;
+    const uint16_t *sq = jr->pm16_sq;
+    const uint16_t *red = jr->pm16_red;
+    const uint16x8_t vMP = vdupq_n_u16(jr->pm16_mp);
+    const uint16x8_t vP = vdupq_n_u16((uint16_t)jr->modulo);
+    const int16x8_t vneg_b = vdupq_n_s16((int16_t)(-(int)jr->pm_b));
+
+    uint16x8_t vx0 = vld1q_u16(bx + 0),  vy0 = vld1q_u16(by + 0);
+    uint16x8_t vx1 = vld1q_u16(bx + 8),  vy1 = vld1q_u16(by + 8);
+    uint16x8_t vx2 = vld1q_u16(bx + 16), vy2 = vld1q_u16(by + 16);
+    uint16x8_t vx3 = vld1q_u16(bx + 24), vy3 = vld1q_u16(by + 24);
+    uint16x8_t vx4 = vld1q_u16(bx + 32), vy4 = vld1q_u16(by + 32);
+    uint16x8_t vx5 = vld1q_u16(bx + 40), vy5 = vld1q_u16(by + 40);
+    uint16x8_t vx6 = vld1q_u16(bx + 48), vy6 = vld1q_u16(by + 48);
+    uint16x8_t vx7 = vld1q_u16(bx + 56), vy7 = vld1q_u16(by + 56);
+
+    uint32_t sx0 = bx[64], sy0 = by[64];
+    uint32_t sx1 = bx[65], sy1 = by[65];
+    uint32_t sx2 = bx[66], sy2 = by[66];
+    uint32_t sx3 = bx[67], sy3 = by[67];
+    uint32_t sx4 = bx[68], sy4 = by[68];
+    uint32_t sx5 = bx[69], sy5 = by[69];
+    uint32_t sx6 = bx[70], sy6 = by[70];
+    uint32_t sx7 = bx[71], sy7 = by[71];
+
+    for (int r = r0; r < r1; r += 2) {
+        uint32_t kr = ks[r];
+        uint16x8_t vk = vdupq_n_u16((uint16_t)kr);
+        PASO_PM16_NEON(vx0, vy0, vk);
+        PASO_PM16_NEON(vx1, vy1, vk);
+        PASO_PM16_NEON(vx2, vy2, vk);
+        PASO_PM16_NEON(vx3, vy3, vk);
+        sx0 = red[sx0 + kr + sq[sy0]];
+        sx1 = red[sx1 + kr + sq[sy1]];
+        sx2 = red[sx2 + kr + sq[sy2]];
+        sx3 = red[sx3 + kr + sq[sy3]];
+        PASO_PM16_NEON(vx4, vy4, vk);
+        PASO_PM16_NEON(vx5, vy5, vk);
+        PASO_PM16_NEON(vx6, vy6, vk);
+        PASO_PM16_NEON(vx7, vy7, vk);
+        sx4 = red[sx4 + kr + sq[sy4]];
+        sx5 = red[sx5 + kr + sq[sy5]];
+        sx6 = red[sx6 + kr + sq[sy6]];
+        sx7 = red[sx7 + kr + sq[sy7]];
+
+        kr = ks[r + 1];
+        vk = vdupq_n_u16((uint16_t)kr);
+        PASO_PM16_NEON(vy0, vx0, vk);
+        PASO_PM16_NEON(vy1, vx1, vk);
+        PASO_PM16_NEON(vy2, vx2, vk);
+        PASO_PM16_NEON(vy3, vx3, vk);
+        sy0 = red[sy0 + kr + sq[sx0]];
+        sy1 = red[sy1 + kr + sq[sx1]];
+        sy2 = red[sy2 + kr + sq[sx2]];
+        sy3 = red[sy3 + kr + sq[sx3]];
+        PASO_PM16_NEON(vy4, vx4, vk);
+        PASO_PM16_NEON(vy5, vx5, vk);
+        PASO_PM16_NEON(vy6, vx6, vk);
+        PASO_PM16_NEON(vy7, vx7, vk);
+        sy4 = red[sy4 + kr + sq[sx4]];
+        sy5 = red[sy5 + kr + sq[sx5]];
+        sy6 = red[sy6 + kr + sq[sx6]];
+        sy7 = red[sy7 + kr + sq[sx7]];
+    }
+
+    vst1q_u16(bx + 0, vx0);  vst1q_u16(by + 0, vy0);
+    vst1q_u16(bx + 8, vx1);  vst1q_u16(by + 8, vy1);
+    vst1q_u16(bx + 16, vx2); vst1q_u16(by + 16, vy2);
+    vst1q_u16(bx + 24, vx3); vst1q_u16(by + 24, vy3);
+    vst1q_u16(bx + 32, vx4); vst1q_u16(by + 32, vy4);
+    vst1q_u16(bx + 40, vx5); vst1q_u16(by + 40, vy5);
+    vst1q_u16(bx + 48, vx6); vst1q_u16(by + 48, vy6);
+    vst1q_u16(bx + 56, vx7); vst1q_u16(by + 56, vy7);
+    bx[64] = (uint16_t)sx0; by[64] = (uint16_t)sy0;
+    bx[65] = (uint16_t)sx1; by[65] = (uint16_t)sy1;
+    bx[66] = (uint16_t)sx2; by[66] = (uint16_t)sy2;
+    bx[67] = (uint16_t)sx3; by[67] = (uint16_t)sy3;
+    bx[68] = (uint16_t)sx4; by[68] = (uint16_t)sy4;
+    bx[69] = (uint16_t)sx5; by[69] = (uint16_t)sy5;
+    bx[70] = (uint16_t)sx6; by[70] = (uint16_t)sy6;
+    bx[71] = (uint16_t)sx7; by[71] = (uint16_t)sy7;
+}
+
+#undef PASO_PM16_NEON
+#endif
+
 // prof_final, si no es NULL, recibe la profundidad que queda en la pila.
 static int ejecutar_nativa(JitFunc *f, const double *entrada, int nin, double *salida, int nout,
                            int64_t *prof_final) {
@@ -5799,6 +6261,138 @@ static int verificar(JitFunc *f, const Bloque *raiz) {
     return 1;
 }
 
+// Comprobación conservadora de que el bloque siguiente descarta las ranuras
+// zx y zy de un bucle cuadrático puro antes de leerlas o dejarlas en la pila.
+typedef struct {
+    uint8_t es_z;
+    uint8_t es_const;
+    int val;
+} ElemZ;
+
+typedef struct {
+    ElemZ e[32];
+    int d;
+    int z_vivos;
+} StkZ;
+
+static int bloque_descarta_z_rec(const Bloque *b, StkZ *st, int nivel) {
+    if (!b || nivel > 4) return 0;
+    if (st->z_vivos == 0) return 1;
+    for (int i = 0; i < b->n; i++) {
+        const Item *it = &b->items[i];
+        if (it->tipo == IT_NUM) {
+            if (st->d >= 32) return 0;
+            double d = it->num;
+            int es_c = isfinite(d) && d >= -1000.0 && d <= 1000.0 && floor(d) == d;
+            st->e[st->d++] = (ElemZ){0, (uint8_t)es_c, es_c ? (int)d : 0};
+            continue;
+        }
+        if (it->tipo == IT_IFELSE) {
+            if (st->d < 1 || st->e[--st->d].es_z) return 0;
+            StkZ sa = *st, sb = *st;
+            return bloque_descarta_z_rec(it->a, &sa, nivel + 1) &&
+                   bloque_descarta_z_rec(it->b, &sb, nivel + 1);
+        }
+        if (it->tipo != IT_OP) return 0;
+        switch (it->op) {
+        case OP_POP:
+            if (st->d < 1) return 0;
+            if (st->e[--st->d].es_z) st->z_vivos--;
+            if (st->z_vivos == 0) return 1;
+            break;
+        case OP_DUP:
+            if (st->d < 1 || st->d >= 32) return 0;
+            st->e[st->d] = st->e[st->d - 1];
+            if (st->e[st->d].es_z) st->z_vivos++;
+            st->d++;
+            break;
+        case OP_EXCH: {
+            if (st->d < 2) return 0;
+            ElemZ tmp = st->e[st->d - 1];
+            st->e[st->d - 1] = st->e[st->d - 2];
+            st->e[st->d - 2] = tmp;
+            break;
+        }
+        case OP_COPY: {
+            if (st->d < 1 || !st->e[st->d - 1].es_const) return 0;
+            int m = st->e[--st->d].val;
+            if (m < 0 || m > st->d || st->d + m > 32) return 0;
+            for (int q = 0; q < m; q++) {
+                ElemZ el = st->e[st->d - m + q];
+                st->e[st->d + q] = el;
+                if (el.es_z) st->z_vivos++;
+            }
+            st->d += m;
+            break;
+        }
+        case OP_INDEX: {
+            if (st->d < 1 || !st->e[st->d - 1].es_const) return 0;
+            int m = st->e[--st->d].val;
+            if (m < 0 || m >= st->d || st->d >= 32) return 0;
+            ElemZ el = st->e[st->d - 1 - m];
+            st->e[st->d++] = el;
+            if (el.es_z) st->z_vivos++;
+            break;
+        }
+        case OP_ROLL: {
+            if (st->d < 2 || !st->e[st->d - 1].es_const || !st->e[st->d - 2].es_const)
+                return 0;
+            int j = st->e[--st->d].val;
+            int n = st->e[--st->d].val;
+            if (n < 0 || n > st->d) return 0;
+            if (n > 1) {
+                int sh = j % n;
+                if (sh < 0) sh += n;
+                if (sh > 0) {
+                    ElemZ tmp[32];
+                    int base = st->d - n;
+                    for (int q = 0; q < n; q++) tmp[(q + sh) % n] = st->e[base + q];
+                    for (int q = 0; q < n; q++) st->e[base + q] = tmp[q];
+                }
+            }
+            break;
+        }
+        case OP_TRUE:
+        case OP_FALSE:
+            if (st->d >= 32) return 0;
+            st->e[st->d++] = (ElemZ){0, 0, 0};
+            break;
+        case OP_NEG: case OP_ABS: case OP_CEILING: case OP_FLOOR: case OP_ROUND:
+        case OP_TRUNCATE: case OP_SQRT: case OP_SIN: case OP_COS: case OP_EXP:
+        case OP_LN: case OP_LOG: case OP_CVI: case OP_CVR: case OP_NOT:
+            if (st->d < 1 || st->e[st->d - 1].es_z) return 0;
+            st->e[st->d - 1] = (ElemZ){0, 0, 0};
+            break;
+        case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_IDIV:
+        case OP_MOD: case OP_ATAN: case OP_AND: case OP_OR: case OP_XOR:
+        case OP_BITSHIFT: case OP_EQ: case OP_NE: case OP_GT: case OP_GE:
+        case OP_LT: case OP_LE:
+            if (st->d < 2 || st->e[st->d - 1].es_z || st->e[st->d - 2].es_z) return 0;
+            st->d--;
+            st->e[st->d - 1] = (ElemZ){0, 0, 0};
+            break;
+        default:
+            return 0;
+        }
+    }
+    return st->z_vivos == 0;
+}
+
+static int bloque_descarta_z(const Bloque *b, const SimbQuadPuro *q, int n_slots) {
+    if (!b || !q || n_slots != 5) return 0;
+    StkZ st;
+    memset(&st, 0, sizeof st);
+    st.d = n_slots;
+    for (int s = 0; s < n_slots; s++) {
+        if (s == q->s_zx || s == q->s_zy) {
+            st.e[s].es_z = 1;
+            st.z_vivos++;
+        }
+    }
+    if (st.z_vivos != 2) return 0;
+    return bloque_descarta_z_rec(b, &st, 0);
+}
+
 #endif  // JIT_NATIVO
 
 JitFunc *jit_compilar(const uint8_t *codigo, size_t n) {
@@ -5876,7 +6470,7 @@ JitFunc *jit_compilar(const uint8_t *codigo, size_t n) {
             }
             bloque_libre_superficial(pre);
             bloque_libre_superficial(post);
-            if (jr) { free(jr->claves); free(jr); }
+            if (jr) rondas_libre(jr);
         }
     }
 despues_rondas:
@@ -5978,6 +6572,12 @@ despues_rondas:
                                 fp->planes[k] = planes[k];
                                 planes[k] = NULL;
                                 fp->plan_reps[k] = raiz->items[idxs[k]].repeticiones;
+                                if (fp->planes[k]->quad_puro.activo) {
+                                    const Bloque *sig = (k + 1 < n_bucles) ? entre[k] : post;
+                                    fp->planes[k]->quad_puro.z_muerto =
+                                        (uint8_t)bloque_descarta_z(sig, &fp->planes[k]->quad_puro,
+                                                                   fp->planes[k]->n_slots);
+                                }
                                 // Bucle cuadrático puro: lo ejecuta el camino
                                 // rápido de ejecutar_simb_plan (punto fijo y
                                 // Brent), no el plan nativo escalar.
@@ -6195,8 +6795,107 @@ static int lote_quad_4(JitFunc *f, double max_frac, const double *entrada,
     return inicio;
 }
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
-// Versión NEON 2-wide de lote_quad_4: tramo 0 en lockstep si es un bucle
-// cuadrático puro y tramo 1 con quad_eval_2_neon; el escalar remata el resto.
+// Versión NEON 4-wide (doble vector float64x2_t) de lote_quad_4.
+static int lote_quad_4_neon(JitFunc *f, double max_frac, const double *entrada,
+                            double *salida, int nout, int n) {
+    const SimbPlan *pl1 = f->planes[1];
+    const SimbQuadTrig *q = &pl1->quad;
+    const int ns1 = pl1->n_slots;
+    int inicio = 0;
+    for (; inicio + 4 <= n; inicio += 4) {
+        double pila4[4][JIT_PILA_MAX + JIT_CONTADORES];
+        int64_t prof4[4];
+        double cxv[4], cyv[4], zxv[4], zyv[4], nv[4];
+        for (int k = 0; k < 4; k++) {
+            double *pi = pila4[k];
+            pi[0] = entrada[(inicio + k) * 2];
+            pi[1] = entrada[(inicio + k) * 2 + 1];
+            prof4[k] = f->fn_pre ? f->fn_pre(pi, 2) : 2;
+            if (prof4[k] < 0 || prof4[k] > JIT_PILA_MAX) return -1;
+        }
+        if (!f->fn_plan[0] && f->planes[0]->quad_puro.activo) {
+            const SimbPlan *pl0 = f->planes[0];
+            const SimbQuadPuro *q0 = &pl0->quad_puro;
+            const int ns0 = pl0->n_slots;
+            double cx0[4], cy0[4], zx0[4], zy0[4], n0[4];
+            for (int k = 0; k < 4; k++) {
+                double *pi = pila4[k];
+                if (prof4[k] < ns0) return -1;
+                const double *base0 = pi + prof4[k] - ns0;
+                cx0[k] = base0[q0->s_cx];
+                cy0[k] = base0[q0->s_cy];
+                zx0[k] = base0[q0->s_zx];
+                zy0[k] = base0[q0->s_zy];
+                n0[k] = base0[q0->s_n];
+            }
+            const int hechas0 = quad_puro_eval_4_neon(q0, f->plan_reps[0],
+                                                      cx0, cy0, zx0, zy0, n0);
+            for (int k = 0; k < 4; k++) {
+                double *pi = pila4[k];
+                double *base0 = pi + prof4[k] - ns0;
+                base0[q0->s_cx] = cx0[k];
+                base0[q0->s_cy] = cy0[k];
+                base0[q0->s_zx] = zx0[k];
+                base0[q0->s_zy] = zy0[k];
+                base0[q0->s_n] = n0[k];
+                if (hechas0 < f->plan_reps[0]) {
+                    prof4[k] = ejecutar_simb_plan(pl0, pi, prof4[k],
+                                                  f->plan_reps[0] - hechas0);
+                    if (prof4[k] < 0 || prof4[k] > JIT_PILA_MAX) return -1;
+                }
+            }
+        } else {
+            for (int k = 0; k < 4; k++) {
+                double *pi = pila4[k];
+                prof4[k] = f->fn_plan[0]
+                               ? f->fn_plan[0](pi, prof4[k])
+                               : ejecutar_simb_plan(f->planes[0], pi, prof4[k], f->plan_reps[0]);
+                if (prof4[k] < 0 || prof4[k] > JIT_PILA_MAX) return -1;
+            }
+        }
+        for (int k = 0; k < 4; k++) {
+            double *pi = pila4[k];
+            if (f->fn_entre[0]) {
+                prof4[k] = f->fn_entre[0](pi, prof4[k]);
+                if (prof4[k] < 0 || prof4[k] > JIT_PILA_MAX) return -1;
+            }
+            if (prof4[k] < ns1) return -1;
+            const double *base = pi + prof4[k] - ns1;
+            cxv[k] = base[q->s_cx];
+            cyv[k] = base[q->s_cy];
+            zxv[k] = base[q->s_zx];
+            zyv[k] = base[q->s_zy];
+            nv[k] = base[q->s_n];
+        }
+        const int hechas = quad_eval_4_neon(q, max_frac, f->plan_reps[1],
+                                            cxv, cyv, zxv, zyv, nv);
+        for (int k = 0; k < 4; k++) {
+            double *pi = pila4[k];
+            int64_t prof = prof4[k];
+            double *base = pi + prof - ns1;
+            base[q->s_cx] = cxv[k];
+            base[q->s_cy] = cyv[k];
+            base[q->s_zx] = zxv[k];
+            base[q->s_zy] = zyv[k];
+            base[q->s_n] = nv[k];
+            if (hechas < f->plan_reps[1]) {
+                prof = ejecutar_simb_plan(pl1, pi, prof, f->plan_reps[1] - hechas);
+                if (prof < 0 || prof > JIT_PILA_MAX) return -1;
+            }
+            if (f->fn_entre[1]) {
+                prof = f->fn_entre[1](pi, prof);
+                if (prof < 0 || prof > JIT_PILA_MAX) return -1;
+            }
+            if (f->fn_post) prof = f->fn_post(pi, prof);
+            if (prof < 0 || prof > JIT_PILA_MAX || prof < nout) return -1;
+            for (int c = 0; c < nout; c++)
+                salida[(inicio + k) * nout + c] = pi[prof - nout + c];
+        }
+    }
+    return inicio;
+}
+
+// Versión NEON 2-wide de lote_quad_4 (cola de 2 píxeles).
 static int lote_quad_2(JitFunc *f, double max_frac, const double *entrada,
                        double *salida, int nout, int n) {
     const SimbPlan *pl1 = f->planes[1];
@@ -6297,15 +6996,108 @@ static int lote_quad_2(JitFunc *f, double max_frac, const double *entrada,
 }
 #endif
 
+#if defined(__ARM_NEON) && defined(__aarch64__)
+// Ruta rápida del lote con PM16 en NEON + co-ejecución escalar (72 px/bloque
+// cuando existen tablas sq/red en L1D; 64 px/bloque en NEON puro si no).
+// Procesa superlotes de hasta 1008 píxeles dividiendo las rondas en franjas de
+// 2048 para mantener ks[] caliente en L1D.
+static int rondas_lote_pm16_neon(JitFunc *f, const double *entrada, double *salida,
+                                 int nout, int n) {
+    JitRondas *jr = f->rondas;
+    const uint32_t P = jr->modulo;
+    const int R = jr->n_rondas;
+    const int R_par = R & ~1;
+    const int sin_pre = !f->fn_pre || jr->pre_es_cvi_id;
+    const int usa_mixto = jr->pm16_sq && jr->pm16_red;
+    enum { LOTE_MAX = 1008, BUF_CAP = 1088, TILE_R = 2048 };
+    int base = 0;
+    while (base < n) {
+        int m = n - base;
+        if (m > LOTE_MAX) m = LOTE_MAX;
+        _Alignas(16) uint16_t bx[BUF_CAP], by[BUF_CAP];
+        int ok = 1;
+        for (int k = 0; k < m; k++) {
+            double dx = entrada[(base + k) * 2 + 0];
+            double dy = entrada[(base + k) * 2 + 1];
+            if (sin_pre) {
+                if (jr->hay_pre_cvi) { dx = trunc(dx); dy = trunc(dy); }
+            } else {
+                double pila[JIT_PILA_MAX + JIT_CONTADORES];
+                pila[0] = dx;
+                pila[1] = dy;
+                int64_t pr = f->fn_pre(pila, 2);
+                if (pr != 2) { ok = 0; break; }
+                dx = pila[0];
+                dy = pila[1];
+            }
+            if (!(dx >= 0.0 && dy >= 0.0 && dx < (double)P && dy < (double)P &&
+                  floor(dx) == dx && floor(dy) == dy)) {
+                ok = 0;
+                break;
+            }
+            bx[k] = (uint16_t)dx;
+            by[k] = (uint16_t)dy;
+        }
+        if (!ok) break;
+        int n72 = usa_mixto ? (m / 72) : 0;
+        int rem = m - n72 * 72;
+        int n64 = (rem + 63) / 64;
+        int pad = n72 * 72 + n64 * 64;
+        for (int k = m; k < pad; k++) {
+            bx[k] = 0;
+            by[k] = 0;
+        }
+        for (int r0 = 0; r0 < R_par; r0 += TILE_R) {
+            int r1 = r0 + TILE_R;
+            if (r1 > R_par) r1 = R_par;
+            for (int b = 0; b < n72; b++)
+                rondas_pm16_mixto72_neon(jr, bx + b * 72, by + b * 72, r0, r1);
+            for (int b = 0; b < n64; b++)
+                rondas_pm16_bloque64_neon(jr, bx + n72 * 72 + b * 64,
+                                          by + n72 * 72 + b * 64, r0, r1);
+        }
+        for (int k = 0; k < m; k++) {
+            uint32_t xf = bx[k];
+            uint32_t yf = by[k];
+            if (xf >= P) xf -= P;
+            if (yf >= P) yf -= P;
+            if (R & 1) {
+                uint32_t nxt = (xf + yf * yf + (uint32_t)jr->claves[R - 1]) % P;
+                xf = yf;
+                yf = nxt;
+            }
+            double pila[JIT_PILA_MAX + JIT_CONTADORES];
+            pila[0] = (double)xf;
+            pila[1] = (double)yf;
+            int64_t prof = f->fn_post ? f->fn_post(pila, 2) : 2;
+            if (prof < nout || prof > JIT_PILA_MAX) return -1;
+            for (int c = 0; c < nout; c++)
+                salida[(base + k) * nout + c] = pila[prof - nout + c];
+        }
+        base += m;
+    }
+    return base;
+}
+#endif
+
 int jit_eval_lote(JitFunc *f, const double *entrada, int nin, double *salida, int nout, int n) {
 #ifdef JIT_NATIVO
     if (!f || n <= 0) return -1;
     if (f->rondas && nin == 2) {
+        if (!entrada || nout < 0 || (nout > 0 && !salida)) return -1;
         const uint32_t P = f->rondas->modulo;
         const int sin_pre = !f->fn_pre || f->rondas->pre_es_cvi_id;
-        for (int i = 0; i < n; i += 32) {
+        const int paso = 32;
+        int inicio = 0;
+#if defined(__ARM_NEON) && defined(__aarch64__)
+        if (f->rondas->pm16_ok) {
+            inicio = rondas_lote_pm16_neon(f, entrada, salida, nout, n);
+            if (inicio < 0) return -1;
+        }
+#endif
+        for (int i = inicio; i < n; i += paso) {
             const int rem = n - i;
-            const int ancho = rem >= 32 ? 32 : rem;
+            const int ancho = rem >= paso ? paso : rem;
             uint32_t vx[32], vy[32];
             int ok_b = 1;
             for (int k = 0; k < ancho; k++) {
@@ -6336,9 +7128,9 @@ int jit_eval_lote(JitFunc *f, const double *entrada, int nin, double *salida, in
                 }
             }
             if (ok_b) {
-                // La cola (ancho < 32) se rellena con 0 y se evalúa igualmente
+                // La cola (ancho < paso) se rellena con 0 y se evalúa igualmente
                 // en SIMD; solo se usan las ancho primeras salidas.
-                for (int k = ancho; k < 32; k++) { vx[k] = 0; vy[k] = 0; }
+                for (int k = ancho; k < paso; k++) { vx[k] = 0; vy[k] = 0; }
                 rondas_eval_bloque32(f->rondas, vx, vy);
                 for (int k = 0; k < ancho; k++) {
                     double pila[JIT_PILA_MAX + JIT_CONTADORES];
@@ -6375,16 +7167,23 @@ int jit_eval_lote(JitFunc *f, const double *entrada, int nin, double *salida, in
             }
         }
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
-        // Dos píxeles a la vez con NEON en Apple M1 Pro y demás ARM64, con la
-        // misma guarda: el segundo tramo es el bucle cuadrático-trigonométrico
-        // en modo 2 y el filtro de cuadrante está activo.
+        // Cuatro píxeles a la vez con doble vector NEON en ARM64 y cola de dos
+        // píxeles con lote_quad_2; misma guarda de cuadrante que en AVX2.
         if (n >= 2 && f->n_tramos_plan == 2 && !f->fn_plan[1] && f->planes[0] &&
             f->planes[1] && f->planes[1]->quad.activo && f->planes[1]->quad.modo2) {
             const double u_chk = f->planes[1]->quad.u - 1e-12;
             if (u_chk > 0.707107 && u_chk < 1.0) {
                 const double max_frac = acos(u_chk) * (2.0 / JIT_PI) + 1e-9;
-                inicio = lote_quad_2(f, max_frac, entrada, salida, nout, n);
-                if (inicio < 0) return -1;
+                if (n >= 4) {
+                    inicio = lote_quad_4_neon(f, max_frac, entrada, salida, nout, n);
+                    if (inicio < 0) return -1;
+                }
+                if (n - inicio >= 2) {
+                    int h2 = lote_quad_2(f, max_frac, entrada + inicio * 2,
+                                         salida + inicio * nout, nout, n - inicio);
+                    if (h2 < 0) return -1;
+                    inicio += h2;
+                }
             }
         }
 #endif
@@ -6451,8 +7250,7 @@ void jit_libre(JitFunc *f) {
         f->planes[t] = NULL;
     }
     if (f->rondas) {
-        free(f->rondas->claves);
-        free(f->rondas);
+        rondas_libre(f->rondas);
         f->rondas = NULL;
     }
 #endif
