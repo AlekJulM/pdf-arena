@@ -1632,7 +1632,7 @@ static int ccitt_corrida(Ccitt *c, int color, int *salida) {
     return -1;
 }
 
-enum { M_PASS = 100, M_H, M_FIN, M_ERROR = -1 };
+enum { M_PASS = 100, M_H, M_FIN, M_ERROR };
 
 // Modo de codificación 2D: M_PASS, M_H, M_FIN o el delta vertical (-3..3).
 static int ccitt_modo(CcittLector *l) {
