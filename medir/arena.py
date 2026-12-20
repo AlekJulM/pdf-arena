@@ -90,11 +90,18 @@ CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
 TESEO_COMMIT = '6773e16e54843fa5d739ca842e193e7acc59f264'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.2.0'
+# Etiqueta de goPDF que se compila (ver compilar), commit 2c245e2.
+GOPDF_TAG = 'v0.1.0'
 
 
 def cargo_bin():
     """Cargo de Rust instalado en lectores/rust (ver CLAUDE.md) o, si no, el del PATH."""
     return primero('rust/instalado/bin/cargo') or shutil.which('cargo')
+
+
+def go_bin():
+    """Go instalado en lectores/go (ver CLAUDE.md) o, si no, el del PATH."""
+    return primero('go/instalado/bin/go') or shutil.which('go')
 
 
 def php_bin():
@@ -133,6 +140,7 @@ LECTORES = {
     'centollo': 'Rust con Hayro y Vello CPU modificados',
     'tinta': 'visor minimalista en Rust, sobre MuPDF',
     'teseo': 'motor propio en Rust, sin dependencias',
+    'gopdf': 'motor propio en Go puro, sin cgo',
 }
 
 
@@ -153,6 +161,7 @@ AUTORES = {
     'asscii': '@LarryWalters_',
     'tinta': 'ivanheral',
     'teseo': 'aintoniodev',
+    'gopdf': 'antooro',
 }
 
 # Lectores cuyas celdas de resultados se tapan con un emoji en la web y en la hoja (decisión del
@@ -172,7 +181,7 @@ def comando(lector, fichero, prefijo, paginas):
     pags = [str(p) for p in paginas]
     if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
                   'kret-pdf-engine', 'boquitapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo', 'darkline',
-                  'onlyoffice', 'galgo', 'centollo', 'teseo'):
+                  'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'tinta':
@@ -367,6 +376,18 @@ def compilar(_args):
             '--git', 'https://github.com/ivanheral/tinta.git', '--tag', TINTA_TAG,
             '--locked', '--force', '--root', dir_tinta, 'tinta']) + ' && ' + ' '.join(
             shlex.quote(x) for x in ['cp', os.path.join(dir_tinta, 'bin', 'tinta'), os.path.join(BIN, 'tinta')])]))
+    go = go_bin()
+    if go:
+        # goPDF: motor en Go puro (sin cgo). Se clona en la etiqueta fijada y su orden cmd/gopdf ya es el
+        # adaptador. Módulos y caché de Go dentro de lectores/go.
+        dir_gopdf = os.path.join(LECT, 'gopdf')
+        fuente = os.path.join(dir_gopdf, 'fuente')
+        trabajos.append(('gopdf', ['sh', '-c', ' && '.join(shlex.join(c) for c in [
+            ['rm', '-rf', fuente],
+            ['git', 'clone', '-q', '--depth', '1', '--branch', GOPDF_TAG, 'https://github.com/antooro/goPDF.git', fuente],
+            ['cd', fuente],
+            ['env', 'CGO_ENABLED=0', 'GOTOOLCHAIN=local', f'GOMODCACHE={os.path.join(LECT, "go", "mod")}',
+             f'GOCACHE={os.path.join(LECT, "go", "cache")}', go, 'build', '-trimpath', '-o', os.path.join(BIN, 'gopdf'), './cmd/gopdf']])]))
     for nombre, cmd in trabajos:
         r = subprocess.run(cmd, capture_output=True, text=True)
         print(f'{nombre}: {"ok" if r.returncode == 0 else "ERROR"}')
@@ -636,6 +657,7 @@ TEXTO_LECTORES = """\
 - **[Centollo PDF](https://github.com/kudedev/centollo-pdf)** es un lector en Rust (MIT) con versiones modificadas de Hayro y Vello CPU (MIT o Apache-2.0) y scan-inflate (Apache-2.0). Dibuja en CPU con hasta 24 hilos y descomprime las imágenes Flate grandes por franjas. Cargo compila su adaptador `centollo-arena` desde el commit fijado en `medir/arena.py`.
 - **[Tinta](https://github.com/ivanheral/tinta)**: visor minimalista en Rust + egui sobre MuPDF, un solo ejecutable estático. Cargo lo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`; su binario trae el modo arena integrado (`tinta --arena`), sin adaptador aparte.
 - **[Teseo](https://github.com/aintoniodev/teseo)** (de [@aintonio_dev](https://x.com/aintonio_dev)): motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en el commit fijado en `medir/arena.py`; su binario `teseo` ya es el adaptador. Dibuja con todos los núcleos y, en macOS, reparte las rondas modulares de las funciones tipo 4 entre la CPU y la GPU (Metal, el del sistema); sin GPU, todo en la CPU, con el mismo dibujo.
+- **[goPDF](https://github.com/antooro/goPDF)**: motor propio en Go puro, sin cgo, sin MuPDF ni PDFium, con su propio analizador, Deflate y rasterizador por área cubierta (la única dependencia es `golang.org/x/image`, de los autores de Go, para leer fuentes). Se clona en la etiqueta fijada en `medir/arena.py` y se compila con `go build`; su orden `gopdf` ya es el adaptador. Descomprime los flujos Deflate grandes con todos los núcleos, dibuja por franjas con todos los núcleos y compila a código ARM64 las funciones PostScript (tipo 4) que se evalúan por píxel.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 
