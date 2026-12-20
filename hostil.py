@@ -128,6 +128,25 @@ def seed_funcion():
     return ensamblar(o, 1)
 
 
+def seed_fuente():
+    """PDF válido con una fuente Type0 y un CMap embebido (válido): ejercita el lexer/parser de CMap y
+    la carga de fuentes, la superficie donde cmap_enorme destapó un fallo. Las mutaciones de aquí revuelven
+    el CMap y el diccionario de la fuente."""
+    cmap = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n"
+            b"/CMapName /Custom def /CMapType 2 def\n"
+            b"1 begincodespacerange <0000> <ffff> endcodespacerange\n"
+            b"2 begincidrange <0000> <00ff> 0 <0100> <01ff> 256 endcidrange\n"
+            b"endcmap CMapName currentdict /CMap defineresource pop end end")
+    o = pagina_simple(b"BT /F1 24 Tf 50 400 Td <004100420043> Tj ET", recursos=b"/Font << /F1 5 0 R >>")
+    o[5] = b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding 6 0 R /DescendantFonts [7 0 R] >>"
+    o[6] = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(cmap), cmap)
+    o[7] = (b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X "
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            b"/CIDToGIDMap /Identity >>")
+    return ensamblar(o, 1)
+
+
 def seed_objstm():
     """PDF válido con el catálogo, el árbol y la página dentro de un object stream, con xref stream."""
     return construir_xrefstream(
@@ -295,6 +314,64 @@ def xobject_recursivo():
     return ensamblar(o, 1)
 
 
+# --- dirigidos a un punto flaco concreto de un motor (nacidos de la revisión de sus PRs) ----------
+# No construyen ningún "primitivo" de corrupción: son entradas malformadas o descomunales, naturales,
+# que recorren el camino débil del motor y dejan que el fallo (si existe) aflore bajo el sanitizer.
+
+def cmap_enorme(n=4000000):
+    """Fuente Type0 con un CMap embebido (en /Encoding) formado por millones de llaves `{`. El lexer de
+    CMap de algún motor recursiona una vez por cada llave, así que una ristra larga le desborda la pila
+    antes de mirar ningún operador (LaminaPDF, core/font/cmap.cpp). El CMap va comprimido con Flate: unos
+    pocos KB en disco que se inflan a n bytes de `{`. Dibujar un carácter con la fuente fuerza el parseo."""
+    cmap = zlib.compress(b"{" * n, 9)
+    o = pagina_simple(b"BT /F1 12 Tf 10 100 Td <0001> Tj ET", recursos=b"/Font << /F1 5 0 R >>")
+    o[5] = b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding 6 0 R /DescendantFonts [7 0 R] >>"
+    o[6] = b"<< /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (len(cmap), cmap)
+    o[7] = (b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X "
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            b"/CIDToGIDMap /Identity >>")
+    return ensamblar(o, 1)
+
+
+def indice_signo():
+    """xref stream con un `/Index [first cnt]` cuya suma `first+cnt` desborda int64 y envuelve a negativo,
+    esquivando el guarda `> INT_MAX`: el array xref se dimensiona con `/Size` (pequeño) pero luego se
+    escribe en `(int)first`, un índice fuera de rango (kret, bp_pdf.c). En release la escritura de 4 bytes
+    pasa callada; el sanitizer la caza (UBSan en la suma con signo, o ASan en la escritura si se compila
+    solo con ASan). Distinto de `indice_desborde`, que usa 2^31 entradas y sí tropieza con el guarda."""
+    first = 4611686018427388160   # 0x4000000000000100 -> (int)first = 256, fuera del array de /Size 3
+    cnt = 4611686020574871296     # 0x400000007FFFFF00 ; first+cnt = 0x8000000080000000 -> negativo
+    datos = b"\x00" * 12          # 4 entradas de 3 bytes; la primera ya escribe en x32[256]
+    cuerpo = (b"<< /Type /XRef /Size 3 /W [1 1 1] /Index [%d %d] /Root 2 0 R /Length %d >>\n"
+              b"stream\n%s\nendstream" % (first, cnt, len(datos), datos))
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    off = len(out)
+    out += b"1 0 obj\n" + cuerpo + b"\nendobj\n"
+    out += b"startxref\n%d\n%%%%EOF\n" % off
+    return bytes(out)
+
+
+def funcion_enorme(n=50000):
+    """Función tipo 4 descomunal pero VÁLIDA: `{ false { <n sumas distintas> pop } if 0 0 0 }`. Es un
+    programa grande con una rama condicional muerta hacia adelante. Un JIT que no comprueba el alcance de
+    sus saltos condicionales (ARM64, imm19 = ±1 MB) la trunca cuando el cuerpo compila a más de 1 MB de
+    código y salta fuera de la zona mapeada al ejecutarla (Anacleto, jit.c). Las constantes son todas
+    distintas para que no se enrolle como bucle ni se pliegue como secuencia repetida. Se evalúa al pintar
+    el sombreado tipo 1. Nota: si el código pasara de ~8 MB, el motor hace fallback al intérprete y no
+    cae; por eso n se mantiene en la ventana que compila entre 1 y 2 MB."""
+    partes = [b"0.0 "]
+    for i in range(n):
+        partes.append(b"%.9f add " % (1000000.0 + i * 3.1400009 + (i * i) * 1e-6))
+    prog = b"{ false { " + b"".join(partes) + b"pop } if 0 0 0 }"
+    comp = zlib.compress(prog, 9)
+    fn = (b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Filter /FlateDecode /Length %d >>\n"
+          b"stream\n%s\nendstream" % (len(comp), comp))
+    o = pagina_simple(b"q 0 0 500 500 re W n /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>")
+    o[5] = b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Function 6 0 R >>"
+    o[6] = fn
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -311,12 +388,16 @@ CASOS = {
     "contenidos_pegados": ("interprete",   "/Contents con dos flujos que funden dos tokens (BoquitaPDF).", contenidos_pegados),
     "nombre_largo":       ("interprete",   "Un nombre con 600 escapes #41 (búfer de nombre; BoquitaPDF).", nombre_largo),
     "xobject_recursivo":  ("interprete",   "Un Form XObject que se dibuja a sí mismo (recursión infinita).", xobject_recursivo),
+    "indice_signo":       ("estructura",   "xref stream con /Index cuya suma desborda int64 y esquiva el guarda >INT_MAX (escritura OOB; kret).", indice_signo),
+    "cmap_enorme":        ("fuente",       "Fuente Type0 con un CMap de millones de llaves `{` (pila del lexer; LaminaPDF).", cmap_enorme),
+    "funcion_enorme":     ("interprete",   "Función tipo 4 válida pero descomunal con un salto adelante de >1 MB (JIT ARM64; Anacleto).", funcion_enorme),
 }
 
 
 # --------------------------------------------------------------------------------------------- fuzzing
 
-SEMILLAS_FUZZ = {"basico": base_valido, "imagen": seed_imagen, "funcion": seed_funcion, "objstm": seed_objstm}
+SEMILLAS_FUZZ = {"basico": base_valido, "imagen": seed_imagen, "funcion": seed_funcion,
+                 "objstm": seed_objstm, "fuente": seed_fuente}
 
 _EXTREMOS = [b"0", b"1", b"-1", b"2147483647", b"-2147483648", b"4294967295",
              b"999999999999", b"18446744073709551615", b"0.0", b"1e308", b"-1e308"]
@@ -380,7 +461,7 @@ def main():
     ap.add_argument("casos", nargs="+", help="'todos', 'fuzz' o nombres de casos: " + ", ".join(CASOS))
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out", "hostil"))
     ap.add_argument("--semilla", type=int, default=20261220, help="semilla del fuzzing")
-    ap.add_argument("--n", type=int, default=120, help="número de ficheros de fuzzing")
+    ap.add_argument("--n", type=int, default=150, help="número de ficheros de fuzzing")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
