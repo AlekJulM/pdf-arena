@@ -1412,7 +1412,15 @@ static ptrdiff_t serie(const uint8_t *src, size_t n, uint8_t *dst, size_t cap, u
     // Solo hace falta la cabecera: las tablas se construyen por completo en
     // huff_construir() (que limpia su raíz) y huff_fijos() se llama cuando
     // !d.fijos.
-    memset(&d, 0, sizeof d);
+    memset(&d.s, 0, sizeof d.s);
+    d.lit = (Huff){0};
+    d.dist = (Huff){0};
+    d.cl = (Huff){0};
+    d.fijos = 0;
+    d.marcas = NULL;
+    d.nmarcas = 0;
+    d.capmarcas = 0;
+    d.marcas_llenas = 0;
     d.s.dst = dst;
     d.s.limite = cap;
     lector_init(&l, src, n);
@@ -3434,9 +3442,11 @@ int inflar_paralelo_rgb8_reducir(const uint8_t *src, size_t n, int crudo, int hi
         goto secuencial;
     }
     if (m >= ONDA_MIN_STREAM) {
+        if (traza) t0 = ahora_seg();
         if (inflar_rgb8_ondas(src, n, p, m, crudo, hilos, src_w, src_h, dst_w, dst_h,
                               total_esperado, fila_bytes, dx_lut, dy_lut, dx_end, cnt_x, cnt_y,
                               out_rgb, &ondas_razon) == 0) {
+            if (traza) t_p1 = ahora_seg() - t0;
             res = 0;
             fb_razon = "ondas";
             goto fin;
