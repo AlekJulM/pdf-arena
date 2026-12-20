@@ -1638,50 +1638,84 @@ static void rellenar(void *base, const RutaContenido *r, int regla, Color color,
                             }
                         }
                     }
-                    for (int y = y_lo; y <= y_hi; y++) {
-                        float *acc_row = d->circ_acc + (size_t)y * (size_t)lw * 4u;
-                        int base_idx = y * 4;
-                        int row_active = 0;
-                        for (int s = 0; s < 4; s++) {
-                            float wl = d->circ_l[base_idx + s];
-                            float wr = d->circ_r[base_idx + s];
-                            if (wr <= wl) continue;
-                            double ys = (double)y + (0.125 + 0.25 * (double)s);
-                            double dy = ys - cy;
-                            double dy2 = dy * dy;
-                            if (dy2 >= r2) {
-                                circ_acumular_tramo(acc_row, lw, wl, wr, sr, sg, sb);
-                                d->circ_l[base_idx + s] = d->circ_r[base_idx + s] = 0.0f;
+                    if (y_lo <= y_hi) {
+                        double r2_safe = r2 * (1.0 - 1e-6) - 1e-6;
+                        for (int y = y_lo; y <= y_hi; y++) {
+                            float *acc_row = d->circ_acc + (size_t)y * (size_t)lw * 4u;
+                            int base_idx = y * 4;
+                            int any = 0;
+                            float min_wl = 0.0f, max_wr = 0.0f;
+                            for (int s = 0; s < 4; s++) {
+                                float wl = d->circ_l[base_idx + s];
+                                float wr = d->circ_r[base_idx + s];
+                                if (wr > wl) {
+                                    if (!any) {
+                                        min_wl = wl;
+                                        max_wr = wr;
+                                        any = 1;
+                                    } else {
+                                        if (wl < min_wl) min_wl = wl;
+                                        if (wr > max_wr) max_wr = wr;
+                                    }
+                                }
+                            }
+                            if (!any) continue;
+                            double dy_t = (double)y + 0.125 - cy, dy_b = (double)y + 0.875 - cy;
+                            double dy2_max = fmax(dy_t * dy_t, dy_b * dy_b);
+                            double dl_r = (double)min_wl - cx, dr_r = (double)max_wr - cx;
+                            double dx2_max = fmax(dl_r * dl_r, dr_r * dr_r);
+                            if (dx2_max + dy2_max <= r2_safe) {
+                                if (y < ny0) ny0 = y;
+                                ny1 = y;
                                 continue;
                             }
-                            double dx = sqrt(r2 - dy2);
-                            double nl_d = cx - dx, nr_d = cx + dx;
-                            if (nl_d < 0.0) nl_d = 0.0;
-                            else if (nl_d > lw_d) nl_d = lw_d;
-                            if (nr_d < 0.0) nr_d = 0.0;
-                            else if (nr_d > lw_d) nr_d = lw_d;
-                            float nl = (float)nl_d, nr = (float)nr_d;
-                            if (nl <= wl && nr >= wr) {
-                                row_active = 1;
-                                continue;
+                            int row_active = 0;
+                            for (int s = 0; s < 4; s++) {
+                                float wl = d->circ_l[base_idx + s];
+                                float wr = d->circ_r[base_idx + s];
+                                if (wr <= wl) continue;
+                                double ys = (double)y + (0.125 + 0.25 * (double)s);
+                                double dy = ys - cy;
+                                double dy2 = dy * dy;
+                                if (dy2 >= r2) {
+                                    circ_acumular_tramo(acc_row, lw, wl, wr, sr, sg, sb);
+                                    d->circ_l[base_idx + s] = d->circ_r[base_idx + s] = 0.0f;
+                                    continue;
+                                }
+                                double dl = (double)wl - cx, dr = (double)wr - cx;
+                                if (dl * dl + dy2 <= r2_safe && dr * dr + dy2 <= r2_safe) {
+                                    row_active = 1;
+                                    continue;
+                                }
+                                double dx = sqrt(r2 - dy2);
+                                double nl_d = cx - dx, nr_d = cx + dx;
+                                if (nl_d < 0.0) nl_d = 0.0;
+                                else if (nl_d > lw_d) nl_d = lw_d;
+                                if (nr_d < 0.0) nr_d = 0.0;
+                                else if (nr_d > lw_d) nr_d = lw_d;
+                                float nl = (float)nl_d, nr = (float)nr_d;
+                                if (nl <= wl && nr >= wr) {
+                                    row_active = 1;
+                                    continue;
+                                }
+                                if (nl > wl) {
+                                    float fin = nl < wr ? nl : wr;
+                                    circ_acumular_tramo(acc_row, lw, wl, fin, sr, sg, sb);
+                                    wl = fin;
+                                }
+                                if (nr < wr) {
+                                    float ini = nr > wl ? nr : wl;
+                                    circ_acumular_tramo(acc_row, lw, ini, wr, sr, sg, sb);
+                                    wr = ini;
+                                }
+                                d->circ_l[base_idx + s] = wl;
+                                d->circ_r[base_idx + s] = wr;
+                                if (wr > wl) row_active = 1;
                             }
-                            if (nl > wl) {
-                                float fin = nl < wr ? nl : wr;
-                                circ_acumular_tramo(acc_row, lw, wl, fin, sr, sg, sb);
-                                wl = fin;
+                            if (row_active) {
+                                if (y < ny0) ny0 = y;
+                                ny1 = y;
                             }
-                            if (nr < wr) {
-                                float ini = nr > wl ? nr : wl;
-                                circ_acumular_tramo(acc_row, lw, ini, wr, sr, sg, sb);
-                                wr = ini;
-                            }
-                            d->circ_l[base_idx + s] = wl;
-                            d->circ_r[base_idx + s] = wr;
-                            if (wr > wl) row_active = 1;
-                        }
-                        if (row_active) {
-                            if (y < ny0) ny0 = y;
-                            ny1 = y;
                         }
                     }
                     int y3 = y_hi + 1;
@@ -5029,159 +5063,6 @@ static void pat_dag_eval_punto(const PatDagNode *nodes, int n_nodes,
     }
 }
 
-static void pat_dag_eval_pixel(const PatDagNode *nodes, int n_nodes,
-                               int root_idx, int x, int y, Matriz cur_m,
-                               float out_rgba[4]) {
-    int cur_idx = root_idx;
-    static const double OFF[4] = {0.125, 0.375, 0.625, 0.875};
-    for (int depth = 0; depth < PAT_DAG_MAX_DEPTH; depth++) {
-        if (cur_idx < 0 || cur_idx >= n_nodes) {
-            out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-            return;
-        }
-        const PatDagNode *node = &nodes[cur_idx];
-        double hx = 0.5 * (fabs(cur_m.a) + fabs(cur_m.c));
-        double hy = 0.5 * (fabs(cur_m.b) + fabs(cur_m.d));
-        double scale = fmax(hypot(cur_m.a, cur_m.b), hypot(cur_m.c, cur_m.d));
-        if (!isfinite(hx) || !isfinite(hy) || !isfinite(scale) || !(scale > 0.0) ||
-            !pat_matriz_finita(cur_m)) {
-            out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-            return;
-        }
-        if (node->xstep < 0.60 * scale && node->ystep < 0.60 * scale) {
-            out_rgba[0] = node->avg_rgb[0];
-            out_rgba[1] = node->avg_rgb[1];
-            out_rgba[2] = node->avg_rgb[2];
-            out_rgba[3] = node->avg_a;
-            return;
-        }
-        double px, py;
-        pat_aplicar_fma(cur_m, (double)x + 0.5, (double)y + 0.5, &px, &py);
-        if (!isfinite(px) || !isfinite(py)) {
-            out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-            return;
-        }
-        double lx0 = px - hx, lx1 = px + hx;
-        double ly0 = py - hy, ly1 = py + hy;
-        double cx0 = floor((lx0 - node->bbox.x0) / node->xstep);
-        double cx1 = floor((lx1 - node->bbox.x0) / node->xstep);
-        double cy0 = floor((ly0 - node->bbox.y0) / node->ystep);
-        double cy1 = floor((ly1 - node->bbox.y0) / node->ystep);
-        if (!isfinite(cx0) || !isfinite(cx1) || !isfinite(cy0) || !isfinite(cy1)) {
-            out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-            return;
-        }
-        if (cx0 == cx1 && cy0 == cy1 && fabs(cx0) < 1e15 && fabs(cy0) < 1e15) {
-            double blx0 = lx0 - cx0 * node->xstep;
-            double blx1 = lx1 - cx0 * node->xstep;
-            double bly0 = ly0 - cy0 * node->ystep;
-            double bly1 = ly1 - cy0 * node->ystep;
-            if (!node->full_cell &&
-                (blx0 >= node->bbox.x1 || blx1 <= node->bbox.x0 ||
-                 bly0 >= node->bbox.y1 || bly1 <= node->bbox.y0)) {
-                out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-                return;
-            }
-            if (node->full_cell ||
-                (blx0 >= node->bbox.x0 && blx1 <= node->bbox.x1 &&
-                 bly0 >= node->bbox.y0 && bly1 <= node->bbox.y1)) {
-                int hit = -1;
-                int solid_cover = 0;
-                int used_grid = 0;
-                if (node->grid_top && blx0 < blx1 && bly0 < bly1) {
-                    int gx = pat_grid_buscar_celda(node->grid_ux, node->grid_nx, blx0);
-                    int gy = pat_grid_buscar_celda(node->grid_uy, node->grid_ny, bly0);
-                    if (gx >= 0 && gy >= 0 &&
-                        blx0 >= node->grid_ux[gx] && blx1 <= node->grid_ux[gx + 1] &&
-                        bly0 >= node->grid_uy[gy] && bly1 <= node->grid_uy[gy + 1]) {
-                        int16_t top = node->grid_top[(size_t)gy * (size_t)(node->grid_nx - 1) +
-                                                     (size_t)gx];
-                        if (top >= -1) {
-                            hit = (int)top;
-                            solid_cover = (top >= 0);
-                            used_grid = 1;
-                        }
-                    }
-                }
-                if (!used_grid) {
-                    for (int k = node->n_cmds - 1; k >= 0; k--) {
-                        const PatDagCmd *c = &node->cmds[k];
-                        if (!pat_cmd_interseca_rect(c, blx0, bly0, blx1, bly1)) continue;
-                        hit = k;
-                        if (pat_cmd_contiene_rect(c, blx0, bly0, blx1, bly1)) solid_cover = 1;
-                        break;
-                    }
-                }
-                if (hit < 0) {
-                    out_rgba[0] = out_rgba[1] = out_rgba[2] = out_rgba[3] = 0.0f;
-                    return;
-                }
-                if (solid_cover) {
-                    const PatDagCmd *c = &node->cmds[hit];
-                    if (c->tipo != PAT_CMD_FILL_SUBPAT_RECT) {
-                        out_rgba[0] = c->rgb[0];
-                        out_rgba[1] = c->rgb[1];
-                        out_rgba[2] = c->rgb[2];
-                        out_rgba[3] = 1.0f;
-                        return;
-                    }
-                    const PatDagNode *sub = &nodes[c->sub_pat_idx];
-                    if (sub->opaque) {
-                        double sscale = scale * c->sub_scale;
-                        if (!isfinite(sscale) || !(sscale > 0.0) ||
-                            (sub->xstep < 0.60 * sscale && sub->ystep < 0.60 * sscale)) {
-                            out_rgba[0] = sub->avg_rgb[0];
-                            out_rgba[1] = sub->avg_rgb[1];
-                            out_rgba[2] = sub->avg_rgb[2];
-                            out_rgba[3] = sub->avg_a;
-                            return;
-                        }
-                        Matriz cur_m_shifted = cur_m;
-                        cur_m_shifted.e -= cx0 * node->xstep;
-                        cur_m_shifted.f -= cy0 * node->ystep;
-                        Matriz next_m = matriz_mul(cur_m_shifted, c->pat_to_sub);
-                        double nrm = pat_matriz_norma_lin(next_m);
-                        if (pat_matriz_finita(next_m) && isfinite(nrm) && nrm > 0.0) {
-                            cur_m = next_m;
-                            cur_idx = c->sub_pat_idx;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        // Borde de celda, borde de trazo o superposición parcial: 4×4 exacto.
-        float sr = 0.0f, sg = 0.0f, sb = 0.0f, sa = 0.0f;
-        for (int sy = 0; sy < 4; sy++) {
-            for (int sx = 0; sx < 4; sx++) {
-                double spx, spy;
-                pat_aplicar_fma(cur_m, (double)x + OFF[sx], (double)y + OFF[sy],
-                                &spx, &spy);
-                float srgba[4];
-                if (!isfinite(spx) || !isfinite(spy)) {
-                    srgba[0] = srgba[1] = srgba[2] = srgba[3] = 0.0f;
-                } else {
-                    pat_dag_eval_punto(nodes, n_nodes, cur_idx, spx, spy, scale, srgba);
-                }
-                sr += srgba[0];
-                sg += srgba[1];
-                sb += srgba[2];
-                sa += srgba[3];
-            }
-        }
-        out_rgba[0] = sr * (1.0f / 16.0f);
-        out_rgba[1] = sg * (1.0f / 16.0f);
-        out_rgba[2] = sb * (1.0f / 16.0f);
-        out_rgba[3] = sa * (1.0f / 16.0f);
-        return;
-    }
-    const PatDagNode *node = &nodes[cur_idx];
-    out_rgba[0] = node->avg_rgb[0];
-    out_rgba[1] = node->avg_rgb[1];
-    out_rgba[2] = node->avg_rgb[2];
-    out_rgba[3] = node->avg_a;
-}
-
 typedef struct {
     const PatDagNode *nodes;
     int n_nodes;
@@ -5195,6 +5076,208 @@ typedef struct {
     int band_rows;
 } PatDagTarea;
 
+static void pat_dag_fill_tile(const PatDagTarea *t, int x0, int y0, int x1, int y1,
+                              float r, float g, float b, float a) {
+    float aa = a * t->opacidad;
+    if (aa <= 0.0f) return;
+    r *= t->opacidad;
+    g *= t->opacidad;
+    b *= t->opacidad;
+    if (r < 0.0f) r = 0.0f;
+    else if (r > 1.0f) r = 1.0f;
+    if (g < 0.0f) g = 0.0f;
+    else if (g > 1.0f) g = 1.0f;
+    if (b < 0.0f) b = 0.0f;
+    else if (b > 1.0f) b = 1.0f;
+    if (aa < 0.0f) aa = 0.0f;
+    else if (aa > 1.0f) aa = 1.0f;
+    if (aa >= 0.999f) {
+        uint8_t rb = (uint8_t)(r * 255.0f + 0.5f);
+        uint8_t gb = (uint8_t)(g * 255.0f + 0.5f);
+        uint8_t bb = (uint8_t)(b * 255.0f + 0.5f);
+        uint32_t col = (uint32_t)rb | ((uint32_t)gb << 8) |
+                       ((uint32_t)bb << 16) | 0xFF000000u;
+        for (int y = y0; y < y1; y++) {
+            uint8_t *row = t->dst + (size_t)y * (size_t)t->dst_paso;
+            for (int x = x0; x < x1; x++) {
+                memcpy(row + (size_t)x * 4u, &col, 4);
+            }
+        }
+        return;
+    }
+    for (int y = y0; y < y1; y++) {
+        uint8_t *row = t->dst + (size_t)y * (size_t)t->dst_paso;
+        for (int x = x0; x < x1; x++) {
+            uint8_t *px = row + (size_t)x * 4u;
+            float ic = 1.0f - aa;
+            float ro = r * 255.0f + ic * (float)px[0] + 0.5f;
+            float go = g * 255.0f + ic * (float)px[1] + 0.5f;
+            float bo = b * 255.0f + ic * (float)px[2] + 0.5f;
+            float ao = aa * 255.0f + ic * (float)px[3] + 0.5f;
+            px[0] = (uint8_t)(ro > 255.0f ? 255.0f : ro);
+            px[1] = (uint8_t)(go > 255.0f ? 255.0f : go);
+            px[2] = (uint8_t)(bo > 255.0f ? 255.0f : bo);
+            px[3] = (uint8_t)(ao > 255.0f ? 255.0f : ao);
+        }
+    }
+}
+
+static void pat_dag_eval_tile(const PatDagTarea *t, int cur_idx, Matriz cur_m,
+                              double cur_scale, int x0, int y0, int x1, int y1,
+                              int depth) {
+    for (; depth < PAT_DAG_MAX_DEPTH; depth++) {
+        if (cur_idx < 0 || cur_idx >= t->n_nodes) return;
+        if (!isfinite(cur_scale) || !(cur_scale > 0.0) || !pat_matriz_finita(cur_m))
+            return;
+        const PatDagNode *node = &t->nodes[cur_idx];
+        if (node->xstep < 0.60 * cur_scale && node->ystep < 0.60 * cur_scale) {
+            pat_dag_fill_tile(t, x0, y0, x1, y1, node->avg_rgb[0], node->avg_rgb[1],
+                              node->avg_rgb[2], node->avg_a);
+            return;
+        }
+        double qx0, qy0, qx1, qy1, qx2, qy2, qx3, qy3;
+        pat_aplicar_fma(cur_m, (double)x0, (double)y0, &qx0, &qy0);
+        pat_aplicar_fma(cur_m, (double)x1, (double)y0, &qx1, &qy1);
+        pat_aplicar_fma(cur_m, (double)x1, (double)y1, &qx2, &qy2);
+        pat_aplicar_fma(cur_m, (double)x0, (double)y1, &qx3, &qy3);
+        if (!isfinite(qx0) || !isfinite(qy0) || !isfinite(qx1) || !isfinite(qy1) ||
+            !isfinite(qx2) || !isfinite(qy2) || !isfinite(qx3) || !isfinite(qy3))
+            break;
+        double minx = qx0, maxx = qx0, miny = qy0, maxy = qy0;
+        if (qx1 < minx) minx = qx1;
+        if (qx1 > maxx) maxx = qx1;
+        if (qy1 < miny) miny = qy1;
+        if (qy1 > maxy) maxy = qy1;
+        if (qx2 < minx) minx = qx2;
+        if (qx2 > maxx) maxx = qx2;
+        if (qy2 < miny) miny = qy2;
+        if (qy2 > maxy) maxy = qy2;
+        if (qx3 < minx) minx = qx3;
+        if (qx3 > maxx) maxx = qx3;
+        if (qy3 < miny) miny = qy3;
+        if (qy3 > maxy) maxy = qy3;
+        double cx0 = floor((minx - node->bbox.x0) / node->xstep);
+        double cx1 = floor((maxx - node->bbox.x0) / node->xstep);
+        double cy0 = floor((miny - node->bbox.y0) / node->ystep);
+        double cy1 = floor((maxy - node->bbox.y0) / node->ystep);
+        if (!isfinite(cx0) || !isfinite(cx1) || !isfinite(cy0) || !isfinite(cy1) ||
+            cx0 != cx1 || cy0 != cy1 || fabs(cx0) >= 1e15 || fabs(cy0) >= 1e15)
+            break;
+        double u0 = minx - cx0 * node->xstep;
+        double u1 = maxx - cx0 * node->xstep;
+        double v0 = miny - cy0 * node->ystep;
+        double v1 = maxy - cy0 * node->ystep;
+        if (!node->full_cell) {
+            if (u0 >= node->bbox.x1 || u1 <= node->bbox.x0 ||
+                v0 >= node->bbox.y1 || v1 <= node->bbox.y0)
+                return;
+            if (u0 < node->bbox.x0 || u1 > node->bbox.x1 ||
+                v0 < node->bbox.y0 || v1 > node->bbox.y1)
+                break;
+        }
+        int hit = -1;
+        int solid_cover = 0;
+        int used_grid = 0;
+        if (node->grid_top && node->grid_ux && node->grid_uy &&
+            node->grid_nx >= 2 && node->grid_ny >= 2 && u0 < u1 && v0 < v1) {
+            int gx = pat_grid_buscar_celda(node->grid_ux, node->grid_nx, u0);
+            int gy = pat_grid_buscar_celda(node->grid_uy, node->grid_ny, v0);
+            if (gx >= 0 && gy >= 0 &&
+                u0 >= node->grid_ux[gx] && u1 <= node->grid_ux[gx + 1] &&
+                v0 >= node->grid_uy[gy] && v1 <= node->grid_uy[gy + 1]) {
+                int16_t top = node->grid_top[(size_t)gy * (size_t)(node->grid_nx - 1) +
+                                             (size_t)gx];
+                if (top >= -1) {
+                    hit = (int)top;
+                    solid_cover = (top >= 0);
+                    used_grid = 1;
+                }
+            }
+        }
+        if (!used_grid && node->cmds) {
+            for (int k = node->n_cmds - 1; k >= 0; k--) {
+                const PatDagCmd *c = &node->cmds[k];
+                if (!pat_cmd_interseca_rect(c, u0, v0, u1, v1)) continue;
+                hit = k;
+                if (pat_cmd_contiene_rect(c, u0, v0, u1, v1)) solid_cover = 1;
+                break;
+            }
+        }
+        if (hit < 0) return;
+        if (!solid_cover) break;
+        if (!node->cmds || hit >= node->n_cmds) break;
+        const PatDagCmd *c = &node->cmds[hit];
+        if (c->tipo != PAT_CMD_FILL_SUBPAT_RECT) {
+            pat_dag_fill_tile(t, x0, y0, x1, y1, c->rgb[0], c->rgb[1], c->rgb[2], 1.0f);
+            return;
+        }
+        if (c->sub_pat_idx < 0 || c->sub_pat_idx >= t->n_nodes) break;
+        const PatDagNode *sub = &t->nodes[c->sub_pat_idx];
+        if (!sub->opaque) break;
+        double sscale = cur_scale * c->sub_scale;
+        if (!isfinite(sscale) || !(sscale > 0.0) ||
+            (sub->xstep < 0.60 * sscale && sub->ystep < 0.60 * sscale)) {
+            pat_dag_fill_tile(t, x0, y0, x1, y1, sub->avg_rgb[0], sub->avg_rgb[1],
+                              sub->avg_rgb[2], sub->avg_a);
+            return;
+        }
+        Matriz cur_m_shifted = cur_m;
+        cur_m_shifted.e -= cx0 * node->xstep;
+        cur_m_shifted.f -= cy0 * node->ystep;
+        Matriz next_m = matriz_mul(cur_m_shifted, c->pat_to_sub);
+        double nrm = pat_matriz_norma_lin(next_m);
+        if (!pat_matriz_finita(next_m) || !isfinite(nrm) || !(nrm > 0.0)) break;
+        cur_m = next_m;
+        cur_scale = sscale;
+        cur_idx = c->sub_pat_idx;
+    }
+    if (depth >= PAT_DAG_MAX_DEPTH) {
+        if (cur_idx < 0 || cur_idx >= t->n_nodes) return;
+        const PatDagNode *node = &t->nodes[cur_idx];
+        pat_dag_fill_tile(t, x0, y0, x1, y1, node->avg_rgb[0], node->avg_rgb[1],
+                          node->avg_rgb[2], node->avg_a);
+        return;
+    }
+    int tw = x1 - x0, th = y1 - y0;
+    if (tw > 1 || th > 1) {
+        int mx = tw > 1 ? x0 + tw / 2 : x1;
+        int my = th > 1 ? y0 + th / 2 : y1;
+        if (mx > x0 && my > y0)
+            pat_dag_eval_tile(t, cur_idx, cur_m, cur_scale, x0, y0, mx, my, depth);
+        if (mx < x1 && my > y0)
+            pat_dag_eval_tile(t, cur_idx, cur_m, cur_scale, mx, y0, x1, my, depth);
+        if (mx > x0 && my < y1)
+            pat_dag_eval_tile(t, cur_idx, cur_m, cur_scale, x0, my, mx, y1, depth);
+        if (mx < x1 && my < y1)
+            pat_dag_eval_tile(t, cur_idx, cur_m, cur_scale, mx, my, x1, y1, depth);
+        return;
+    }
+    static const double OFF2[2] = {0.25, 0.75};
+    float sr = 0.0f, sg = 0.0f, sb = 0.0f, sa = 0.0f;
+    for (int sy = 0; sy < 2; sy++) {
+        for (int sx = 0; sx < 2; sx++) {
+            double spx, spy;
+            pat_aplicar_fma(cur_m, (double)x0 + OFF2[sx], (double)y0 + OFF2[sy],
+                            &spx, &spy);
+            float srgba[4];
+            if (!isfinite(spx) || !isfinite(spy) ||
+                !isfinite(cur_scale) || !(cur_scale > 0.0) ||
+                cur_idx < 0 || cur_idx >= t->n_nodes) {
+                srgba[0] = srgba[1] = srgba[2] = srgba[3] = 0.0f;
+            } else {
+                pat_dag_eval_punto(t->nodes, t->n_nodes, cur_idx, spx, spy,
+                                   cur_scale, srgba);
+            }
+            sr += srgba[0];
+            sg += srgba[1];
+            sb += srgba[2];
+            sa += srgba[3];
+        }
+    }
+    pat_dag_fill_tile(t, x0, y0, x1, y1, sr * 0.25f, sg * 0.25f, sb * 0.25f,
+                      sa * 0.25f);
+}
+
 static void pat_dag_banda(void *ctx, int i, int n) {
     (void)n;
     const PatDagTarea *t = (const PatDagTarea *)ctx;
@@ -5207,70 +5290,79 @@ static void pat_dag_banda(void *ctx, int i, int n) {
     double scale = fmax(hypot(cur_m.a, cur_m.b), hypot(cur_m.c, cur_m.d));
     static const double OFF[4] = {0.125, 0.375, 0.625, 0.875};
 
-    for (int y = by0; y < by1; y++) {
-        int y_full = ((double)y >= t->dst_area.y0 && (double)(y + 1) <= t->dst_area.y1);
-        uint8_t *row = t->dst + (size_t)y * (size_t)t->dst_paso;
-        for (int x = t->ix0; x < t->ix1; x++) {
-            float rgba[4];
-            int x_full = y_full && ((double)x >= t->dst_area.x0 &&
-                                    (double)(x + 1) <= t->dst_area.x1);
-            if (x_full) {
-                pat_dag_eval_pixel(t->nodes, t->n_nodes, t->root_idx,
-                                   x, y, cur_m, rgba);
-            } else {
-                float sr = 0.0f, sg = 0.0f, sb = 0.0f, sa = 0.0f;
-                for (int sy = 0; sy < 4; sy++) {
-                    double sy_d = (double)y + OFF[sy];
-                    if (sy_d < t->dst_area.y0 || sy_d >= t->dst_area.y1) continue;
-                    for (int sx = 0; sx < 4; sx++) {
-                        double sx_d = (double)x + OFF[sx];
-                        if (sx_d < t->dst_area.x0 || sx_d >= t->dst_area.x1) continue;
-                        double spx, spy;
-                        pat_aplicar_fma(cur_m, sx_d, sy_d, &spx, &spy);
-                        float srgba[4];
-                        if (!isfinite(spx) || !isfinite(spy) ||
-                            !isfinite(scale) || !(scale > 0.0)) {
-                            srgba[0] = srgba[1] = srgba[2] = srgba[3] = 0.0f;
-                        } else {
-                            pat_dag_eval_punto(t->nodes, t->n_nodes, t->root_idx,
-                                               spx, spy, scale, srgba);
+    for (int ty0 = by0; ty0 < by1; ty0 += 16) {
+        int ty1 = ty0 + 16;
+        if (ty1 > by1) ty1 = by1;
+        int tile_y_full = ((double)ty0 >= t->dst_area.y0 &&
+                           (double)ty1 <= t->dst_area.y1);
+        for (int tx0 = t->ix0; tx0 < t->ix1; tx0 += 16) {
+            int tx1 = tx0 + 16;
+            if (tx1 > t->ix1) tx1 = t->ix1;
+            int tile_full = tile_y_full &&
+                            ((double)tx0 >= t->dst_area.x0 &&
+                             (double)tx1 <= t->dst_area.x1);
+            if (tile_full) {
+                pat_dag_eval_tile(t, t->root_idx, cur_m, scale, tx0, ty0, tx1, ty1, 0);
+                continue;
+            }
+            for (int y = ty0; y < ty1; y++) {
+                uint8_t *row = t->dst + (size_t)y * (size_t)t->dst_paso;
+                for (int x = tx0; x < tx1; x++) {
+                    float sr = 0.0f, sg = 0.0f, sb = 0.0f, sa = 0.0f;
+                    for (int sy = 0; sy < 4; sy++) {
+                        double sy_d = (double)y + OFF[sy];
+                        if (sy_d < t->dst_area.y0 || sy_d >= t->dst_area.y1) continue;
+                        for (int sx = 0; sx < 4; sx++) {
+                            double sx_d = (double)x + OFF[sx];
+                            if (sx_d < t->dst_area.x0 || sx_d >= t->dst_area.x1) continue;
+                            double spx, spy;
+                            pat_aplicar_fma(cur_m, sx_d, sy_d, &spx, &spy);
+                            float srgba[4];
+                            if (!isfinite(spx) || !isfinite(spy) ||
+                                !isfinite(scale) || !(scale > 0.0)) {
+                                srgba[0] = srgba[1] = srgba[2] = srgba[3] = 0.0f;
+                            } else {
+                                pat_dag_eval_punto(t->nodes, t->n_nodes, t->root_idx,
+                                                   spx, spy, scale, srgba);
+                            }
+                            sr += srgba[0];
+                            sg += srgba[1];
+                            sb += srgba[2];
+                            sa += srgba[3];
                         }
-                        sr += srgba[0];
-                        sg += srgba[1];
-                        sb += srgba[2];
-                        sa += srgba[3];
+                    }
+                    float rgba[4];
+                    rgba[0] = sr * (1.0f / 16.0f);
+                    rgba[1] = sg * (1.0f / 16.0f);
+                    rgba[2] = sb * (1.0f / 16.0f);
+                    rgba[3] = sa * (1.0f / 16.0f);
+                    float a = rgba[3] * t->opacidad;
+                    if (a <= 0.0f) continue;
+                    float r = rgba[0] * t->opacidad;
+                    float g = rgba[1] * t->opacidad;
+                    float b = rgba[2] * t->opacidad;
+                    if (a > 1.0f) a = 1.0f;
+                    if (r > 1.0f) r = 1.0f;
+                    if (g > 1.0f) g = 1.0f;
+                    if (b > 1.0f) b = 1.0f;
+                    uint8_t *px = row + (size_t)x * 4u;
+                    if (a >= 0.999f) {
+                        px[0] = (uint8_t)(r * 255.0f + 0.5f);
+                        px[1] = (uint8_t)(g * 255.0f + 0.5f);
+                        px[2] = (uint8_t)(b * 255.0f + 0.5f);
+                        px[3] = 255u;
+                    } else {
+                        float ic = 1.0f - a;
+                        float ro = r * 255.0f + ic * (float)px[0] + 0.5f;
+                        float go = g * 255.0f + ic * (float)px[1] + 0.5f;
+                        float bo = b * 255.0f + ic * (float)px[2] + 0.5f;
+                        float ao = a * 255.0f + ic * (float)px[3] + 0.5f;
+                        px[0] = (uint8_t)(ro > 255.0f ? 255.0f : ro);
+                        px[1] = (uint8_t)(go > 255.0f ? 255.0f : go);
+                        px[2] = (uint8_t)(bo > 255.0f ? 255.0f : bo);
+                        px[3] = (uint8_t)(ao > 255.0f ? 255.0f : ao);
                     }
                 }
-                rgba[0] = sr * (1.0f / 16.0f);
-                rgba[1] = sg * (1.0f / 16.0f);
-                rgba[2] = sb * (1.0f / 16.0f);
-                rgba[3] = sa * (1.0f / 16.0f);
-            }
-            float a = rgba[3] * t->opacidad;
-            if (a <= 0.0f) continue;
-            float r = rgba[0] * t->opacidad;
-            float g = rgba[1] * t->opacidad;
-            float b = rgba[2] * t->opacidad;
-            if (a > 1.0f) a = 1.0f;
-            if (r > 1.0f) r = 1.0f;
-            if (g > 1.0f) g = 1.0f;
-            if (b > 1.0f) b = 1.0f;
-            uint8_t *px = row + (size_t)x * 4u;
-            if (a >= 0.999f) {
-                px[0] = (uint8_t)(r * 255.0f + 0.5f);
-                px[1] = (uint8_t)(g * 255.0f + 0.5f);
-                px[2] = (uint8_t)(b * 255.0f + 0.5f);
-                px[3] = 255u;
-            } else {
-                float ic = 1.0f - a;
-                float ro = r * 255.0f + ic * (float)px[0] + 0.5f;
-                float go = g * 255.0f + ic * (float)px[1] + 0.5f;
-                float bo = b * 255.0f + ic * (float)px[2] + 0.5f;
-                float ao = a * 255.0f + ic * (float)px[3] + 0.5f;
-                px[0] = (uint8_t)(ro > 255.0f ? 255.0f : ro);
-                px[1] = (uint8_t)(go > 255.0f ? 255.0f : go);
-                px[2] = (uint8_t)(bo > 255.0f ? 255.0f : bo);
-                px[3] = (uint8_t)(ao > 255.0f ? 255.0f : ao);
             }
         }
     }
