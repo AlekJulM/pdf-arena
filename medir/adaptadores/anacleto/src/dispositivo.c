@@ -2121,6 +2121,27 @@ static int codigo_unicode(const char *codificacion, int codigo) {
     return codigo;  // sin codificación conocida, el código vale como Unicode
 }
 
+// Nombre de glifo que /Encoding /Differences da al código, o NULL. El array
+// alterna números (el código siguiente) y nombres (glifos consecutivos).
+static const char *diferencia_nombre(const PdfObj *fuente_obj, int codigo) {
+    const PdfObj *enc = fuente_obj ? pdf_dict_get(fuente_obj, "Encoding") : NULL;
+    const PdfObj *dif = pdf_dict_get(enc, "Differences");
+    int actual = 0;
+    for (int i = 0, n = pdf_array_len(dif); i < n; i++) {
+        const PdfObj *o = pdf_array_get(dif, i);
+        if (!o) continue;
+        if (pdf_tipo(o) == PDF_NUM) {
+            double v = pdf_num(o, actual);
+            if (isfinite(v) && v >= 0.0 && v <= 65535.0) actual = (int)v;
+            continue;
+        }
+        const char *nombre = pdf_nombre(o);
+        if (nombre && actual == codigo) return nombre;
+        actual++;
+    }
+    return NULL;
+}
+
 static void fuente_guardada_libre(FuenteGuardada *g) {
     if (g->fuente) fuente_libre(g->fuente);
     free(g->datos);
@@ -2140,16 +2161,36 @@ static Fuente *fuente_de_objeto(DispositivoAnacleto *d, const PdfObj *obj) {
     Fuente *f = NULL;
     uint8_t *datos = NULL;
     const PdfObj *desc = pdf_dict_get(obj, "FontDescriptor");
-    const PdfObj *ff = desc ? pdf_dict_get(desc, "FontFile2") : NULL;
-    if (!ff && desc) ff = pdf_dict_get(desc, "FontFile3");
-    if (ff) {
-        size_t n = 0;
-        datos = pdf_stream(ff, &n);
+    if (!desc) {
+        // En las fuentes compuestas el descriptor vive en la descendiente.
+        const PdfObj *df = pdf_array_get(pdf_dict_get(obj, "DescendantFonts"), 0);
+        if (df) desc = pdf_dict_get(df, "FontDescriptor");
+    }
+    const PdfObj *ff2 = desc ? pdf_dict_get(desc, "FontFile2") : NULL;
+    const PdfObj *ff3 = desc ? pdf_dict_get(desc, "FontFile3") : NULL;
+    const PdfObj *ff1 = desc ? pdf_dict_get(desc, "FontFile") : NULL;
+    size_t n = 0;
+    if (ff2) {
+        datos = pdf_stream(ff2, &n);
         if (datos) f = fuente_ttf(datos, n);
-        if (!f && datos) {
-            free(datos);
-            datos = NULL;
+    } else if (ff3) {
+        datos = pdf_stream(ff3, &n);
+        if (datos) {
+            const char *sub = pdf_nombre(pdf_dict_get(ff3, "Subtype"));
+            if (sub && strcmp(sub, "OpenType") == 0) {
+                f = fuente_ttf(datos, n);
+            } else {
+                f = fuente_cff(datos, n);
+                if (!f) f = fuente_ttf(datos, n);
+            }
         }
+    } else if (ff1) {
+        datos = pdf_stream(ff1, &n);
+        if (datos) f = fuente_type1(datos, n);
+    }
+    if (!f && datos) {
+        free(datos);
+        datos = NULL;
     }
     if (!f) {
         const PdfObj *base = pdf_dict_get(obj, "BaseFont");
@@ -2304,6 +2345,16 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
     Color c_relleno = color_con_alfa(t->color, e->opacidad_relleno);
     Color c_trazo = color_con_alfa(t->color, e->opacidad_trazo);
 
+    // Fuentes compuestas: el CID del código se traduce a GID con
+    // /CIDToGIDMap (identidad si falta o es /Identity).
+    uint8_t *cid_a_gid = NULL;
+    size_t cid_a_gid_n = 0;
+    if (compuesta) {
+        const PdfObj *df = pdf_array_get(pdf_dict_get(t->fuente_obj, "DescendantFonts"), 0);
+        const PdfObj *mapa = df ? pdf_dict_get(df, "CIDToGIDMap") : NULL;
+        if (mapa && pdf_tipo(mapa) == PDF_STREAM) cid_a_gid = pdf_stream(mapa, &cid_a_gid_n);
+    }
+
     double avance = 0;
     for (size_t i = 0; i < t->n;) {
         int codigo, paso;
@@ -2314,16 +2365,39 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
             codigo = t->cadena[i];
             paso = 1;
         }
-        int unicode = codigo_unicode(codificacion, codigo);
-        double av = fuente_avance(f, unicode);
-        if (unicode == ' ' || unicode == '\t' || unicode == '\n' || unicode == '\r') {
-            avance += av;
-            i += (size_t)paso;
-            continue;
-        }
         RutaGlifo g;
         Rect caja;
-        int res = fuente_glifo(f, unicode, &g, &caja);
+        glifo_inicia(&g);
+        int res;
+        double av;
+        int unicode = 0;
+        const char *gn = NULL;
+        if (compuesta) {
+            int gid = codigo;
+            if (cid_a_gid && (size_t)(2 * codigo + 1) < cid_a_gid_n)
+                gid = ((int)cid_a_gid[2 * codigo] << 8) | cid_a_gid[2 * codigo + 1];
+            // Un GID no es un carácter: no se descarta como espacio en blanco.
+            res = fuente_glifo_gid(f, gid, &g, &caja);
+            av = fuente_avance_gid(f, gid);
+            if (!(av > 0)) av = 1.0;
+        } else {
+            unicode = codigo_unicode(codificacion, codigo);
+            gn = diferencia_nombre(t->fuente_obj, codigo);
+            if (gn) {
+                // El nombre de /Differences manda: no es un espacio en blanco.
+                res = fuente_glifo_nombre(f, gn, &g, &caja);
+                if (res <= 0) res = fuente_glifo(f, unicode, &g, &caja);
+            } else {
+                if (unicode == ' ' || unicode == '\t' || unicode == '\n' ||
+                    unicode == '\r') {
+                    avance += fuente_avance(f, unicode);
+                    i += (size_t)paso;
+                    continue;
+                }
+                res = fuente_glifo(f, unicode, &g, &caja);
+            }
+            av = fuente_avance(f, unicode);
+        }
         if (res > 0) {
             // El avance es una traslación en espacio de texto: se aplica al
             // glifo antes que la matriz de texto.
@@ -2333,7 +2407,8 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
                 Rect recorte = rect_interseca(dev, recorte_op);
                 if (!rect_vacio_p(recorte)) {
                     if (rellena || traza) {
-                        if ((dev.x1 - dev.x0) < 1 && (dev.y1 - dev.y0) < 1)
+                        if (!compuesta && !gn && (dev.x1 - dev.x0) < 1 &&
+                            (dev.y1 - dev.y0) < 1)
                             glifo_tinta(d, f, unicode, caja, dev, recorte,
                                         rellena ? c_relleno : c_trazo);
                         else
@@ -2346,6 +2421,7 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
         avance += av;
         i += (size_t)paso;
     }
+    free(cid_a_gid);
     // El recorte de texto (Tr 4-7) lo registra el intérprete en su pila de
     // recortes y q/Q lo restaura; el dispositivo no acumula nada.
 }
@@ -2707,8 +2783,9 @@ static int sombra_def_pdf(PdfDoc *doc, const PdfObj *obj, SombraPdf *sp,
         def->bits_flag = (v >= 0 && v <= 8) ? (int)v : 0;
         v = num_clave(obj, "VerticesPerRow", 0);
         def->columnas = (v >= 0 && v <= INT_MAX) ? (int)v : 0;
-        v = num_clave(obj, "VerticesPerPatch", 0);
-        def->vertices_parche = (v >= 0 && v <= INT_MAX) ? (int)v : 0;
+        // El PDF no lleva /VerticesPerPatch: los parches Coons y tensor tienen
+        // 12 y 16 puntos (ISO 32000-1, tablas 81 y 82).
+        def->vertices_parche = (tipo == 6) ? 12 : (tipo == 7) ? 16 : 0;
         def->alinear_filas = tipo == 5 ? 1 : 0;
         int ndec = lee_nums(pdf_dict_get(obj, "Decode"), def->decode,
                             4 + 2 * SOMBRA_MAX_COMP);
@@ -5252,12 +5329,12 @@ static void pat_dag_eval_tile(const PatDagTarea *t, int cur_idx, Matriz cur_m,
             pat_dag_eval_tile(t, cur_idx, cur_m, cur_scale, mx, my, x1, y1, depth);
         return;
     }
-    static const double OFF2[2] = {0.25, 0.75};
+    static const double OFF[4] = {0.125, 0.375, 0.625, 0.875};
     float sr = 0.0f, sg = 0.0f, sb = 0.0f, sa = 0.0f;
-    for (int sy = 0; sy < 2; sy++) {
-        for (int sx = 0; sx < 2; sx++) {
+    for (int sy = 0; sy < 4; sy++) {
+        for (int sx = 0; sx < 4; sx++) {
             double spx, spy;
-            pat_aplicar_fma(cur_m, (double)x0 + OFF2[sx], (double)y0 + OFF2[sy],
+            pat_aplicar_fma(cur_m, (double)x0 + OFF[sx], (double)y0 + OFF[sy],
                             &spx, &spy);
             float srgba[4];
             if (!isfinite(spx) || !isfinite(spy) ||
@@ -5274,8 +5351,9 @@ static void pat_dag_eval_tile(const PatDagTarea *t, int cur_idx, Matriz cur_m,
             sa += srgba[3];
         }
     }
-    pat_dag_fill_tile(t, x0, y0, x1, y1, sr * 0.25f, sg * 0.25f, sb * 0.25f,
-                      sa * 0.25f);
+    const float peso = 1.0f / 16.0f;
+    pat_dag_fill_tile(t, x0, y0, x1, y1, sr * peso, sg * peso, sb * peso,
+                      sa * peso);
 }
 
 static void pat_dag_banda(void *ctx, int i, int n) {
@@ -5501,6 +5579,31 @@ static void dispositivo_rellenar_patron(void *ctx, const RutaContenido *r, int r
     Rect area = rect_interseca(caja_transformada(r->caja, e->ctm),
                                recorte_operacion(d, e, clip));
     if (rect_vacio_p(area)) return;
+    // Patrón de sombreado (/PatternType 2): el contenido es un sombreado
+    // pintado con la matriz del patrón. patron->matriz ya está en espacio de
+    // página (/Matrix * CTM del intérprete), igual que Sombreado.matriz, así
+    // que sombreado() le añade solo la CTM página→dispositivo.
+    if (!d->solo_media && patron->objeto &&
+        pdf_num(pdf_dict_get(patron->objeto, "PatternType"), 1) == 2.0) {
+        const PdfObj *sh = pdf_dict_get(patron->objeto, "Shading");
+        if (sh) {
+            Sombreado so = {sh, patron->matriz};
+            // Recorte temporal: el vigente más el camino que se rellena.
+            size_t n = clip ? clip->n : 0;
+            Recorte *rr = a_malloc((n + 1) * sizeof *rr);
+            if (rr) {
+                if (n) memcpy(rr, clip->recortes, n * sizeof *rr);
+                rr[n] = (Recorte){r, regla ? REGLA_PAR : REGLA_NO_CERO};
+                Rect caja = (clip && rect_finito(clip->caja))
+                                ? rect_interseca(clip->caja, r->caja)
+                                : r->caja;
+                Clip c2 = {rr, n + 1, caja};
+                sombreado(d, &so, &c2);
+                free(rr);
+            }
+        }
+        return;
+    }
     if (!d->solo_media && !patron->sin_color && patron->objeto &&
         lienzo_formato(d->destino) == LIENZO_U8 &&
         pat_dag_pintar(d, e, r, patron, area, clip))
@@ -6197,6 +6300,59 @@ Dispositivo *dispositivo_nuevo(Lienzo *lienzo, Pool *pool) {
         return NULL;
     }
     return &d->base;
+}
+
+void dispositivo_reiniciar(Dispositivo *base, Lienzo *lienzo) {
+    DispositivoAnacleto *d = (DispositivoAnacleto *)base;
+    if (!d) return;
+    // Cierra grupos que hayan quedado abiertos (p. ej. si la página falló a
+    // mitad): devuelve sus lienzos y deshace su estado antes de soltar el
+    // lienzo anterior.
+    while (d->n_grupos > 0) grupo_fin(d);
+    // Vuelca lo que quedara a medias del acumulador circular sobre el lienzo
+    // anterior (aún vivo) y reinicia su estado.
+    circ_flush(d);
+    d->circ_activo = 0;
+    d->circ_destino = NULL;
+    d->ult_circ_valido = 0;
+    d->hay_recorte_forma = 0;
+    d->ultimo_error = A_OK;
+    // Los pintores de banda y el pincel están ligados a un lienzo concreto: si
+    // cambia, se sueltan para no quedarse con punteros al viejo.
+    for (int i = 0; i < BANDAS_MAX; i++) {
+        pintor_libre(d->pintores_banda[i]);
+        d->pintores_banda[i] = NULL;
+        d->pintores_banda_lienzo[i] = NULL;
+    }
+    if (d->pincel) {
+        if (d->pincel_lienzo != lienzo) {
+            pintor_libre(d->pincel);
+            d->pincel = NULL;
+            d->pincel_lienzo = NULL;
+        } else {
+            pintor_clip_reiniciar(d->pincel);
+        }
+    }
+    d->lienzo = lienzo;
+    d->destino = lienzo;
+    d->origen = (Punto){0, 0};
+    d->saltar = 0;
+    d->sucio = rect_vacio();
+    // Pila de estado nueva: estado_empujar la inicializa con CTM identidad,
+    // recorte de la página entera (vacío si el lienzo es NULL) y colores por
+    // defecto.
+    d->n_estado = 0;
+    estado_empujar(d);
+    // La arena de guiones solo la referencian los estados: vaciada la pila, se
+    // suelta para que no crezca página tras página.
+    GuionBloque *guion = d->guiones;
+    while (guion) {
+        GuionBloque *siguiente = guion->siguiente;
+        free(guion->valores);
+        free(guion);
+        guion = siguiente;
+    }
+    d->guiones = NULL;
 }
 
 void dispositivo_libre(Dispositivo *base) {

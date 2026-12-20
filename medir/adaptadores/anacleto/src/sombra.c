@@ -207,20 +207,31 @@ static inline void lb_alinear(LectorBits *lb) {
     lb->bits -= lb->bits & 7;  // descarta los bits que sobran del byte en curso
 }
 
-// Lee un vértice de malla: x, y y los componentes de color, decodificados.
-static int leer_vertice(LectorBits *lb, const SombraDef *def, float *dst) {
-    int bc = def->bits_coord, bm = def->bits_comp;
+// Lee una coordenada (x, y) de una malla, decodificada.
+static void leer_coord(LectorBits *lb, const SombraDef *def, float *dst) {
+    int bc = def->bits_coord;
     uint32_t vx = lb_leer(lb, bc);
     uint32_t vy = lb_leer(lb, bc);
     double mx = (double)(((uint64_t)1 << bc) - 1);
     dst[0] = (float)(def->decode[0] + (double)vx * (def->decode[1] - def->decode[0]) / mx);
     dst[1] = (float)(def->decode[2] + (double)vy * (def->decode[3] - def->decode[2]) / mx);
+}
+
+// Lee un color de ncomp componentes, decodificado.
+static void leer_color(LectorBits *lb, const SombraDef *def, float *dst) {
+    int bm = def->bits_comp;
     double mc = (double)(((uint64_t)1 << bm) - 1);
     for (int k = 0; k < def->ncomp; k++) {
         uint32_t v = lb_leer(lb, bm);
-        dst[2 + k] = (float)(def->decode[4 + 2 * k] +
-                            (double)v * (def->decode[5 + 2 * k] - def->decode[4 + 2 * k]) / mc);
+        dst[k] = (float)(def->decode[4 + 2 * k] +
+                         (double)v * (def->decode[5 + 2 * k] - def->decode[4 + 2 * k]) / mc);
     }
+}
+
+// Lee un vértice de malla: x, y y los componentes de color, decodificados.
+static int leer_vertice(LectorBits *lb, const SombraDef *def, float *dst) {
+    leer_coord(lb, def, dst);
+    leer_color(lb, def, dst + 2);
     return !lb->fin;
 }
 
@@ -1884,21 +1895,36 @@ static double tensor_eval(const double p[16], double u, double v) {
 }
 
 // Tesela un parche (Coons o tensor) en una rejilla de triángulos Gouraud.
-static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert, int ncomp) {
+// `ctrl` lleva los puntos de control (nvert pares x, y) y `colores` las cuatro
+// esquinas del parche (c00, c10, c01, c11), cada una con ncomp componentes: el
+// color se interpola bilinealmente, no como un control más de la superficie.
+static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert,
+                          const float *colores, int ncomp) {
     int paso = 2 + ncomp;
     int N = PARCHE_PASOS;
     float rejilla[2][(PARCHE_PASOS + 1) * (2 + SOMBRA_MAX_COMP)];
     int fila_ant = 0, fila_act = 1;
+    double cx[16], cy[16];
+    for (int q = 0; q < nvert; q++) {
+        cx[q] = ctrl[2 * q];
+        cy[q] = ctrl[2 * q + 1];
+    }
     for (int j = 0; j <= N; j++) {
         double v = (double)j / (double)N;
         float *fila = rejilla[fila_act];
         for (int i = 0; i <= N; i++) {
             double u = (double)i / (double)N;
             float *destino = fila + (size_t)i * (size_t)paso;
-            for (int k = 0; k < paso; k++) {
-                double ctrl_k[16];
-                for (int q = 0; q < nvert; q++) ctrl_k[q] = ctrl[(size_t)q * (size_t)paso + (size_t)k];
-                destino[k] = (float)(tensor ? tensor_eval(ctrl_k, u, v) : coons_eval(ctrl_k, u, v));
+            destino[0] = (float)(tensor ? tensor_eval(cx, u, v) : coons_eval(cx, u, v));
+            destino[1] = (float)(tensor ? tensor_eval(cy, u, v) : coons_eval(cy, u, v));
+            for (int k = 0; k < ncomp; k++) {
+                double c00 = colores[k];
+                double c10 = colores[ncomp + k];
+                double c01 = colores[2 * ncomp + k];
+                double c11 = colores[3 * ncomp + k];
+                destino[2 + k] = (float)((1.0 - u) * (1.0 - v) * c00 +
+                                         u * (1.0 - v) * c10 +
+                                         (1.0 - u) * v * c01 + u * v * c11);
             }
         }
         if (j > 0) {
@@ -1920,6 +1946,19 @@ static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert, in
     }
 }
 
+static inline void copia_punto(float *dst, const float *src) {
+    dst[0] = src[0];
+    dst[1] = src[1];
+}
+
+static inline void copia_color(float *dst, const float *src, int ncomp) {
+    memcpy(dst, src, (size_t)ncomp * sizeof *dst);
+}
+
+// Malla de parches (tipos 6 y 7). El flujo sigue ISO 32000-1 §8.7.4.5.7-8: por
+// parche, un flag y después TODAS las coordenadas y luego los colores, nunca
+// intercalados por vértice. La bandera 0 trae los nvert puntos y las 4 esquinas;
+// las 1, 2 y 3 comparten 4 puntos y 2 colores con el parche anterior.
 static AEstado pintar_parches(Malla *m, const SombraDef *def, int tensor) {
     if (!def->datos || def->datos_len == 0) return A_ERR_FORMATO;
     if (def->bits_coord < 1 || def->bits_coord > 32) return A_ERR_FORMATO;
@@ -1929,33 +1968,83 @@ static AEstado pintar_parches(Malla *m, const SombraDef *def, int tensor) {
     if (ncomp < 1 || ncomp > SOMBRA_MAX_COMP) return A_ERR_FORMATO;
     int nvert = tensor ? 16 : 12;
     if (def->vertices_parche > 0 && def->vertices_parche != nvert) return A_ERR_FORMATO;
-    int paso = 2 + ncomp;
-    float *ctrl = a_malloc((size_t)nvert * (size_t)paso * sizeof(float));
-    if (!ctrl) return A_ERR_MEMORIA;
     LectorBits lb = {def->datos, def->datos_len, 0, 0, 0, 0};
+    float g[16][2] = {{0}};             // rejilla 4x4: fila = v, columna = u
+    float cg[4][SOMBRA_MAX_COMP] = {{0}};  // esquinas: c00, c10, c01, c11
+    float nuevo[16][2] = {{0}}, nc[4][SOMBRA_MAX_COMP] = {{0}};
     int anterior_valido = 0;
     while (!lb.fin) {
-        int flag = def->bits_flag > 0 ? (int)lb_leer(&lb, def->bits_flag) : 0;
-        int compartidos = 4 * flag;  // convención: cada arista compartida son 4 vértices
-        if (compartidos > nvert) compartidos = nvert;
-        if (compartidos > 0) {
-            if (!anterior_valido) {
-                compartidos = 0;
+        int flag = (int)lb_leer(&lb, def->bits_flag);
+        if (lb.fin || flag > 3) break;
+        int ncoord = flag ? nvert - 4 : nvert;
+        int ncol = flag ? 2 : 4;
+        for (int k = 0; k < ncoord; k++) leer_coord(&lb, def, nuevo[k]);
+        for (int k = 0; k < ncol; k++) leer_color(&lb, def, nc[k]);
+        if (lb.fin) break;
+        if (flag && !anterior_valido) break;  // el primer parche debe llevar flag 0
+        for (int k = 0; k < ncoord; k++) {
+            Punto p = matriz_aplica(m->m, (Punto){nuevo[k][0], nuevo[k][1]});
+            nuevo[k][0] = (float)p.x;
+            nuevo[k][1] = (float)p.y;
+        }
+        if (flag == 0) {
+            copia_punto(g[0], nuevo[0]); copia_punto(g[1], nuevo[11]);
+            copia_punto(g[2], nuevo[10]); copia_punto(g[3], nuevo[9]);
+            copia_punto(g[4], nuevo[1]); copia_punto(g[7], nuevo[8]);
+            copia_punto(g[8], nuevo[2]); copia_punto(g[11], nuevo[7]);
+            copia_punto(g[12], nuevo[3]); copia_punto(g[13], nuevo[4]);
+            copia_punto(g[14], nuevo[5]); copia_punto(g[15], nuevo[6]);
+            if (tensor) {
+                copia_punto(g[5], nuevo[12]); copia_punto(g[6], nuevo[15]);
+                copia_punto(g[9], nuevo[13]); copia_punto(g[10], nuevo[14]);
+            }
+            copia_color(cg[0], nc[0], ncomp); copia_color(cg[1], nc[3], ncomp);
+            copia_color(cg[2], nc[1], ncomp); copia_color(cg[3], nc[2], ncomp);
+        } else {
+            // Todo se lee de una copia: las asignaciones nuevas pisan la rejilla.
+            float og[16][2], oc[4][SOMBRA_MAX_COMP];
+            memcpy(og, g, sizeof og);
+            memcpy(oc, cg, sizeof oc);
+            if (flag == 1) {
+                copia_punto(g[0], og[12]); copia_punto(g[4], og[13]);
+                copia_punto(g[8], og[14]); copia_punto(g[12], og[15]);
+                copia_color(cg[0], oc[2], ncomp); copia_color(cg[2], oc[3], ncomp);
+            } else if (flag == 2) {
+                copia_punto(g[0], og[15]); copia_punto(g[4], og[11]);
+                copia_punto(g[8], og[7]); copia_punto(g[12], og[3]);
+                copia_color(cg[0], oc[3], ncomp); copia_color(cg[2], oc[1], ncomp);
             } else {
-                memmove(ctrl, ctrl + (size_t)(nvert - compartidos) * (size_t)paso,
-                        (size_t)compartidos * (size_t)paso * sizeof(float));
+                copia_punto(g[0], og[3]); copia_punto(g[4], og[2]);
+                copia_punto(g[8], og[1]); copia_punto(g[12], og[0]);
+                copia_color(cg[0], oc[1], ncomp); copia_color(cg[2], oc[0], ncomp);
+            }
+            copia_punto(g[13], nuevo[0]); copia_punto(g[14], nuevo[1]);
+            copia_punto(g[15], nuevo[2]); copia_punto(g[11], nuevo[3]);
+            copia_punto(g[7], nuevo[4]); copia_punto(g[1], nuevo[7]);
+            copia_punto(g[2], nuevo[6]); copia_punto(g[3], nuevo[5]);
+            copia_color(cg[3], nc[0], ncomp); copia_color(cg[1], nc[1], ncomp);
+            if (tensor) {
+                copia_punto(g[5], nuevo[8]); copia_punto(g[6], nuevo[11]);
+                copia_punto(g[9], nuevo[9]); copia_punto(g[10], nuevo[10]);
             }
         }
-        int leidos = compartidos;
-        while (leidos < nvert && leer_vertice(&lb, def, ctrl + (size_t)leidos * (size_t)paso))
-            leidos++;
-        malla_transforma(m, ctrl + (size_t)compartidos * (size_t)paso,
-                         leidos - compartidos, paso);
-        if (leidos < nvert) break;
-        parche_emitir(m, tensor, ctrl, nvert, ncomp);
+        if (tensor) {
+            parche_emitir(m, 1, &g[0][0], 16, &cg[0][0], ncomp);
+        } else {
+            // coons_eval espera el borde en su orden: abajo, derecha, arriba
+            // (al revés) e izquierda (al revés), sacado de la rejilla 4x4.
+            float ctrl[12][2];
+            copia_punto(ctrl[0], g[0]); copia_punto(ctrl[1], g[1]);
+            copia_punto(ctrl[2], g[2]); copia_punto(ctrl[3], g[3]);
+            copia_punto(ctrl[4], g[7]); copia_punto(ctrl[5], g[11]);
+            copia_punto(ctrl[6], g[15]);
+            copia_punto(ctrl[7], g[14]); copia_punto(ctrl[8], g[13]);
+            copia_punto(ctrl[9], g[12]);
+            copia_punto(ctrl[10], g[8]); copia_punto(ctrl[11], g[4]);
+            parche_emitir(m, 0, &ctrl[0][0], 12, &cg[0][0], ncomp);
+        }
         anterior_valido = 1;
     }
-    free(ctrl);
     return A_OK;
 }
 
