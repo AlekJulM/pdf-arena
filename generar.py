@@ -1507,11 +1507,95 @@ def gen_cebolla(out, vueltas=CEBOLLA_VUELTAS, pluma=None):
 
 
 # --------------------------------------------------------------------------
+# 13. PERGAMINO  (desplazamiento: muchas páginas normales pero densas)
+# --------------------------------------------------------------------------
+# A diferencia del infinito (árbol degenerado y patológico), el pergamino es un PDF SANO: árbol de
+# páginas equilibrado, xref clásica, páginas normales que cualquier visor abre. Lo que mide no es si
+# se cae, sino si va FLUIDO al pasar páginas: cada página es un dibujo vectorial denso y DISTINTO
+# (no sirve cachear una), y todas comparten una cenefa pesada (quien no cachea los recursos la
+# rerasteriza en cada página). Es la base de la sesión de "scroll" del eje de Interactividad.
+PERGAMINO_HOJAS = 1000
+PERGAMINO_ROS = 14       # rosetas por página
+PERGAMINO_CURVAS = 80    # curvas Bézier por roseta
+PERGAMINO_K = 31         # hijos por nodo del árbol de páginas (equilibrado)
+PERGAMINO_W, PERGAMINO_H = 842, 1191   # página grande pero normal (A3 vertical, en puntos)
+
+
+def pergamino_cenefa(p):
+    """Form XObject compartido por TODAS las páginas: una cenefa densa de rosetas en el borde.
+    Repetirla en cada página castiga a quien no cachea los recursos (scroll a trompicones)."""
+    rng = np.random.default_rng(77)
+    borde = [(float(x), y) for x in np.linspace(60, 940, 11) for y in (58.0, 942.0)]
+    borde += [(x, float(y)) for y in np.linspace(180, 820, 6) for x in (58.0, 942.0)]
+    ops = []
+    for cx, cy in borde:
+        col = rng.uniform(0.25, 0.7, 3)
+        path = rosette(24, cx, cy, 44.0, petals=5, wob=2, pluma=p.pluma)
+        ops.append(f"{col[0]:.3f} {col[1]:.3f} {col[2]:.3f} rg {path} f")
+    fr = p.alloc()
+    p.stream(fr, "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000]", [p.c(" ".join(ops))])
+    return fr
+
+
+def pergamino_pagina(idx, pl):
+    """Contenido de una página: rosetas de colores en posiciones sembradas por la página (no por la
+    semilla de la Pluma: el dibujo es el mismo), la cenefa compartida y el número de página."""
+    W, H = PERGAMINO_W, PERGAMINO_H
+    rng = np.random.default_rng(10_000 + idx)
+    ops = [f"0.970 0.960 0.930 rg 0 0 {W} {H} re f",
+           f"q {W / 1000:.5f} 0 0 {H / 1000:.5f} 0 0 cm /Fr Do Q"]
+    for _ in range(PERGAMINO_ROS):
+        cx = float(rng.uniform(W * 0.12, W * 0.88))
+        cy = float(rng.uniform(H * 0.12, H * 0.88))
+        R = float(rng.uniform(W * 0.06, W * 0.17))
+        col = rng.uniform(0.15, 0.85, 3)
+        petals = int(rng.integers(5, 9))
+        wob = int(rng.integers(2, 5))
+        path = rosette(PERGAMINO_CURVAS, cx, cy, R, petals, wob, pluma=pl)
+        ops.append(f"{col[0]:.3f} {col[1]:.3f} {col[2]:.3f} rg {path} f")
+    fs = max(min(W, H) * 0.035, 10)
+    ops.append(f"0 0 0 rg BT /F1 {fs:.2f} Tf {W * 0.04:.2f} {H * 0.025:.2f} Td (Pagina {idx + 1} de {PERGAMINO_HOJAS}) Tj ET")
+    return " ".join(ops)
+
+
+def gen_pergamino(out, hojas=PERGAMINO_HOJAS, pluma=None):
+    N = hojas
+    p = PDF(out, pluma=pluma)
+    catalog = p.alloc()
+    root = p.alloc()
+    font = p.alloc()
+    p.obj_c(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    fr = pergamino_cenefa(p)
+    res = p.alloc()
+    p.obj_c(res, f"<< /XObject << /Fr {fr} 0 R >> /Font << /F1 {font} 0 R >> >>")
+
+    M = math.ceil(N / PERGAMINO_K)
+    inter = p.alloc(M)
+    pags = p.alloc(N)
+    for j in range(M):
+        a, b = j * PERGAMINO_K, min(N, (j + 1) * PERGAMINO_K)
+        kids = " ".join(f"{pags + i} 0 R" for i in range(a, b))
+        p.obj_c(inter + j, f"<< /Type /Pages /Parent {root} 0 R /Kids [{kids}] /Count {b - a} >>")
+    for i in range(N):
+        cont, _ = p.contenidos([p.c(pergamino_pagina(i, pluma))])
+        p.obj_c(pags + i, f"<< /Type /Page /Parent {inter + i // PERGAMINO_K} 0 R /Contents {cont} >>")
+
+    kids = " ".join(f"{inter + j} 0 R" for j in range(M))
+    p.obj(root, f"<< /Type /Pages /Kids [{kids}] /Count {N} /MediaBox [0 0 {PERGAMINO_W} {PERGAMINO_H}] "
+                f"/Resources {res} 0 R >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {root} 0 R >>")
+    size = p.close(catalog)
+    print(f"  pergamino: {N} páginas normales (árbol equilibrado de {M} nodos × {PERGAMINO_K}), "
+          f"{PERGAMINO_ROS} rosetas de {PERGAMINO_CURVAS} curvas por página + cenefa compartida; "
+          f"fichero {human(size)}")
+
+
+# --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("monstruo", choices=["fractal", "abismo", "gigapixel", "infinito", "malla",
                                          "babel", "oraculo", "firmamento", "enigma", "guiones", "ovillo",
-                                         "cebolla", "todos"])
+                                         "cebolla", "pergamino", "todos"])
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"))
     ap.add_argument("--sufijo", default="")
     ap.add_argument("--profundidad", type=int, default=11, help="fractal: niveles (coste 5^n)")
@@ -1531,14 +1615,15 @@ def main():
     ap.add_argument("--agujas", type=int, default=333_334, help="ovillo: triángulos (3 aristas cada uno)")
     ap.add_argument("--rondas", type=int, default=ENIGMA_RONDAS, help="enigma: rondas de Feistel")
     ap.add_argument("--vueltas", type=int, default=CEBOLLA_VUELTAS, help=f"cebolla: vueltas de {CEBOLLA_PASOS} recortes")
+    ap.add_argument("--hojas", type=int, default=PERGAMINO_HOJAS, help="pergamino: número de páginas")
     ap.add_argument("--semilla", type=int, help="cómo se escriben los PDFs (por defecto, una nueva al azar)")
     a = ap.parse_args()
     semilla = secrets.randbelow(10 ** 9) if a.semilla is None else a.semilla
     print(f"Semilla {semilla} (para repetirlos: --semilla {semilla})")
     os.makedirs(a.out, exist_ok=True)
 
-    todo = ["fractal", "babel", "oraculo", "firmamento", "enigma", "guiones", "ovillo", "cebolla", "abismo",
-            "malla", "infinito", "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
+    todo = ["fractal", "babel", "oraculo", "firmamento", "enigma", "guiones", "ovillo", "cebolla", "pergamino",
+            "abismo", "malla", "infinito", "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
     for m in todo:
         path = os.path.join(a.out, f"singularidad_{m}{a.sufijo}.pdf")
         print(f"Generando {path} ...", flush=True)
@@ -1568,6 +1653,8 @@ def main():
             gen_guiones(path, a.lineas, a.periodo, pluma=pluma)
         elif m == "ovillo":
             gen_ovillo(path, a.agujas, pluma=pluma)
+        elif m == "pergamino":
+            gen_pergamino(path, a.hojas, pluma=pluma)
         print(f"  ({time.time() - t:.1f}s)", flush=True)
 
 
