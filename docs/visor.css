@@ -160,17 +160,17 @@ td.mejor .barra i { background: var(--mejor); }
 .panorama td a:hover { text-decoration: underline; }
 .panorama td.media { font-weight: 700; }
 
-.radar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 10px 12px; margin: 10px 0 24px; }
-.radar { margin: 0; text-align: center; }
-.radar-svg { width: 100%; height: auto; display: block; }
+.radar-ctrl { display: flex; justify-content: center; margin: 2px 0 2px; }
+.radar-ctrl .selector { margin: 0; }
+.radar-uno { max-width: 430px; margin: 4px auto 2px; }
+.radar-uno-svg { width: 100%; height: auto; display: block; }
 .radar-linea { fill: none; stroke: var(--linea); stroke-width: 0.8; }
-.radar-linea.b { opacity: 0.6; }
-.radar-area { fill: var(--acento); fill-opacity: 0.22; stroke: var(--acento); stroke-width: 1.5; stroke-linejoin: round; }
-.radar-punto { fill: var(--acento); }
-.radar-ax { fill: var(--suave); font-size: 8px; font-weight: 700; }
-.radar figcaption { font-size: 12px; margin-top: 1px; line-height: 1.3; }
-.radar figcaption span { color: var(--suave); font-weight: 650; }
-.radar .autor { font-size: 11px; }
+.radar-linea.b { opacity: 0.55; }
+.radar-ejes { fill: var(--suave); font-size: 11px; font-weight: 650; }
+.radar-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin: 4px auto 24px; max-width: 74ch; padding: 0; list-style: none; font-size: 12.5px; }
+.radar-leg li { display: flex; align-items: center; gap: 5px; }
+.radar-leg i { width: 13px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
+.radar-leg span { color: var(--suave); font-weight: 650; }
 
 .mini { display: block; width: 64px; height: 64px; padding: 0; border: 1px solid var(--linea); border-radius: 5px; background: var(--panel); overflow: hidden; }
 .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }

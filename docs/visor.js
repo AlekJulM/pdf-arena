@@ -63,6 +63,7 @@ const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify([...ocu
 const visibles = () => A.lectores.filter(l => !ocultos.has(l.id));
 
 let metrica = 'pagina';
+let radarTop = true; // el radar del Resumen arranca en Top 5
 const orden = {}; // por tabla: { col, asc }
 
 // ------------------------------------------------------------------ celdas
@@ -131,25 +132,31 @@ const confBien = l => {
   return C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
 };
 
-// Mini radar (triángulo) de los tres ejes: R arriba, E abajo-izquierda, C abajo-derecha. r/e/c en 0..1.
-function miniRadar(r, e, c) {
-  const cx = 60, cy = 48, R = 34, s = 0.866;
+// Un color por lector, repartido por el círculo cromático.
+const colorLector = (i, n) => `hsl(${Math.round(i * 330 / Math.max(1, n))} 68% 55%)`;
+
+// Radar único de los tres ejes con un polígono por lector. `filas` ya viene ordenada y con r/e/c (0..1).
+function radarPanorama(filas) {
+  const cx = 150, cy = 118, R = 92, s = 0.866;
   const V = { rend: [0, -1], estab: [-s, 0.5], conf: [s, 0.5] };
   const pt = (f, v) => [(cx + R * f * v[0]).toFixed(1), (cy + R * f * v[1]).toFixed(1)];
   const poly = fs => Object.keys(V).map(k => pt(fs[k], V[k]).join(',')).join(' ');
-  const spokes = Object.values(V).map(v => `<line x1="${cx}" y1="${cy}" x2="${pt(1, v)[0]}" y2="${pt(1, v)[1]}"/>`).join('');
-  const dots = [['rend', r], ['estab', e], ['conf', c]]
-    .map(([k, f]) => { const p = pt(f, V[k]); return `<circle cx="${p[0]}" cy="${p[1]}" r="1.7"/>`; }).join('');
-  return `<svg viewBox="0 0 120 88" class="radar-svg" role="img" aria-hidden="true">
-    <polygon class="radar-linea" points="${poly({ rend: 1, estab: 1, conf: 1 })}"/>
-    <polygon class="radar-linea b" points="${poly({ rend: 0.5, estab: 0.5, conf: 0.5 })}"/>
-    <g class="radar-linea">${spokes}</g>
-    <polygon class="radar-area" points="${poly({ rend: r, estab: e, conf: c })}"/>
-    <g class="radar-punto">${dots}</g>
-    <text class="radar-ax" x="60" y="7" text-anchor="middle">R</text>
-    <text class="radar-ax" x="20" y="78" text-anchor="start">E</text>
-    <text class="radar-ax" x="100" y="78" text-anchor="end">C</text>
+  const rings = [0.25, 0.5, 0.75, 1].map(t => `<polygon class="radar-linea${t === 1 ? '' : ' b'}" points="${poly({ rend: t, estab: t, conf: t })}"/>`).join('');
+  const spokes = Object.values(V).map(v => `<line class="radar-linea" x1="${cx}" y1="${cy}" x2="${pt(1, v)[0]}" y2="${pt(1, v)[1]}"/>`).join('');
+  const n = filas.length;
+  const areas = filas.map((f, i) => {
+    const col = colorLector(i, n);
+    return `<polygon points="${poly(f.frac)}" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-width="1.6" stroke-opacity="0.92" stroke-linejoin="round"><title>${esc(f.l.nombre)} · ${Math.round(f.m * 100)} %</title></polygon>`;
+  }).join('');
+  const svg = `<svg viewBox="0 0 300 196" class="radar-uno-svg" role="img" aria-label="Radar de los tres ejes por lector">
+    ${rings}${spokes}${areas}
+    <text class="radar-ejes" x="150" y="16" text-anchor="middle">Rendimiento</text>
+    <text class="radar-ejes" x="${(cx - R * s).toFixed(0)}" y="178" text-anchor="middle">Estabilidad</text>
+    <text class="radar-ejes" x="${(cx + R * s).toFixed(0)}" y="178" text-anchor="middle">Conformidad</text>
   </svg>`;
+  const leg = `<ul class="radar-leg">${filas.map((f, i) =>
+    `<li><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${Math.round(f.m * 100)} %</span></li>`).join('')}</ul>`;
+  return `<div class="radar-uno">${svg}</div>${leg}`;
 }
 
 function seccionResumen() {
@@ -176,7 +183,8 @@ function seccionResumen() {
       est: e == null ? 1 : -e,
       conf: c == null ? 1 : -c,
     };
-    return { l, r, e, c, m, claves, indice };
+    const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0 };
+    return { l, r, e, c, m, frac, claves, indice };
   });
   const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const cuerpo = ordenadas.map(f => `<tr>
@@ -202,13 +210,19 @@ function seccionResumen() {
       </ul>
       <p class="meta">En cifras: el que más, dibuja bien <strong>${maxRend}</strong> de ${RTOT} monstruos${C ? `; <strong>${confPlenos}</strong> ${confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${CTOT} features` : ''}${E ? `; <strong>${estPlenos}</strong> aguantan los ${ETOT} casos hostiles` : ''}. Ordenado por la <strong>Media</strong> de los tres ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.</p>
     </div>
-    ${ls.length ? `<p class="meta">Cada triángulo es un contrincante: <strong>R</strong> arriba (rendimiento), <strong>E</strong> abajo-izquierda (estabilidad), <strong>C</strong> abajo-derecha (conformidad). Cuanto más lleno, mejor; un vértice corto es un punto flaco.</p>
-    <div class="radar-grid">
-      ${ordenadas.filter(f => f.m != null).map(f => `<figure class="radar">
-        ${miniRadar((f.r || 0) / RTOT, E ? (f.e || 0) / ETOT : 0, C ? (f.c || 0) / CTOT : 0)}
-        <figcaption>${conAutor(f.l)} <span>${Math.round(f.m * 100)} %</span></figcaption>
-      </figure>`).join('')}
-    </div>` : ''}
+    ${ls.length ? (() => {
+      const conDatos = ordenadas.filter(f => f.m != null);
+      const top = radarTop && conDatos.length > 5;
+      const mostrados = top ? conDatos.slice(0, 5) : conDatos;
+      return `<p class="meta">Cada contrincante es un triángulo sobre los mismos ejes: <strong>Rendimiento</strong> arriba, <strong>Estabilidad</strong> abajo-izquierda y <strong>Conformidad</strong> abajo-derecha (cada eje, de centro a vértice, del 0 al 100 % de su total). Cuanto más grande el triángulo, mejor el motor; su forma enseña los puntos flacos. Filtra lectores en la barra lateral para comparar otros.</p>
+    <div class="radar-ctrl">
+      <div class="selector" role="group" aria-label="Qué lectores mostrar en el radar">
+        <button type="button" data-radar="top" aria-pressed="${top}">Top 5</button>
+        <button type="button" data-radar="todos" aria-pressed="${!top}">Ver todos</button>
+      </div>
+    </div>
+    ${radarPanorama(mostrados)}`;
+    })() : ''}
     ${ls.length ? `<div class="desliza"><table class="resumen panorama">
       <thead>
         <tr>
@@ -670,6 +684,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('button, a');
   if (!t) return;
   if (t.matches('[data-metrica]')) { metrica = t.dataset.metrica; pintar(); return; }
+  if (t.matches('[data-radar]')) { radarTop = t.dataset.radar === 'top'; pintar(); return; }
   if (t.matches('button.ordena')) {
     const { tabla, col } = t.dataset;
     const o = orden[tabla];
