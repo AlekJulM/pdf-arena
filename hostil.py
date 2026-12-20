@@ -372,6 +372,40 @@ def funcion_enorme(n=50000):
     return ensamblar(o, 1)
 
 
+def ccitt_gigante(lado=1 << 24):
+    """Imagen CCITTFaxDecode (G4) de 1 bit con `/Columns` y `/Height` de 2^24 sobre un stream de 3 bytes (solo
+    EOFB). La imagen en sí es diminuta (`/Width 1`), pero un decodificador que rellena en blanco las filas que
+    faltan reserva Columns/8 × Height = 2^45 bytes (PDFinitivo 0.1.4, imagen.rs: `datos.resize(ancho * p.h)`,
+    con cada dimensión acotada por separado a 2^24 pero no su producto). Distinto de `ancho_gigante`, que es
+    una imagen sin filtro con /Width y /Height de 2^31."""
+    eofb = b"\x00\x10\x01"                         # 000000000001 000000000001: fin de la página
+    img = (b"<< /Type /XObject /Subtype /Image /Width 1 /Height %d /BitsPerComponent 1 /ColorSpace /DeviceGray "
+           b"/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns %d /Rows %d >> /Length %d >>\n"
+           b"stream\n%s\nendstream" % (lado, lado, lado, len(eofb), eofb))
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = img
+    return ensamblar(o, 1)
+
+
+def jpeg_sin_huffman():
+    """Imagen DCTDecode (JPEG baseline, gris, 64×64) sin ningún segmento DHT: el escaneo usa las tablas de
+    Huffman 0, que nadie define. Pasa en JPEG «abreviados» reales (fotogramas MJPEG que dan por supuestas las
+    tablas estándar). Un decodificador que no lo comprueba indexa una tabla vacía (PDFinitivo 0.1.4, jpeg.rs:
+    `h.rapida[...]` con la tabla por defecto: pánico en Rust; en C sería una lectura fuera de límites)."""
+    qz = bytes([16] * 64)
+    jpg = bytearray(b"\xff\xd8")                                  # SOI
+    jpg += b"\xff\xdb\x00\x43\x00" + qz                           # DQT 0
+    jpg += b"\xff\xc0\x00\x0b\x08\x00\x40\x00\x40\x01\x01\x11\x00"  # SOF0 64x64, 1 componente, tabla Q 0
+    jpg += b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"            # SOS: componente 1, tablas DC 0 / AC 0
+    jpg += bytes((i * 37 + 11) % 255 for i in range(512))          # entropía cualquiera, sin 0xFF
+    jpg += b"\xff\xd9"                                            # EOI
+    img = (b"<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /BitsPerComponent 8 /ColorSpace /DeviceGray "
+           b"/Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream" % (len(jpg), bytes(jpg)))
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = img
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -391,6 +425,8 @@ CASOS = {
     "indice_signo":       ("estructura",   "xref stream con /Index cuya suma desborda int64 y esquiva el guarda >INT_MAX (escritura OOB; kret).", indice_signo),
     "cmap_enorme":        ("fuente",       "Fuente Type0 con un CMap de millones de llaves `{` (pila del lexer; LaminaPDF).", cmap_enorme),
     "funcion_enorme":     ("interprete",   "Función tipo 4 válida pero descomunal con un salto adelante de >1 MB (JIT ARM64; Anacleto).", funcion_enorme),
+    "ccitt_gigante":      ("imagen",       "CCITTFax con /Columns y /Height de 2^24 sobre 3 bytes (relleno de 2^45 bytes; PDFinitivo).", ccitt_gigante),
+    "jpeg_sin_huffman":   ("imagen",       "JPEG baseline sin tablas de Huffman (DHT) que el escaneo usa (PDFinitivo).", jpeg_sin_huffman),
 }
 
 

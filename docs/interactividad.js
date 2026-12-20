@@ -153,7 +153,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "pdfinitivo",
-   "nombre": "PDFinitivo 0.1.3",
+   "nombre": "PDFinitivo 0.1.4",
    "nota": "motor propio en Rust",
    "autor": "WinixRunFun",
    "emoji": null
@@ -570,21 +570,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "pdfinitivo": {
-   "inter": 0.7035,
+   "inter": 0.8593,
    "ms": {
-    "scroll": 5.1,
-    "salto": 8.48,
-    "zoom": 89.23,
-    "gigante": 1361.3
+    "scroll": 2.33,
+    "salto": 3.35,
+    "zoom": 21.76,
+    "gigante": 1488.07
    },
    "notas": {
-    "scroll": 0.7092,
+    "scroll": 0.9526,
     "salto": 1.0,
-    "zoom": 0.4915,
-    "gigante": 0.6134
+    "zoom": 0.8939,
+    "gigante": 0.5906
    },
-   "abrir": 1.1,
-   "zoom1000": 6.57,
+   "abrir": 1.09,
+   "zoom1000": 3.15,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
