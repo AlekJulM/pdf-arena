@@ -90,8 +90,8 @@ CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
 TESEO_COMMIT = '6773e16e54843fa5d739ca842e193e7acc59f264'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.2.0'
-# Etiqueta de goPDF que se compila (ver compilar), commit 2c245e2.
-GOPDF_TAG = 'v0.1.0'
+# Etiqueta de goPDF que se compila (ver compilar), commit e27490a.
+GOPDF_TAG = 'v0.1.2'
 
 
 def cargo_bin():
