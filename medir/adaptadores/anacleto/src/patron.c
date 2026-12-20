@@ -13,7 +13,8 @@
 #define PATRON_CACHE_MINIMA 256
 #define PATRON_CACHE_MAXIMA (1u << 20)
 // Debajo de 0,6 px de periodo la celda ya no se distingue de su promedio: se
-// rellena la región con el color medio en vez de recorrer el mosaico.
+// rellena la región con el color medio en vez de recorrer el mosaico. El umbral
+// viene de medir/referencia.py (ver CREDITOS.md).
 #define PATRON_UMBRAL_CELDA 0.6
 // Tope de seguridad: una región absurda no puede colgar el lector recorriendo
 // celdas. Por encima se usa el color medio, que a esa densidad es lo correcto.

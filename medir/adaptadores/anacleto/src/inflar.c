@@ -1825,6 +1825,8 @@ static int validar_en(const uint8_t *src, size_t n, uint64_t bitpos, int profund
 }
 
 // Kraft de la tabla de longitudes de códigos (CL) en 'bitpos'. 1 si cuadra.
+// Portado de BoquitaPDF (MIT, AlekJulM, src/pgb_deflate.c): su fast_cl_kraft_ok.
+// Ver CREDITOS.md.
 static int fast_cl_kraft_ok(const uint8_t *src, size_t n, uint64_t bitpos) {
     size_t off;
     int sh, nbits;
@@ -1918,6 +1920,8 @@ static int verificar_bloque_dinamico(Decod *d, Lector *l, size_t min_bytes, cons
     }
 }
 
+// Portado de BoquitaPDF (MIT, AlekJulM, src/pgb_deflate.c): su
+// verify_block_candidate. Ver CREDITOS.md.
 static int validar_dinamico_rapido(const uint8_t *src, size_t n, uint64_t bitpos, Decod *rascunho) {
     Lector l, lc;
     int bfinal, btype;

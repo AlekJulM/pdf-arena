@@ -2087,7 +2087,8 @@ static int rects_alineados_banda(Relleno *rz, ReglaRelleno regla, const Ruta *r,
 // de devanados. Aquí cada aguja se proyecta a espacio de dispositivo y su área
 // esperada se acumula por DDA en una malla flotante recortada a la banda, con
 // cobertura de solapamiento aleatorio 1 - exp(-área / área_píxel). Es un modelo
-// puramente geométrico: no mira nombres, semillas ni tamaños de página.
+// puramente geométrico: no mira nombres, semillas ni tamaños de página. El
+// modelo de cobertura viene de medir/referencia.py (ver CREDITOS.md).
 #define AGUJAS_MIN 1000
 #define AGUJAS_GROSOR_MAX 0.5
 #define AGUJAS_ASPECTO_MIN 4.0
