@@ -3177,7 +3177,8 @@ static void imagen(void *base, const ImagenPintada *im, const Clip *clip) {
         Matriz m_l = matriz_mul(m_dev, traslacion(-d->origen.x, -d->origen.y));
         Rect ra = rect_trasladar(area, -d->origen.x, -d->origen.y);
         if (!intentar_flate_rgb8_directo(d, im->objeto, m_l, ra)) {
-            AEstado estado = imagen_dibujar(d->doc, im->objeto, d->destino, m_l, ra);
+            AEstado estado = imagen_dibujar_color(d->doc, im->objeto, d->destino, m_l, ra,
+                                                  color_con_alfa(e->relleno, e->opacidad_relleno));
             anotar_error(d, estado, "imagen");
         }
     } else {

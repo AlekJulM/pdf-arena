@@ -2036,7 +2036,8 @@ static void fuente_liberar(FuenteImagen *f) {
     f->n_clave_color = 0;
 }
 
-AEstado imagen_dibujar(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect clip) {
+AEstado imagen_dibujar_color(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect clip,
+                             Color relleno) {
     FuenteImagen f;
     memset(&f, 0, sizeof f);
     AEstado e = pdf_imagen_fuente(d, obj, &f);
@@ -2044,6 +2045,7 @@ AEstado imagen_dibujar(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect c
         fuente_liberar(&f);
         return e;
     }
+    if (f.mascara) f.relleno = relleno;
 
     Punto esq[4] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
     double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
@@ -2069,4 +2071,8 @@ AEstado imagen_dibujar(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect c
     }
     fuente_liberar(&f);
     return e;
+}
+
+AEstado imagen_dibujar(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect clip) {
+    return imagen_dibujar_color(d, obj, l, m, clip, (Color){0.f, 0.f, 0.f, 1.f});
 }

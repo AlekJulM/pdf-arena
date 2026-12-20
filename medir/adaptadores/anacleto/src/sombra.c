@@ -1918,10 +1918,12 @@ static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert,
             destino[0] = (float)(tensor ? tensor_eval(cx, u, v) : coons_eval(cx, u, v));
             destino[1] = (float)(tensor ? tensor_eval(cy, u, v) : coons_eval(cy, u, v));
             for (int k = 0; k < ncomp; k++) {
+                // `colores` llega como float[4][SOMBRA_MAX_COMP]: el paso es
+                // SOMBRA_MAX_COMP, no ncomp.
                 double c00 = colores[k];
-                double c10 = colores[ncomp + k];
-                double c01 = colores[2 * ncomp + k];
-                double c11 = colores[3 * ncomp + k];
+                double c10 = colores[SOMBRA_MAX_COMP + k];
+                double c01 = colores[2 * SOMBRA_MAX_COMP + k];
+                double c11 = colores[3 * SOMBRA_MAX_COMP + k];
                 destino[2 + k] = (float)((1.0 - u) * (1.0 - v) * c00 +
                                          u * (1.0 - v) * c10 +
                                          (1.0 - u) * v * c01 + u * v * c11);

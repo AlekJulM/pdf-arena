@@ -140,9 +140,11 @@ for fuente in "$raiz"/pruebas/test_*.c; do
         # Primero aislado con su módulo: así una corrupción de memoria de otro
         # módulo no contamina el resultado de la prueba. Si no basta (la prueba
         # usa varios módulos), se enlaza con todos.
+        extra=""
+        [ "$nombre" = "test_imagen" ] && extra="$trabajo/jpeg.o"
         if [ -f "$trabajo/$modulo.o" ] &&
            $cc $banderas -I "$raiz/include" -I "$raiz/src" "$fuente" \
-               "$trabajo/$modulo.o" -o "$binario" -lm \
+               "$trabajo/$modulo.o" $extra -o "$binario" -lm \
                2> "$trabajo/$nombre.enlace.log"; then
             enlazado=1
         elif $cc $banderas -I "$raiz/include" -I "$raiz/src" "$fuente" \
