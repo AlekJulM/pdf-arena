@@ -65,6 +65,13 @@
 #define PDF_BUSQUEDA_ENDSTREAM ((size_t)64 << 20)
 #define PDF_DECODIFICANDO_MAX 16
 
+// Caché dispersa de objetos: en documentos con millones de objetos, un array
+// plano por número de objeto pesa más que todo lo que se llega a usar. Por
+// encima del umbral la caché y la pila de resolución pasan a ser pequeñas.
+#define PDF_OBJ_HT_UMBRAL ((size_t)65536)  // objetos a partir de los que va la tabla hash
+#define PDF_OBJ_HT_INICIAL 4096           // huecos de la tabla hash al empezar
+#define PDF_RESOLVIENDO_MAX 128          // pila de ciclos (profundidad < PDF_PASOS_RESOLVER_MAX)
+
 // Índice plano del árbol de páginas: se construye cuando localizar una página
 // ya ha decodificado más de PDF_INDICE_UMBRAL object streams. Sus cotas son de
 // 64 bits donde pueden crecer con el documento.
@@ -216,9 +223,28 @@ struct PdfDoc {
     XrefEntrada *xref;
     size_t xref_n;
 
-    PdfObj **objetos;     // caché por número de objeto
+    // Xref en crudo: el flujo del xref stream primario, de un único rango, se
+    // guarda entero y cada fila se decodifica al pedirla (xref_obtener). Se
+    // vuelca a `xref` (xref_promover) antes de escribir o si llega otra sección.
+    uint8_t *raw_xref;
+    size_t raw_xref_len;
+    int raw_xref_w[3];
+    size_t raw_xref_stride;
+    size_t raw_xref_ini, raw_xref_cnt;
+    int usa_raw_xref;
+
+    PdfObj **objetos;     // caché por número de objeto (si no hay tabla hash)
     uint8_t *resolviendo;  // 1 mientras se resuelve: corta ciclos
     int profundidad;      // anidamiento de resoluciones en curso
+
+    // Con millones de objetos los arrays planos no caben: la caché pasa a una
+    // tabla hash abierta y la detección de ciclos a una pila pequeña.
+    uint32_t *obj_ht_key;
+    const PdfObj **obj_ht_val;
+    size_t obj_ht_cap, obj_ht_n;
+    int usa_obj_ht;
+    uint32_t resolviendo_pila[PDF_RESOLVIENDO_MAX];
+    int n_resolviendo_pila;
 
     size_t cabecera_pdf;  // desplazamiento del %PDF- si no está al principio
     PdfObj *raiz_ref;     // referencia (o dict) del catálogo
@@ -267,6 +293,179 @@ struct PdfDoc {
     uint32_t *indice_pagina_estado;
     uint32_t raiz_num;  // objeto de /Pages en el catálogo (0 si directo)
 };
+
+// ------------------------------------------------------------------ caché dispersa
+
+// Posición de `clave` en la tabla hash abierta (potencia de dos huecos).
+static size_t obj_ht_pos(uint32_t clave, size_t capacidad) {
+    uint32_t x = clave * 2654435761u;
+    x ^= x >> 16;
+    return (size_t)x & (capacidad - 1);
+}
+
+static const PdfObj *obj_ht_buscar(const PdfDoc *d, uint32_t clave) {
+    if (!d->obj_ht_cap) return NULL;
+    size_t mascara = d->obj_ht_cap - 1;
+    for (size_t i = obj_ht_pos(clave, d->obj_ht_cap); d->obj_ht_key[i]; i = (i + 1) & mascara)
+        if (d->obj_ht_key[i] == clave) return d->obj_ht_val[i];
+    return NULL;
+}
+
+// Dobla la tabla. Si no hay memoria, la vieja queda intacta y se devuelve 0.
+static int obj_ht_crecer(PdfDoc *d) {
+    size_t capacidad = d->obj_ht_cap ? d->obj_ht_cap * 2 : PDF_OBJ_HT_INICIAL;
+    if (capacidad < d->obj_ht_cap || capacidad > SIZE_MAX / sizeof(uint32_t)) return 0;
+    uint32_t *claves = a_calloc(capacidad, sizeof *claves);
+    if (!claves) return 0;
+    const PdfObj **valores = a_calloc(capacidad, sizeof *valores);
+    if (!valores) {
+        free(claves);
+        return 0;
+    }
+    size_t mascara = capacidad - 1;
+    for (size_t i = 0; i < d->obj_ht_cap; i++) {
+        uint32_t clave = d->obj_ht_key[i];
+        if (!clave) continue;
+        size_t j = obj_ht_pos(clave, capacidad);
+        while (claves[j]) j = (j + 1) & mascara;
+        claves[j] = clave;
+        valores[j] = d->obj_ht_val[i];
+    }
+    free(d->obj_ht_key);
+    free(d->obj_ht_val);
+    d->obj_ht_key = claves;
+    d->obj_ht_val = valores;
+    d->obj_ht_cap = capacidad;
+    return 1;
+}
+
+// Guarda `valor` para `clave`. Sin memoria no se cachea (0): el objeto sigue
+// siendo válido, solo se vuelve a resolver la próxima vez.
+static int obj_ht_insertar(PdfDoc *d, uint32_t clave, const PdfObj *valor) {
+    if (clave == 0) return 0;
+    if ((d->obj_ht_n + 1) * 10 > d->obj_ht_cap * 6) {
+        if (!obj_ht_crecer(d) && (d->obj_ht_n + 1) * 10 > d->obj_ht_cap * 9) return 0;
+    }
+    size_t mascara = d->obj_ht_cap - 1;
+    size_t i = obj_ht_pos(clave, d->obj_ht_cap);
+    while (d->obj_ht_key[i]) {
+        if (d->obj_ht_key[i] == clave) {
+            d->obj_ht_val[i] = valor;
+            return 1;
+        }
+        i = (i + 1) & mascara;
+    }
+    d->obj_ht_key[i] = clave;
+    d->obj_ht_val[i] = valor;
+    d->obj_ht_n++;
+    return 1;
+}
+
+// Reserva los arrays planos por número de objeto, o decide que van a la tabla
+// hash si el documento es enorme. No hace nada si ya hay uno de los dos.
+static int cache_objetos_reservar(PdfDoc *d, size_t n) {
+    if (d->usa_obj_ht || d->objetos) return 1;
+    if (n > PDF_OBJ_HT_UMBRAL) {
+        d->usa_obj_ht = 1;
+        return 1;
+    }
+    if (n == 0) return 1;
+    PdfObj **objetos = a_calloc(n, sizeof *objetos);
+    if (!objetos) return 0;
+    uint8_t *resolviendo = a_calloc(n, 1);
+    if (!resolviendo) {
+        free(objetos);
+        return 0;
+    }
+    d->objetos = objetos;
+    d->resolviendo = resolviendo;
+    return 1;
+}
+
+// ------------------------------------------------------------------ tabla xref
+
+static uint64_t campo_xref(const uint8_t *p, int ancho) {
+    uint64_t v = 0;
+    for (int i = 0; i < ancho; i++) v = (v << 8) | p[i];
+    return v;
+}
+
+// Entrada `num` de la xref activa. Con la tabla en crudo la fila se decodifica
+// al pedirla; fuera de su rango la entrada vale cero, como una libre.
+static inline XrefEntrada xref_obtener(const PdfDoc *d, size_t num) {
+    XrefEntrada e = {0};
+    if (!d || num >= d->xref_n) return e;
+    if (!d->usa_raw_xref) return d->xref ? d->xref[num] : e;
+    if (num < d->raw_xref_ini || num - d->raw_xref_ini >= d->raw_xref_cnt) return e;
+    size_t fila = (num - d->raw_xref_ini) * d->raw_xref_stride;
+    if (fila > d->raw_xref_len || d->raw_xref_stride > d->raw_xref_len - fila) return e;
+    const uint8_t *p = d->raw_xref + fila;
+    uint64_t tipo = d->raw_xref_w[0] ? campo_xref(p, d->raw_xref_w[0]) : 1;
+    uint64_t campo2 = campo_xref(p + d->raw_xref_w[0], d->raw_xref_w[1]);
+    uint64_t campo3 = campo_xref(p + d->raw_xref_w[0] + d->raw_xref_w[1], d->raw_xref_w[2]);
+    if (tipo == 1) {
+        e.tipo = 1;
+        e.desplazamiento = campo2;
+        e.generacion = (uint16_t)(campo3 & 0xFFFF);
+    } else if (tipo == 2 && campo2 <= UINT32_MAX && campo3 <= UINT32_MAX) {
+        e.tipo = 2;
+        e.objstm = (uint32_t)campo2;
+        e.indice = (uint32_t)campo3;
+    }
+    return e;
+}
+
+// Deshace el xref en crudo: vuelca sus filas a la tabla normal y libera el
+// flujo. Obligatorio antes de cualquier escritura o de leer otra sección.
+static int xref_promover(PdfDoc *d) {
+    if (!d->usa_raw_xref) return 1;
+    size_t n = d->xref_n;
+    if (!cache_objetos_reservar(d, n)) return 0;
+    XrefEntrada *xe = NULL;
+    if (n > 0) {
+        xe = a_malloc(n * sizeof *xe);
+        if (!xe) return 0;
+        for (size_t i = 0; i < n; i++) {
+            xe[i].desplazamiento = 0;
+            xe[i].objstm = 0;
+            xe[i].indice = 0;
+            xe[i].generacion = 0;
+            xe[i].tipo = 0xFF;  // fuera de lo guardado: sin fijar
+        }
+        for (size_t k = 0; k < d->raw_xref_cnt; k++) {
+            size_t num = d->raw_xref_ini + k;
+            if (num >= n) break;
+            const uint8_t *p = d->raw_xref + k * d->raw_xref_stride;
+            uint64_t tipo = d->raw_xref_w[0] ? campo_xref(p, d->raw_xref_w[0]) : 1;
+            uint64_t campo2 = campo_xref(p + d->raw_xref_w[0], d->raw_xref_w[1]);
+            uint64_t campo3 =
+                campo_xref(p + d->raw_xref_w[0] + d->raw_xref_w[1], d->raw_xref_w[2]);
+            XrefEntrada *e = &xe[num];
+            if (tipo == 0) {
+                e->tipo = 0;
+            } else if (tipo == 1) {
+                e->tipo = 1;
+                e->desplazamiento = campo2;
+                e->generacion = (uint16_t)(campo3 & 0xFFFF);
+            } else if (tipo == 2 && campo2 <= UINT32_MAX && campo3 <= UINT32_MAX) {
+                e->tipo = 2;
+                e->objstm = (uint32_t)campo2;
+                e->indice = (uint32_t)campo3;
+            } else {
+                e->tipo = 0xFF;  // tipo desconocido: no se fija
+            }
+        }
+    }
+    free(d->raw_xref);
+    d->raw_xref = NULL;
+    d->raw_xref_len = 0;
+    d->raw_xref_ini = 0;
+    d->raw_xref_cnt = 0;
+    d->usa_raw_xref = 0;
+    free(d->xref);
+    d->xref = xe;
+    return 1;
+}
 
 // ------------------------------------------------------------------ utilidades
 
@@ -1544,18 +1743,37 @@ static PdfObj *leer_de_objstm(PdfDoc *d, uint32_t numstm, uint32_t indice, int n
 // comprueba: muchos ficheros la tienen mal y el número de objeto basta.
 static const PdfObj *resolver_numero(PdfDoc *d, int num) {
     if (!d || num <= 0 || (size_t)num >= d->xref_n) return NULL;
-    if (d->objetos[num]) return d->objetos[num];
-    XrefEntrada *e = &d->xref[num];
-    if (e->tipo != 1 && e->tipo != 2) return NULL;
-    if (d->resolviendo[num] || d->profundidad >= PDF_PASOS_RESOLVER_MAX) return NULL;
-    d->resolviendo[num] = 1;
+    const int ht = d->usa_obj_ht;
+    if (ht) {
+        const PdfObj *cache = obj_ht_buscar(d, (uint32_t)num);
+        if (cache) return cache;
+    } else if (d->objetos && d->objetos[num]) {
+        return d->objetos[num];
+    }
+    XrefEntrada e = xref_obtener(d, (size_t)num);
+    if (e.tipo != 1 && e.tipo != 2) return NULL;
+    if (d->profundidad >= PDF_PASOS_RESOLVER_MAX) return NULL;
+    if (ht) {
+        if (d->n_resolviendo_pila >= (int)PDF_RESOLVIENDO_MAX) return NULL;
+        for (int i = 0; i < d->n_resolviendo_pila; i++)
+            if (d->resolviendo_pila[i] == (uint32_t)num) return NULL;
+        d->resolviendo_pila[d->n_resolviendo_pila++] = (uint32_t)num;
+    } else {
+        if (!d->resolviendo || d->resolviendo[num]) return NULL;
+        d->resolviendo[num] = 1;
+    }
     d->profundidad++;
     PdfObj *o = NULL;
-    if (e->tipo == 1) o = leer_objeto_en(d, (size_t)e->desplazamiento, num);
-    else o = leer_de_objstm(d, e->objstm, e->indice, num);
+    if (e.tipo == 1) o = leer_objeto_en(d, (size_t)e.desplazamiento, num);
+    else o = leer_de_objstm(d, e.objstm, e.indice, num);
     d->profundidad--;
-    d->resolviendo[num] = 0;
-    if (o) d->objetos[num] = o;
+    if (ht) {
+        if (o) (void)obj_ht_insertar(d, (uint32_t)num, o);
+        d->n_resolviendo_pila--;
+    } else {
+        d->resolviendo[num] = 0;
+        if (o) d->objetos[num] = o;
+    }
     return o;
 }
 
@@ -1588,23 +1806,29 @@ static int xref_asegurar(PdfDoc *d, size_t minimo) {
         }
         n *= 2;
     }
+    size_t viejo = d->xref_n;
     XrefEntrada *xe = a_realloc(d->xref, n * sizeof *xe);
     if (!xe) return 0;
     d->xref = xe;
-    PdfObj **ob = a_realloc(d->objetos, n * sizeof *ob);
-    if (!ob) return 0;
-    d->objetos = ob;
-    uint8_t *re = a_realloc(d->resolviendo, n);
-    if (!re) return 0;
-    d->resolviendo = re;
-    for (size_t i = d->xref_n; i < n; i++) {
+    if (!d->usa_obj_ht && !d->objetos && !cache_objetos_reservar(d, n)) return 0;
+    if (!d->usa_obj_ht) {
+        PdfObj **ob = a_realloc(d->objetos, n * sizeof *ob);
+        if (!ob) return 0;
+        d->objetos = ob;
+        uint8_t *re = a_realloc(d->resolviendo, n);
+        if (!re) return 0;
+        d->resolviendo = re;
+        for (size_t i = viejo; i < n; i++) {
+            d->objetos[i] = NULL;
+            d->resolviendo[i] = 0;
+        }
+    }
+    for (size_t i = viejo; i < n; i++) {
         d->xref[i].desplazamiento = 0;
         d->xref[i].objstm = 0;
         d->xref[i].indice = 0;
         d->xref[i].generacion = 0;
         d->xref[i].tipo = 0xFF;
-        d->objetos[i] = NULL;
-        d->resolviendo[i] = 0;
     }
     d->xref_n = n;
     return 1;
@@ -1619,15 +1843,8 @@ static int xref_reservar_fresco(PdfDoc *d, size_t exacto, int init_xref) {
     if (exacto > PDF_OBJETOS_MAX) return 0;
     XrefEntrada *xe = a_malloc(exacto * sizeof *xe);
     if (!xe) return 0;
-    PdfObj **ob = a_calloc(exacto, sizeof *ob);
-    if (!ob) {
+    if (!cache_objetos_reservar(d, exacto)) {
         free(xe);
-        return 0;
-    }
-    uint8_t *re = a_calloc(exacto, 1);
-    if (!re) {
-        free(xe);
-        free(ob);
         return 0;
     }
     if (init_xref) {
@@ -1640,8 +1857,6 @@ static int xref_reservar_fresco(PdfDoc *d, size_t exacto, int init_xref) {
         }
     }
     d->xref = xe;
-    d->objetos = ob;
-    d->resolviendo = re;
     d->xref_n = exacto;
     return 1;
 }
@@ -1650,24 +1865,28 @@ static int xref_reservar_exacto(PdfDoc *d, size_t exacto) {
     if (exacto <= d->xref_n) return 1;
     if (exacto > PDF_OBJETOS_MAX) return 0;
     if (d->xref_n == 0) return xref_reservar_fresco(d, exacto, 1);
+    size_t viejo = d->xref_n;
     XrefEntrada *xe = a_realloc(d->xref, exacto * sizeof *xe);
     if (!xe) return 0;
     d->xref = xe;
-    PdfObj **ob = a_realloc(d->objetos, exacto * sizeof *ob);
-    if (!ob) return 0;
-    d->objetos = ob;
-    uint8_t *re = a_realloc(d->resolviendo, exacto);
-    if (!re) return 0;
-    d->resolviendo = re;
-    for (size_t i = d->xref_n; i < exacto; i++) {
+    if (!d->usa_obj_ht && !d->objetos && !cache_objetos_reservar(d, exacto)) return 0;
+    if (!d->usa_obj_ht) {
+        PdfObj **ob = a_realloc(d->objetos, exacto * sizeof *ob);
+        if (!ob) return 0;
+        d->objetos = ob;
+        uint8_t *re = a_realloc(d->resolviendo, exacto);
+        if (!re) return 0;
+        d->resolviendo = re;
+        memset(d->objetos + viejo, 0, (exacto - viejo) * sizeof *d->objetos);
+        memset(d->resolviendo + viejo, 0, exacto - viejo);
+    }
+    for (size_t i = viejo; i < exacto; i++) {
         d->xref[i].desplazamiento = 0;
         d->xref[i].objstm = 0;
         d->xref[i].indice = 0;
         d->xref[i].generacion = 0;
         d->xref[i].tipo = 0xFF;
     }
-    memset(d->objetos + d->xref_n, 0, (exacto - d->xref_n) * sizeof *d->objetos);
-    memset(d->resolviendo + d->xref_n, 0, exacto - d->xref_n);
     d->xref_n = exacto;
     return 1;
 }
@@ -1675,6 +1894,7 @@ static int xref_reservar_exacto(PdfDoc *d, size_t exacto) {
 // Fija una entrada solo si aún no la fijó una sección más nueva.
 static void xref_poner(PdfDoc *d, size_t num, uint8_t tipo, uint64_t off, uint32_t objstm,
                        uint32_t indice, uint16_t generacion) {
+    if (d->usa_raw_xref && !xref_promover(d)) return;
     if (num >= PDF_OBJETOS_MAX) return;
     if (!xref_asegurar(d, num + 1)) return;
     XrefEntrada *e = &d->xref[num];
@@ -1716,12 +1936,6 @@ static int leer_xref_clasica(PdfDoc *d, size_t off, PdfObj **trailer) {
     return *trailer && (*trailer)->tipo == PDF_DIC;
 }
 
-static uint64_t campo_xref(const uint8_t *p, int ancho) {
-    uint64_t v = 0;
-    for (int i = 0; i < ancho; i++) v = (v << 8) | p[i];
-    return v;
-}
-
 static void aplicar_entrada_xref(PdfDoc *d, const uint8_t *fila, const int ancho[3], size_t num) {
     uint64_t tipo = ancho[0] ? campo_xref(fila, ancho[0]) : 1;
     uint64_t campo2 = campo_xref(fila + ancho[0], ancho[1]);
@@ -1742,6 +1956,7 @@ static void aplicar_entrada_xref(PdfDoc *d, const uint8_t *fila, const int ancho
 // xref_poner (la sección más nueva ya fijó la entrada).
 static inline void xref_entrada_rapida(PdfDoc *d, size_t num, int fresco, uint8_t tp, uint64_t f1,
                                       uint32_t f2) {
+    if (d->usa_raw_xref && !xref_promover(d)) return;
     XrefEntrada *e = &d->xref[num];
     if (!fresco && e->tipo != 0xFF && !(d->xref_permite_libre && e->tipo == 0)) return;
     if (tp == 0) {
@@ -1824,7 +2039,7 @@ static void leer_xref_rango(PdfDoc *d, const uint8_t *datos, const int ancho[3],
     }
 }
 
-static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer) {
+static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer, int primaria) {
     PdfObj *o = leer_objeto_en(d, off, -1);
     if (!o || o->tipo != PDF_STREAM) return 0;
     const PdfObj *dic = o->u.flujo.dic;
@@ -1854,6 +2069,62 @@ static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer) {
 
     const PdfObj *ind = dict_buscar_texto(dic, "Index");
     if (ind && ind->tipo == PDF_REF) ind = pdf_resolver(d, ind);
+
+    // Camino rápido: el xref stream primario, sin /Prev, de un único rango, se
+    // guarda tal cual y cada fila se decodifica cuando se pide (xref_obtener).
+    // Así no se reservan los arrays planos de un documento de millones de objetos.
+    if (primaria && d->xref_n == 0 && d->xref == NULL && !d->usa_raw_xref &&
+        !dict_buscar_texto(dic, "Prev") && ancho[0] <= 1 && ancho[1] <= 8 && ancho[2] <= 4) {
+        long long ini = 0, cnt = -1;
+        int rango_ok = 1;
+        if (ind && ind->tipo == PDF_ARRAY) {
+            if (pdf_array_len(ind) != 2) {
+                rango_ok = 0;
+            } else {
+                double a = pdf_num(pdf_array_get(ind, 0), -1);
+                double b = pdf_num(pdf_array_get(ind, 1), -1);
+                if (!(a >= 0 && a <= 9e18) || !(b >= 0 && b <= 9e18)) rango_ok = 0;
+                else {
+                    ini = (long long)a;
+                    cnt = (long long)b;
+                }
+            }
+        } else if (!ind) {
+            cnt = numero_directo(dic, "Size");
+        } else {
+            rango_ok = 0;  // /Index que no es un array: que decida el camino normal
+        }
+        if (rango_ok && cnt > 0 && ini >= 0 && (uint64_t)ini < (uint64_t)PDF_OBJETOS_MAX &&
+            (uint64_t)cnt <= (uint64_t)n_datos / (uint64_t)fila) {
+            uint64_t fin64 = (uint64_t)ini + (uint64_t)cnt;
+            size_t fin = fin64 > (uint64_t)PDF_OBJETOS_MAX ? (size_t)PDF_OBJETOS_MAX
+                                                          : (size_t)fin64;
+            d->xref_n = fin;
+            if (!cache_objetos_reservar(d, fin)) {
+                d->xref_n = 0;
+                free(datos);
+                return 0;
+            }
+            d->raw_xref = datos;
+            d->raw_xref_len = n_datos;
+            d->raw_xref_w[0] = ancho[0];
+            d->raw_xref_w[1] = ancho[1];
+            d->raw_xref_w[2] = ancho[2];
+            d->raw_xref_stride = fila;
+            d->raw_xref_ini = (size_t)ini;
+            d->raw_xref_cnt = fin - (size_t)ini;
+            d->usa_raw_xref = 1;
+            *trailer = o;
+            return 1;
+        }
+    }
+    // A partir de aquí se escribe en la tabla: si quedara un xref en crudo, se
+    // vuelca primero (solo pasa si una sección secundaria llega sin promover).
+    if (!xref_promover(d)) {
+        free(datos);
+        return 0;
+    }
+
     if (ind && ind->tipo == PDF_ARRAY) {
         int pares = pdf_array_len(ind) / 2;
         // Primera pasada, ligera: validar y simular qué entradas se van a
@@ -1940,14 +2211,14 @@ static int leer_xref_stream(PdfDoc *d, size_t off, PdfObj **trailer) {
     return 1;
 }
 
-static int leer_seccion(PdfDoc *d, size_t off, PdfObj **trailer) {
+static int leer_seccion(PdfDoc *d, size_t off, PdfObj **trailer, int primaria) {
     for (int intento = 0; intento < 2; intento++) {
         if (intento == 1 && d->cabecera_pdf == 0) break;
         if (intento && off > SIZE_MAX - d->cabecera_pdf) continue;
         size_t o = off + (intento ? d->cabecera_pdf : 0);
         if (o >= d->tam) continue;
         if (leer_xref_clasica(d, o, trailer)) return 1;
-        if (leer_xref_stream(d, o, trailer)) return 1;
+        if (leer_xref_stream(d, o, trailer, primaria)) return 1;
     }
     return 0;
 }
@@ -1958,6 +2229,7 @@ static int leer_xref(PdfDoc *d, size_t inicio) {
     size_t visitadas[PDF_SECCIONES_XREF_MAX];
     int n_visitadas = 0;
     size_t off = inicio;
+    int primaria = 1;
     while (off != 0 && n_visitadas < PDF_SECCIONES_XREF_MAX) {
         int repetida = 0;
         for (int i = 0; i < n_visitadas; i++)
@@ -1966,21 +2238,26 @@ static int leer_xref(PdfDoc *d, size_t inicio) {
         visitadas[n_visitadas++] = off;
 
         PdfObj *trailer = NULL;
-        if (!leer_seccion(d, off, &trailer) || !trailer) break;
+        if (!leer_seccion(d, off, &trailer, primaria) || !trailer) break;
+        primaria = 0;
         if (!d->raiz_ref) d->raiz_ref = (PdfObj *)dict_buscar_texto(trailer, "Root");
         if (dict_buscar_texto(trailer, "Encrypt")) d->cifrado = 1;
 
         // PDF híbrido: la tabla clásica se completa con un xref stream.
         long long xrefstm = numero_directo(trailer, "XRefStm");
-        if (xrefstm > 0 && (uint64_t)xrefstm < (uint64_t)d->tam) {
+        int hay_xrefstm = xrefstm > 0 && (uint64_t)xrefstm < (uint64_t)d->tam;
+        long long prev = numero_directo(trailer, "Prev");
+        // Una actualización incremental (o un híbrido) escribe en la tabla:
+        // primero se vuelca el xref guardado en crudo.
+        if (d->usa_raw_xref && (hay_xrefstm || prev > 0) && !xref_promover(d)) break;
+        if (hay_xrefstm) {
             PdfObj *otro = NULL;
             // En un PDF híbrido la tabla clásica marca libres los objetos
             // comprimidos: el xref stream puede rellenar esas entradas.
             d->xref_permite_libre = 1;
-            (void)leer_xref_stream(d, (size_t)xrefstm, &otro);
+            (void)leer_xref_stream(d, (size_t)xrefstm, &otro, 0);
             d->xref_permite_libre = 0;
         }
-        long long prev = numero_directo(trailer, "Prev");
         off = prev > 0 ? (size_t)prev : 0;
     }
     return n_visitadas > 0;
@@ -2027,6 +2304,8 @@ static int cabecera_atras(const PdfDoc *d, size_t j, long long *num, long long *
 static int reparar(PdfDoc *d) {
     if (d->reparado) return d->raiz_ref != NULL;
     d->reparado = 1;
+    // A partir de aquí se escribe en la tabla xref: si venía en crudo, se vuelca.
+    if (!xref_promover(d)) return 0;
 
     // 1. Cabeceras de objeto; la última aparición manda (actualizaciones).
     for (size_t i = 0; i + 3 <= d->tam;) {
@@ -2786,7 +3065,8 @@ static int indice_escanear(PdfDoc *d, Esqueleto *e, uint32_t numstm, uint8_t *cl
         uint32_t num = (uint32_t)t1.ent;
         // Validación contra la xref activa: el objeto debe ser el que la xref
         // sitúa en este stream.
-        if (d->xref[num].tipo != 2 || d->xref[num].objstm != numstm) { ok_scan = 0; break; }
+        XrefEntrada xe = xref_obtener(d, num);
+        if (xe.tipo != 2 || xe.objstm != numstm) { ok_scan = 0; break; }
         Lector lv = {d, datos, n, (size_t)first + (size_t)t2.ent};
         NodoCrudo nc;
         int parsed = analizar_nodo_crudo(&lv, &nc, &buf_hijos, &cap_hijos);
@@ -2816,8 +3096,9 @@ static int indice_object_streams(PdfDoc *d, uint32_t **lista_out, uint32_t *n_ou
     if (!vistos) return 0;
     uint64_t total = 0;
     for (size_t i = 1; i < d->xref_n; i++) {
-        if (d->xref[i].tipo != 2) continue;
-        uint32_t s = d->xref[i].objstm;
+        XrefEntrada xe = xref_obtener(d, i);
+        if (xe.tipo != 2) continue;
+        uint32_t s = xe.objstm;
         if ((size_t)s >= d->xref_n) {
             free(vistos);
             return 0;
@@ -2842,8 +3123,9 @@ static int indice_object_streams(PdfDoc *d, uint32_t **lista_out, uint32_t *n_ou
     }
     uint32_t k = 0;
     for (size_t i = 1; i < d->xref_n; i++) {
-        if (d->xref[i].tipo != 2) continue;
-        uint32_t s = d->xref[i].objstm;
+        XrefEntrada xe = xref_obtener(d, i);
+        if (xe.tipo != 2) continue;
+        uint32_t s = xe.objstm;
         if (!(vistos[s >> 3] & (1u << (s & 7)))) continue;
         vistos[s >> 3] &= (uint8_t)~(1u << (s & 7));
         lista[k++] = s;
@@ -3008,8 +3290,8 @@ static int indice_recorrer(PdfDoc *d, Esqueleto *e, const uint8_t *clase, Indice
             continue;
         }
         if ((size_t)ent.num >= d->xref_n) continue;
-        const XrefEntrada *xe = &d->xref[ent.num];
-        if (xe->tipo != 1 && xe->tipo != 2) continue;
+        const XrefEntrada xe = xref_obtener(d, ent.num);
+        if (xe.tipo != 1 && xe.tipo != 2) continue;
         if (visitados[ent.num >> 3] & (1u << (ent.num & 7))) continue;
         visitados[ent.num >> 3] |= (uint8_t)(1u << (ent.num & 7));
         uint32_t idx = esqueleto_buscar(e, ent.num);
@@ -3037,7 +3319,7 @@ static int indice_recorrer(PdfDoc *d, Esqueleto *e, const uint8_t *clase, Indice
                     goto fin;
             continue;
         }
-        if (xe->tipo == 2) {
+        if (xe.tipo == 2) {
             // Hoja comprimida: ya se vio en su stream y no tenía /Kids.
             if (!clase_tiene(clase, ent.num, 1)) continue;  // no era diccionario
             if (!indice_anotar_pagina(plano, &cap_paginas, bytes, ent.num, ent.padre, ent.estado))
@@ -3230,6 +3512,271 @@ static int leer_entero_rapido(const uint8_t *p, size_t n, size_t *pos, uint64_t 
     return 1;
 }
 
+// ¿El nombre [p, p+n) es exactamente `s`?
+static int nombre_igual(const uint8_t *p, size_t n, const char *s) {
+    size_t m = strlen(s);
+    return p && n == m && memcmp(p, s, m) == 0;
+}
+
+// Lo que se anota de un valor leído en crudo: qué es y, en los contenedores que
+// mira el planificador, lo que lleva dentro. Nada de arena ni de PdfObj.
+typedef struct {
+    int es_num;  // número directo (entero) en `num`
+    long long num;
+    int es_nombre;
+    const uint8_t *nom;
+    size_t n_nom;
+    int es_array;
+    int array_n;
+    const uint8_t *array_nom;  // primer elemento, si es un nombre
+    size_t array_n_nom;
+    int es_dict;
+    int dict_hay_predictor;
+    int dict_predictor;  // /Predictor vale 1
+    int dict_otras;      // claves distintas de /Predictor
+    int es_null;
+} ValorCrudo;
+
+// Dentro de un array o diccionario: consume hasta su cierre anotando lo que
+// interesa del contenido. `es_dict` distingue el diccionario del array.
+static int valor_crudo(Lector *l, ValorCrudo *v, int prof);
+
+static int valor_contenedor(Lector *l, ValorCrudo *v, int prof, int es_dict) {
+    if (es_dict) v->es_dict = 1;
+    else v->es_array = 1;
+    for (;;) {
+        size_t guardado = l->pos;
+        Token c;
+        if (leer_token(l, &c) != 1) return 0;
+        if (es_dict) {
+            if (c.tipo == TK_DICT_CIERRA) return 1;
+            if (c.tipo != TK_NOMBRE) return 0;
+        } else {
+            if (c.tipo == TK_ARRAY_CIERRA) return 1;
+            l->pos = guardado;  // no era el cierre: se relee como valor
+        }
+        if (prof >= PDF_PROFUNDIDAD_MAX) return 0;
+        ValorCrudo hijo = {0};
+        if (!valor_crudo(l, &hijo, prof + 1)) return 0;
+        if (!es_dict) {
+            if (v->array_n == 0 && hijo.es_nombre) {
+                v->array_nom = hijo.nom;
+                v->array_n_nom = hijo.n_nom;
+            }
+            v->array_n++;
+        } else if (nombre_igual(c.p, c.n, "Predictor")) {
+            v->dict_hay_predictor = 1;
+            if (hijo.es_num && hijo.num == 1) v->dict_predictor = 1;
+        } else {
+            v->dict_otras++;
+        }
+    }
+}
+
+// Lee un valor completo sin construir PdfObj ni tocar el documento. Devuelve 0
+// si el flujo se trunca o hay algo que no se entiende (cierre suelto, número no
+// entero...): entonces decide el camino secuencial.
+static int valor_crudo(Lector *l, ValorCrudo *v, int prof) {
+    Token t;
+    if (leer_token(l, &t) != 1) return 0;
+    switch (t.tipo) {
+        case TK_NUM: {
+            if (!t.entero) return 0;
+            // "N G R" es una referencia indirecta, no un número directo.
+            size_t guardado = l->pos;
+            Token t2, t3;
+            if (leer_token(l, &t2) == 1 && t2.tipo == TK_NUM && t2.entero &&
+                leer_token(l, &t3) == 1 && palabra_es(&t3, "R"))
+                return 1;
+            l->pos = guardado;
+            v->es_num = 1;
+            v->num = t.ent;
+            return 1;
+        }
+        case TK_NOMBRE:
+            v->es_nombre = 1;
+            v->nom = t.p;
+            v->n_nom = t.n;
+            return 1;
+        case TK_ARRAY_ABRE:
+            return valor_contenedor(l, v, prof, 0);
+        case TK_DICT_ABRE:
+            return valor_contenedor(l, v, prof, 1);
+        case TK_PALABRA:
+            if (palabra_es(&t, "null")) v->es_null = 1;
+            return 1;
+        case TK_CADENA:
+        case TK_HEX:
+            return 1;  // escalar opaco
+        default:
+            return 0;  // cierre suelto u otra cosa rara
+    }
+}
+
+// Encabezado de un /ObjStm leído directamente del mmap, sin arena ni caché LRU:
+// "N G obj << ... >> stream\r?\n" y los campos que hacen falta para inflarlo.
+// Devuelve 1 si todo es directo y comprensible; 0 para que lo haga el camino
+// secuencial con su caché.
+static int objstm_cabecera(const PdfDoc *d, uint32_t numstm, PlanStm *ps) {
+    XrefEntrada xe = xref_obtener(d, numstm);
+    if (xe.tipo != 1 || xe.desplazamiento >= (uint64_t)d->tam) return 0;
+    Lector l = {NULL, d->datos, d->tam, (size_t)xe.desplazamiento};
+    Token t;
+    if (leer_token(&l, &t) != 1 || t.tipo != TK_NUM || !t.entero || t.ent != (long long)numstm)
+        return 0;
+    if (leer_token(&l, &t) != 1 || t.tipo != TK_NUM || !t.entero) return 0;
+    if (leer_token(&l, &t) != 1 || !palabra_es(&t, "obj")) return 0;
+    if (leer_token(&l, &t) != 1 || t.tipo != TK_DICT_ABRE) return 0;
+
+    uint64_t n_n = 0, first = 0, length = 0;
+    int hay_n = 0, hay_first = 0, hay_length = 0, hay_type = 0, hay_filter = 0;
+    int filtro_flate = 0;
+    for (;;) {
+        if (leer_token(&l, &t) != 1) return 0;
+        if (t.tipo == TK_DICT_CIERRA) break;
+        if (t.tipo != TK_NOMBRE) return 0;
+        const uint8_t *clave = t.p;
+        size_t n_clave = t.n;
+        ValorCrudo v = {0};
+        if (!valor_crudo(&l, &v, 1)) return 0;
+        if (nombre_igual(clave, n_clave, "Type")) {
+            if (!v.es_nombre || !nombre_igual(v.nom, v.n_nom, "ObjStm")) return 0;
+            hay_type = 1;
+        } else if (nombre_igual(clave, n_clave, "N")) {
+            if (!v.es_num || v.num <= 0 || (uint64_t)v.num > (uint64_t)PDF_OBJETOS_MAX) return 0;
+            n_n = (uint64_t)v.num;
+            hay_n = 1;
+        } else if (nombre_igual(clave, n_clave, "First")) {
+            if (!v.es_num || v.num < 0) return 0;
+            first = (uint64_t)v.num;
+            hay_first = 1;
+        } else if (nombre_igual(clave, n_clave, "Length")) {
+            if (!v.es_num || v.num < 0) return 0;
+            length = (uint64_t)v.num;
+            hay_length = 1;
+        } else if (nombre_igual(clave, n_clave, "Filter")) {
+            hay_filter = 1;
+            filtro_flate = 0;  // la última aparición manda, como en dict_buscar
+            if (v.es_nombre)
+                filtro_flate = nombre_igual(v.nom, v.n_nom, "FlateDecode") ||
+                               nombre_igual(v.nom, v.n_nom, "Fl");
+            else if (v.es_array && v.array_n == 1)
+                filtro_flate = nombre_igual(v.array_nom, v.array_n_nom, "FlateDecode") ||
+                               nombre_igual(v.array_nom, v.array_n_nom, "Fl");
+        } else if (nombre_igual(clave, n_clave, "DecodeParms") ||
+                   nombre_igual(clave, n_clave, "DP")) {
+            // Ausente, null o un diccionario cuyo /Predictor no transforma nada.
+            if (v.es_null) continue;
+            if (!v.es_dict || v.dict_otras || (v.dict_hay_predictor && !v.dict_predictor))
+                return 0;
+        }
+    }
+    if (!hay_type || !hay_n || !hay_first || !hay_length) return 0;
+    if (!hay_filter || !filtro_flate) return 0;
+    if ((uint64_t)(size_t)first != first || (uint64_t)(size_t)length != length) return 0;
+    if (leer_token(&l, &t) != 1 || !palabra_es(&t, "stream")) return 0;
+    size_t pos = l.pos;
+    if (pos < d->tam && d->datos[pos] == '\r') {
+        pos++;
+        if (pos < d->tam && d->datos[pos] == '\n') pos++;
+    } else if (pos < d->tam && d->datos[pos] == '\n') {
+        pos++;
+    } else {
+        return 0;  // "stream" debe ir seguido de fin de línea
+    }
+    if (length > (uint64_t)(d->tam - pos)) return 0;
+    ps->n_n = (uint32_t)n_n;
+    ps->first = (size_t)first;
+    ps->raw = d->datos + pos;
+    ps->raw_n = (size_t)length;
+    ps->rapido = 1;
+    return 1;
+}
+
+// ¿El nombre que empieza en p[i] ('/') es una clave del árbol de páginas o de
+// página? Basta con prefijar: un falso positivo solo cuesta analizar el objeto.
+static int nombre_de_arbol(const uint8_t *p, size_t n, size_t i) {
+    static const char *const claves[] = {"Kids",   "Page",   "MediaBox", "CropBox",
+                                        "Resources", "Rotate", "UserUnit"};
+    for (size_t k = 0; k < sizeof claves / sizeof claves[0]; k++) {
+        size_t m = strlen(claves[k]);
+        if (i + 1 + m <= n && memcmp(p + i + 1, claves[k], m) == 0) return 1;
+    }
+    return 0;
+}
+
+// Recorre el diccionario que empieza en `ini` ("<<") hasta su ">>" de cierre
+// respetando cadenas literales y hexadecimales, comentarios y diccionarios
+// anidados. Anota si hay algún '#' (nombre con escape hexadecimal) o alguna
+// clave del árbol. Devuelve 1 si el cierre está bien emparejado. Como empieza en
+// el inicio propio del objeto, vale aunque los desplazamientos del /ObjStm
+// vengan en cualquier orden.
+static int dic_cerrado_limpio(const uint8_t *p, size_t n, size_t ini, int *tiene_hash,
+                              int *tiene_arbol) {
+    size_t i = ini + 2;
+    int prof = 1;
+    int corchetes = 0;  // un ">>" dentro de un array no cierra el diccionario
+    while (i < n) {
+        uint8_t c = p[i];
+        if (c == '(') {
+            int nivel = 1;
+            i++;
+            while (i < n) {
+                uint8_t x = p[i];
+                if (x == '\\') {
+                    i += (i + 1 < n) ? 2 : 1;
+                    continue;
+                }
+                i++;
+                if (x == '(') nivel++;
+                else if (x == ')') {
+                    nivel--;
+                    if (nivel == 0) break;
+                }
+            }
+            if (nivel != 0) return 0;
+            continue;
+        }
+        if (c == '%') {
+            while (i < n && p[i] != '\n' && p[i] != '\r') i++;
+            continue;
+        }
+        if (c == '[') {
+            if (corchetes < INT_MAX) corchetes++;
+            i++;
+            continue;
+        }
+        if (c == ']') {
+            if (corchetes > 0) corchetes--;
+            i++;
+            continue;
+        }
+        if (c == '<' && i + 1 < n && p[i + 1] == '<') {
+            if (prof >= PDF_PROFUNDIDAD_MAX) return 0;  // demasiado anidado
+            prof++;
+            i += 2;
+            continue;
+        }
+        if (c == '>' && i + 1 < n && p[i + 1] == '>' && corchetes == 0) {
+            prof--;
+            i += 2;
+            if (prof == 0) return 1;
+            continue;
+        }
+        if (c == '<') {  // cadena hexadecimal
+            i++;
+            while (i < n && p[i] != '>') i++;
+            if (i >= n) return 0;
+            i++;
+            continue;
+        }
+        if (c == '#') *tiene_hash = 1;
+        else if (c == '/' && nombre_de_arbol(p, n, i)) *tiene_arbol = 1;
+        i++;
+    }
+    return 0;
+}
+
 // Infla y analiza sus object streams. No toca PdfDoc (solo lee xref), ni la
 // arena, ni la caché LRU: cada trabajador tiene su búfer de inflado y sus
 // resultados, que el hilo principal fusiona al terminar.
@@ -3271,6 +3818,12 @@ static void *trabajador_indice(void *arg) {
         }
         PlanStm *ps = &t->plan[i];
         if (!ps->rapido) continue;
+        // Encabezado del /ObjStm leído del mmap: /N, /First, /Length y el filtro,
+        // todo directo. Si algo no es de fiar, lo hace el camino secuencial.
+        if (!objstm_cabecera(t->d, ps->numstm, ps)) {
+            ps->respaldo = 1;
+            continue;
+        }
         size_t semilla = ps->raw_n > (SIZE_MAX - 4096) / 4 ? PDF_DESCOMPRIMIDO_MAX
                                                            : ps->raw_n * 4 + 4096;
         if (semilla < 65536) semilla = 65536;
@@ -3345,11 +3898,36 @@ static void *trabajador_indice(void *arg) {
                 break;
             }
             uint32_t num = (uint32_t)num_v;
-            if (t->d->xref[num].tipo != 2 || t->d->xref[num].objstm != ps->numstm) {
+            XrefEntrada xe = xref_obtener(t->d, num);
+            if (xe.tipo != 2 || xe.objstm != ps->numstm) {
                 ok = 0;
                 break;
             }
-            Lector lv = {NULL, dst, n, ps->first + (size_t)off_v};
+            size_t inicio = ps->first + (size_t)off_v;
+            // Salto rápido de los diccionarios que no son del árbol ni de
+            // página (los millones de marcadores). El ">>" se empareja con
+            // cadenas y anidamiento desde el inicio propio del objeto, así que
+            // vale aunque los desplazamientos del /ObjStm vengan desordenados.
+            if (inicio < n) {
+                size_t j = inicio;
+                while (j < n && es_blanco(dst[j])) j++;
+                if (j + 1 < n && dst[j] == '<' && dst[j + 1] == '<') {
+                    int tiene_hash = 0, tiene_arbol = 0;
+                    int limpio = dic_cerrado_limpio(dst, n, j, &tiene_hash, &tiene_arbol);
+                    if (limpio && !tiene_hash && !tiene_arbol) {
+                        if (t->clase_at) {
+                            uint8_t bits = (uint8_t)(1u | 2u);  // visto y diccionario
+                            (void)atomic_fetch_or_explicit(&t->clase_at[num], bits,
+                                                          memory_order_relaxed);
+                        } else if (!trabajador_clase(t, num, 1)) {
+                            ok = 0;
+                            break;
+                        }
+                        continue;
+                    }
+                }
+            }
+            Lector lv = {NULL, dst, n, inicio};
             NodoCrudo nc;
             int parsed = analizar_nodo_crudo(&lv, &nc, &buf_hijos, &cap_hijos);
             // Aunque falle, nc.hijos puede haber cambiado (a_realloc en
@@ -3416,60 +3994,6 @@ static int indice_fusionar(PdfDoc *d, Esqueleto *e, uint8_t *clase, SalidaTrabaj
         }
         d->objstm_decodificados += t->decodificados;
     }
-    return 1;
-}
-
-// Prepara el plan de cada stream en el hilo principal. Un stream es "rápido" si
-// se puede inflar directamente de los bytes del mmap sin resolver nada más: es
-// un /ObjStm con /N y /First directos y un único filtro Flate sin predictor.
-static int indice_planificar(PdfDoc *d, const uint32_t *lista, uint32_t n_lista,
-                             PlanStm **plan_out, uint32_t *n_rapidos) {
-    *plan_out = NULL;
-    *n_rapidos = 0;
-    PlanStm *plan = a_calloc(n_lista, sizeof *plan);
-    if (!plan) return 0;
-    uint32_t rapidos = 0;
-    for (uint32_t i = 0; i < n_lista; i++) {
-        uint32_t numstm = lista[i];
-        plan[i].numstm = numstm;
-        const PdfObj *stm = resolver_numero(d, (int)numstm);
-        if (!stm || stm->tipo != PDF_STREAM) continue;
-        const PdfObj *dic = stm->u.flujo.dic;
-        const PdfObj *tipo = dict_buscar_texto(dic, "Type");
-        if (tipo && (tipo->tipo != PDF_NOMBRE || tipo->u.nombre.n != 6 ||
-                     memcmp(tipo->u.nombre.p, "ObjStm", 6) != 0))
-            continue;
-        long long n_n = numero_directo(dic, "N");
-        long long first = numero_directo(dic, "First");
-        if (n_n <= 0 || first < 0) continue;
-        if ((uint64_t)n_n > (uint64_t)PDF_OBJETOS_MAX) continue;
-        size_t primero = (size_t)first;
-        if ((long long)primero != first) continue;  // /First no cabe en size_t
-        // Un único filtro FlateDecode (o su abreviatura /Fl), como decodificar_flujo.
-        const PdfObj *fs = pdf_dict_get(dic, "Filter");
-        const PdfObj *filtro = NULL;
-        if (fs && pdf_tipo(fs) == PDF_NOMBRE) {
-            filtro = fs;
-        } else if (fs && pdf_tipo(fs) == PDF_ARRAY && pdf_array_len(fs) == 1) {
-            filtro = pdf_array_get(fs, 0);
-        }
-        if (!filtro || !nombre_es(nombre_de_obj(filtro), "FlateDecode", "Fl")) continue;
-        // Sin predictor (o con el 1, que no transforma nada).
-        const PdfObj *parms = parms_de(dic, 0);
-        if (parms && pdf_num(pdf_dict_get(parms, "Predictor"), 1) != 1) continue;
-        // Mismo mecanismo de lectura cruda que decodificar_flujo.
-        if (stm->u.flujo.inicio > d->tam || stm->u.flujo.largo > d->tam - stm->u.flujo.inicio)
-            continue;
-        if (stm->u.flujo.largo == 0) continue;
-        plan[i].n_n = (uint32_t)n_n;
-        plan[i].first = primero;
-        plan[i].raw = d->datos + stm->u.flujo.inicio;
-        plan[i].raw_n = stm->u.flujo.largo;
-        plan[i].rapido = 1;
-        rapidos++;
-    }
-    *plan_out = plan;
-    *n_rapidos = rapidos;
     return 1;
 }
 
@@ -3571,7 +4095,6 @@ static int indice_construir(PdfDoc *d) {
     uint32_t *lista = NULL;
     uint32_t n_lista = 0;
     PlanStm *plan = NULL;
-    uint32_t n_rapidos = 0;
     Esqueleto e = {0};
     IndicePlano plano = {0};
     uint8_t *clase = NULL;
@@ -3593,8 +4116,16 @@ static int indice_construir(PdfDoc *d) {
     bytes += bytes_nodo_de;
 
     if (!indice_object_streams(d, &lista, &n_lista, &bytes)) goto fin;
-    if ((uint64_t)n_lista <= (uint64_t)PDF_INDICE_BYTES_MAX / sizeof(PlanStm) &&
-        indice_planificar(d, lista, n_lista, &plan, &n_rapidos)) {
+    if ((uint64_t)n_lista <= (uint64_t)PDF_INDICE_BYTES_MAX / sizeof(PlanStm)) {
+        // El plan solo lleva el número de cada stream: su encabezado lo lee el
+        // propio trabajador del mmap (/N, /First, /Length y filtro directos).
+        plan = a_calloc(n_lista, sizeof *plan);
+        if (!plan) goto fin;
+        for (uint32_t i = 0; i < n_lista; i++) {
+            plan[i].numstm = lista[i];
+            plan[i].rapido = d->datos != NULL;
+        }
+        uint32_t n_rapidos = d->datos != NULL ? n_lista : 0;
         if (!indice_paralelo(d, &e, clase, plan, n_lista, n_rapidos)) goto fin;
         for (uint32_t i = 0; i < n_lista; i++)
             if ((!plan[i].rapido || plan[i].respaldo) &&
@@ -3608,7 +4139,7 @@ static int indice_construir(PdfDoc *d) {
     }
     // Todo objeto que la xref da por comprimido debe haber salido en su stream.
     for (size_t i = 1; i < d->xref_n; i++) {
-        if (d->xref[i].tipo != 2) continue;
+        if (xref_obtener(d, i).tipo != 2) continue;
         if (!clase_tiene(clase, i, 0)) goto fin;
     }
     if (!indice_recorrer(d, &e, clase, &plano, &bytes)) goto fin;
@@ -4072,6 +4603,9 @@ static void documento_liberar(PdfDoc *d) {
     free(d->xref);
     free(d->objetos);
     free(d->resolviendo);
+    free(d->raw_xref);
+    free(d->obj_ht_key);
+    free(d->obj_ht_val);
     EntradaStm *e = d->lru_cabeza;
     while (e) {
         EntradaStm *siguiente = e->sig;
@@ -4086,6 +4620,9 @@ static void documento_liberar(PdfDoc *d) {
     d->xref = NULL;
     d->objetos = NULL;
     d->resolviendo = NULL;
+    d->raw_xref = NULL;
+    d->obj_ht_key = NULL;
+    d->obj_ht_val = NULL;
     d->lru_cabeza = d->lru_cola = NULL;
     d->catalogo = d->raiz = d->raiz_ref = NULL;
 }
@@ -4161,7 +4698,8 @@ AEstado pdf_abrir(const char *ruta, PdfDoc **doc) {
 size_t pdf_pruebas_objetos(const PdfDoc *d) {
     size_t n = 0;
     if (!d) return 0;
-    for (size_t i = 0; i < d->xref_n; i++)
+    if (d->usa_obj_ht) return d->obj_ht_n;
+    for (size_t i = 0; d->objetos && i < d->xref_n; i++)
         if (d->objetos[i]) n++;
     return n;
 }
