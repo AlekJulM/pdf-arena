@@ -86,6 +86,8 @@ DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
 
 # Centollo PDF incluye su propio adaptador de la arena.
 CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
+# Commit de Teseo que se compila (ver compilar); su binario `teseo` ya es el adaptador.
+TESEO_COMMIT = '6773e16e54843fa5d739ca842e193e7acc59f264'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.2.0'
 
@@ -130,6 +132,7 @@ LECTORES = {
     'galgo': 'motor propio en Rust, sin dependencias',
     'centollo': 'Rust con Hayro y Vello CPU modificados',
     'tinta': 'visor minimalista en Rust, sobre MuPDF',
+    'teseo': 'motor propio en Rust, sin dependencias',
 }
 
 
@@ -149,6 +152,7 @@ AUTORES = {
     'centollo': 'kudedev',
     'asscii': '@LarryWalters_',
     'tinta': 'ivanheral',
+    'teseo': 'aintoniodev',
 }
 
 # Lectores cuyas celdas de resultados se tapan con un emoji en la web y en la hoja (decisión del
@@ -168,7 +172,7 @@ def comando(lector, fichero, prefijo, paginas):
     pags = [str(p) for p in paginas]
     if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
                   'kret-pdf-engine', 'boquitapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo', 'darkline',
-                  'onlyoffice', 'galgo', 'centollo'):
+                  'onlyoffice', 'galgo', 'centollo', 'teseo'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'tinta':
@@ -346,6 +350,14 @@ def compilar(_args):
             '--git', 'https://github.com/kudedev/centollo-pdf.git', '--rev', CENTOLLO_COMMIT,
             '--locked', '--force', '--root', dir_centollo, '--bin', 'centollo-arena', 'centollo-pdf']) + ' && ' +
             shlex.join(['cp', os.path.join(dir_centollo, 'bin', 'centollo-arena'), os.path.join(BIN, 'centollo')])]))
+        # Teseo: motor propio en Rust sin dependencias; su binario `teseo` ya es el adaptador.
+        dir_teseo = os.path.join(LECT, 'teseo')
+        trabajos.append(('teseo', ['sh', '-c', shlex.join([
+            'env', f'CARGO_HOME={os.path.join(LECT, "rust", "cargo")}',
+            f'RUSTC={os.path.join(os.path.dirname(cargo), "rustc")}', cargo, 'install',
+            '--git', 'https://github.com/aintoniodev/teseo.git', '--rev', TESEO_COMMIT,
+            '--locked', '--force', '--root', dir_teseo, '--bin', 'teseo', 'teseo']) + ' && ' +
+            shlex.join(['cp', os.path.join(dir_teseo, 'bin', 'teseo'), os.path.join(BIN, 'teseo')])]))
         # Tinta: visor minimalista en Rust sobre MuPDF; su binario trae el modo arena (`tinta --arena`),
         # así que el adaptador es él mismo.
         dir_tinta = os.path.join(LECT, 'tinta')
@@ -623,6 +635,7 @@ TEXTO_LECTORES = """\
 - **[Galgo](https://github.com/s-counago/galgo)**: motor propio en Rust, sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`. Descomprime cada flujo Deflate con todos los núcleos a la vez y dibuja por área cubierta, también con todos los núcleos.
 - **[Centollo PDF](https://github.com/kudedev/centollo-pdf)** es un lector en Rust (MIT) con versiones modificadas de Hayro y Vello CPU (MIT o Apache-2.0) y scan-inflate (Apache-2.0). Dibuja en CPU con hasta 24 hilos y descomprime las imágenes Flate grandes por franjas. Cargo compila su adaptador `centollo-arena` desde el commit fijado en `medir/arena.py`.
 - **[Tinta](https://github.com/ivanheral/tinta)**: visor minimalista en Rust + egui sobre MuPDF, un solo ejecutable estático. Cargo lo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`; su binario trae el modo arena integrado (`tinta --arena`), sin adaptador aparte.
+- **[Teseo](https://github.com/aintoniodev/teseo)** (de [@aintonio_dev](https://x.com/aintonio_dev)): motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en el commit fijado en `medir/arena.py`; su binario `teseo` ya es el adaptador. Dibuja con todos los núcleos y, en macOS, reparte las rondas modulares de las funciones tipo 4 entre la CPU y la GPU (Metal, el del sistema); sin GPU, todo en la CPU, con el mismo dibujo.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 
