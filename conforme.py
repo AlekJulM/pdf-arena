@@ -591,6 +591,172 @@ def fuente_type0():
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: t0, 6: cid, 7: fd, 8: ff})
 
 
+# --- constructores de fuente CFF (Type1C) y Type1 (un glifo = caja que llena el em) ---------------
+
+def _cff_num(v):
+    """Operando entero de un DICT CFF."""
+    if -107 <= v <= 107:
+        return bytes([v + 139])
+    if 108 <= v <= 1131:
+        v -= 108
+        return bytes([247 + (v >> 8), v & 0xFF])
+    if -1131 <= v <= -108:
+        v = -v - 108
+        return bytes([251 + (v >> 8), v & 0xFF])
+    if -32768 <= v <= 32767:
+        return bytes([28]) + struct.pack(">h", v)
+    return bytes([29]) + struct.pack(">i", v)
+
+
+def _cff_off(v):
+    """Offset de un DICT CFF, siempre en 5 bytes (para que el Top DICT no cambie de tamaño al rellenarlo)."""
+    return bytes([29]) + struct.pack(">i", v)
+
+
+def _cff_index(items):
+    """INDEX de CFF: count, offSize, offsets[count+1], datos."""
+    if not items:
+        return struct.pack(">H", 0)
+    offs = [1]
+    for it in items:
+        offs.append(offs[-1] + len(it))
+    osz = 1 if offs[-1] < 256 else 2 if offs[-1] < 65536 else 3 if offs[-1] < 2 ** 24 else 4
+    out = struct.pack(">H", len(items)) + bytes([osz])
+    for o in offs:
+        out += o.to_bytes(osz, "big")
+    return out + b"".join(items)
+
+
+def _cs2_caja():
+    """Charstring Type2 de la caja (-200,-300)-(1200,1200). Anchura por defecto (defaultWidthX)."""
+    def n(v):
+        if -107 <= v <= 107:
+            return bytes([v + 139])
+        if 108 <= v <= 1131:
+            v -= 108
+            return bytes([247 + (v >> 8), v & 0xFF])
+        if -1131 <= v <= -108:
+            v = -v - 108
+            return bytes([251 + (v >> 8), v & 0xFF])
+        return bytes([28]) + struct.pack(">h", v)
+    return (n(-200) + n(-300) + bytes([21])      # rmoveto -200 -300
+            + n(1400) + bytes([6])               # hlineto 1400
+            + n(1500) + bytes([7])               # vlineto 1500
+            + n(-1400) + bytes([6])              # hlineto -1400 (endchar cierra el 4º lado)
+            + bytes([14]))                       # endchar
+
+
+def fuente_cff_caja():
+    """Un programa CFF (Type1C) con 2 glifos: .notdef vacío y 'box' (la caja). charset formato 0 (GID1->SID
+    391 = 'box'). Offsets del Top DICT en 5 bytes fijos para no recalcular tamaños."""
+    header = bytes([1, 0, 4, 1])
+    nameidx = _cff_index([b"Caja"])
+    stridx = _cff_index([b"box"])                 # SID 391
+    gsubr = _cff_index([])
+    charstrings = _cff_index([bytes([14]), _cs2_caja()])   # .notdef = endchar
+    charset = bytes([0]) + struct.pack(">H", 391)          # formato 0: SID de GID1
+    private = _cff_num(1000) + bytes([20]) + _cff_num(0) + bytes([21])   # defaultWidthX, nominalWidthX
+
+    def topdict(cs_off, charset_off, priv_off, priv_size):
+        return (_cff_num(-200) + _cff_num(-300) + _cff_num(1200) + _cff_num(1200) + bytes([5])   # FontBBox
+                + _cff_off(charset_off) + bytes([15])          # charset
+                + _cff_off(cs_off) + bytes([17])               # CharStrings
+                + _cff_off(priv_size) + _cff_off(priv_off) + bytes([18]))   # Private [size offset]
+
+    topidx = _cff_index([topdict(0, 0, 0, 0)])    # longitud fija (offsets de 5 bytes)
+    base = len(header) + len(nameidx) + len(topidx) + len(stridx) + len(gsubr)
+    cs_off = base
+    charset_off = cs_off + len(charstrings)
+    priv_off = charset_off + len(charset)
+    topidx = _cff_index([topdict(cs_off, charset_off, priv_off, len(private))])
+    return header + nameidx + topidx + stridx + gsubr + charstrings + charset + private
+
+
+def fuente_cff():
+    """Fuente simple /Type1 con un programa CFF embebido (FontFile3 /Subtype /Type1C). /Encoding con
+    /Differences mapea el código 65 al glifo 'box' del charset del CFF."""
+    cff = fuente_cff_caja()
+    ff = b"<< /Subtype /Type1C /Length %d >>\nstream\n%s\nendstream" % (len(cff), cff)
+    fd = (b"<< /Type /FontDescriptor /FontName /Caja /Flags 32 /FontBBox [-200 -300 1200 1200] "
+          b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile3 7 0 R >>")
+    fuente = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Caja /FirstChar 65 /LastChar 65 /Widths [1000] "
+              b"/FontDescriptor 6 0 R /Encoding << /Type /Encoding /Differences [65 /box] >> >>")
+    c = b"0.157 0.471 0.784 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (40,120,200)
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
+
+
+def _t1num(v):
+    """Operando de un charstring Type1."""
+    if -107 <= v <= 107:
+        return bytes([v + 139])
+    if 108 <= v <= 1131:
+        v -= 108
+        return bytes([247 + (v >> 8), v & 0xFF])
+    if -1131 <= v <= -108:
+        v = -v - 108
+        return bytes([251 + (v >> 8), v & 0xFF])
+    return bytes([255]) + struct.pack(">i", v)
+
+
+def _t1_cifra(data, r=4330):
+    """Cifrado de charstring/eexec de Type1 (R inicial 4330 para charstrings, 55665 para eexec)."""
+    out = bytearray()
+    c1, c2 = 52845, 22719
+    for b in data:
+        c = b ^ (r >> 8)
+        out.append(c & 0xFF)
+        r = ((c & 0xFF) + r) * c1 + c2 & 0xFFFF
+    return bytes(out)
+
+
+def fuente_type1_caja():
+    """Un programa de fuente Type1 (FontFile) con .notdef y 'box'. Devuelve (datos, len1, len2, len3)."""
+    salt = b"\x00\x00\x00\x00"
+    cs_box = _t1_cifra(salt + _t1num(-200) + _t1num(1000) + bytes([13])      # hsbw sbx=-200 wx=1000
+                       + _t1num(0) + _t1num(-300) + bytes([21])              # rmoveto
+                       + _t1num(1400) + _t1num(0) + bytes([5])              # rlineto
+                       + _t1num(0) + _t1num(1500) + bytes([5])             # rlineto
+                       + _t1num(-1400) + _t1num(0) + bytes([5])            # rlineto
+                       + bytes([9]) + bytes([14]))                          # closepath endchar
+    cs_nd = _t1_cifra(salt + _t1num(0) + _t1num(1000) + bytes([13]) + bytes([14]))   # hsbw endchar
+    cuerpo = (b"dup /Private 15 dict dup begin\n"
+              b"/RD {string currentfile exch readstring pop} executeonly def\n"
+              b"/ND {noaccess def} executeonly def\n"
+              b"/NP {noaccess put} executeonly def\n"
+              b"/BlueValues [] def\n/MinFeature {16 16} def\n/password 5839 def\n/lenIV 4 def\n"
+              b"/Subrs 0 array def\n"
+              b"2 index /CharStrings 2 dict dup begin\n"
+              b"/.notdef " + str(len(cs_nd)).encode() + b" RD " + cs_nd + b" ND\n"
+              b"/box " + str(len(cs_box)).encode() + b" RD " + cs_box + b" ND\n"
+              b"end end\nreadonly put\nput\n"
+              b"dup /FontName get exch definefont pop\nmark currentfile closefile\n")
+    eexec = _t1_cifra(b"\x80\x00\x00\x00" + cuerpo, r=55665)
+    claro = (b"%!PS-AdobeFont-1.0: Caja 001.000\n"
+             b"11 dict dup begin\n"
+             b"/FontInfo 3 dict dup begin /FullName (Caja) def /FamilyName (Caja) def /ItalicAngle 0 def end def\n"
+             b"/FontName /Caja def\n/PaintType 0 def\n/FontType 1 def\n"
+             b"/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n"
+             b"/FontBBox {-200 -300 1200 1200} readonly def\n"
+             b"/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\n"
+             b"dup 65 /box put\nreadonly def\ncurrentfile eexec\n")
+    cola = b"\n" + b"0" * 512 + b"\ncleartomark\n"
+    return claro + eexec + cola, len(claro), len(eexec), len(cola)
+
+
+def fuente_type1():
+    """Fuente simple /Type1 con un programa Type1 embebido (FontFile, con /Length1 /Length2 /Length3).
+    /Encoding con /Differences mapea el código 65 al glifo 'box'."""
+    prog, l1, l2, l3 = fuente_type1_caja()
+    ff = (b"<< /Length %d /Length1 %d /Length2 %d /Length3 %d >>\nstream\n%s\nendstream"
+          % (len(prog), l1, l2, l3, prog))
+    fd = (b"<< /Type /FontDescriptor /FontName /Caja /Flags 32 /FontBBox [-200 -300 1200 1200] "
+          b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile 7 0 R >>")
+    fuente = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Caja /FirstChar 65 /LastChar 65 /Widths [1000] "
+              b"/FontDescriptor 6 0 R /Encoding << /Type /Encoding /Differences [65 /box] >> >>")
+    c = b"0.627 0.471 0.078 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (160,120,20)
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
+
+
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
@@ -620,6 +786,8 @@ PRUEBAS = {
     "fuente_type3":      ("fuente",    "Fuente Type3 (glifo con procedimiento propio).", (20, 160, 160), fuente_type3),
     "fuente_truetype":   ("fuente",    "Fuente simple /TrueType embebida (FontFile2).", (230, 120, 20), fuente_truetype),
     "fuente_type0":      ("fuente",    "Fuente /Type0 CIDFontType2 embebida (Identity-H).", (120, 20, 160), fuente_type0),
+    "fuente_cff":        ("fuente",    "Fuente CFF/Type1C embebida (FontFile3).", (40, 120, 200), fuente_cff),
+    "fuente_type1":      ("fuente",    "Fuente Type1 embebida (FontFile, eexec).", (160, 120, 20), fuente_type1),
     "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", (220, 40, 40), capa_oculta),
     "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", (240, 150, 30), imagen_inline),
     "form_xobject":      ("estructura","Form XObject invocado con Do.", (200, 40, 160), form_xobject),
