@@ -487,7 +487,7 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 0.1.0",
+   "nombre": "centollo-pdf 0.2.0",
    "nota": "Rust con Hayro y Vello CPU modificados",
    "autor": "kudedev",
    "emoji": null

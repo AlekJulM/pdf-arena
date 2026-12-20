@@ -181,7 +181,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 0.1.0",
+   "nombre": "centollo-pdf 0.2.0",
    "nota": "Rust con Hayro y Vello CPU modificados",
    "autor": "kudedev",
    "emoji": null
@@ -658,21 +658,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "centollo": {
-   "inter": 0.5505,
+   "inter": 0.7104,
    "ms": {
-    "scroll": 8.15,
-    "salto": 13.2,
-    "zoom": 131.71,
-    "gigante": 3971.82
+    "scroll": 3.58,
+    "salto": 4.45,
+    "zoom": 58.34,
+    "gigante": 3019.28
    },
    "notas": {
-    "scroll": 0.5636,
-    "salto": 0.9184,
-    "zoom": 0.3804,
-    "gigante": 0.3397
+    "scroll": 0.8191,
+    "salto": 1.0,
+    "zoom": 0.6127,
+    "gigante": 0.4098
    },
-   "abrir": 6.91,
-   "zoom1000": 8.82,
+   "abrir": 6.48,
+   "zoom1000": 4.49,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
