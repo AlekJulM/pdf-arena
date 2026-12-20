@@ -31,8 +31,9 @@ import arena  # noqa: E402
 RAIZ = arena.RAIZ
 HOSTIL = os.path.join(RAIZ, "out", "hostil")
 BIN_ASAN = os.path.join(arena.LECT, "bin-asan")
+DOCS = os.path.join(RAIZ, "docs")
 RESULTADOS = os.path.join(arena.MEDIR, "estabilidad.jsonl")
-LIMITE = 60  # segundos por caso; un bucle infinito se corta aquí
+LIMITE = 45  # segundos por caso; un bucle infinito se corta aquí
 
 # Patrón de informe de AddressSanitizer / UBSan en la salida de errores.
 RE_SAN = re.compile(r"(AddressSanitizer|runtime error:|LeakSanitizer|heap-buffer-overflow|"
@@ -138,13 +139,18 @@ def una(lector, caso, pdf, limite, asan):
         except OSError:
             pass
     return {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
-            "lector": lector, "caso": caso, "asan": asan, "estado": estado, "senal": senal, "sanitizer": san,
-            "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr}
+            "lector": lector, "caso": caso, "asan": asan, "limite": limite, "estado": estado, "senal": senal,
+            "sanitizer": san, "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr}
 
 
 def medir(args):
     casos = importar_casos()
     pedidos = args.casos or list(casos)
+    if args.asan:
+        # Que el sanitizer aborte al primer fallo (SIGABRT, lo clasificamos como 'cierre') y escriba su informe;
+        # LeakSanitizer no existe en macOS, así que detect_leaks=0.
+        os.environ["ASAN_OPTIONS"] = "abort_on_error=1:halt_on_error=1:detect_leaks=0:print_summary=1"
+        os.environ["UBSAN_OPTIONS"] = "abort_on_error=1:halt_on_error=1:print_stacktrace=1"
     for lector in args.lectores:
         disponible = True
         for caso in pedidos:
@@ -212,6 +218,61 @@ def tabla(_args):
         print("%-14s %s  %s" % (lec, "".join(linea[:-1]), linea[-1]))
 
 
+def ultimos():
+    """El último resultado de cada (lector, caso, con/sin ASan)."""
+    if not os.path.exists(RESULTADOS):
+        return {}
+    out = {}
+    for l in open(RESULTADOS):
+        r = json.loads(l)
+        out[(r["lector"], r["caso"], r.get("asan", False))] = r
+    return out
+
+
+def web(_args):
+    """Vuelca docs/estabilidad.js (window.ARENA_ESTABILIDAD) para la sección de estabilidad de la web."""
+    casos_def = importar_casos()
+    datos = ultimos()
+    if not datos:
+        raise SystemExit("no hay resultados: python3 medir/estabilidad.py medir")
+    reg = arena.ultimos()  # para los nombres de motor, como en la tabla principal
+    casos = [{"id": c, "categoria": casos_def[c][0], "desc": casos_def[c][1]} for c in casos_def]
+    lectores, resultados, fuzz = [], {}, {}
+    for l in arena.LECTORES:
+        if not any(k[0] == l for k in datos):
+            continue
+        lectores.append({"id": l, "nombre": arena.nombre_motor(reg, l) or l, "nota": arena.LECTORES.get(l),
+                         "autor": arena.AUTORES.get(l), "emoji": arena.EMOJI.get(l),
+                         "asan": any(k[0] == l and k[1] != "fuzz" and k[2] for k in datos)})
+        resultados[l] = {}
+        for c in casos_def:
+            n, a = datos.get((l, c, False)), datos.get((l, c, True))
+            if n is None and a is None:
+                continue
+            celda = {"estado": n["estado"] if n else None, "senal": n["senal"] if n else None,
+                     "sanitizer": bool(n and n.get("sanitizer")), "real": n["real"] if n else None,
+                     "stderr": (n["stderr"][-1] if n and n["stderr"] else "")}
+            if a:
+                celda["asan"] = {"estado": a["estado"], "senal": a["senal"], "sanitizer": bool(a.get("sanitizer")),
+                                 "stderr": (a["stderr"][-1] if a["stderr"] else "")}
+            resultados[l][c] = celda
+        fn, fa = datos.get((l, "fuzz", False)), datos.get((l, "fuzz", True))
+        if fn or fa:
+            fuzz[l] = {}
+            if fn:
+                fuzz[l]["normal"] = {"n": fn["n"], "cuenta": fn["cuenta"], "peores": fn["peores"][:12]}
+            if fa:
+                fuzz[l]["asan"] = {"n": fa["n"], "cuenta": fa["cuenta"], "peores": fa["peores"][:12]}
+    salida = {"generado": max((r["fecha"] for r in datos.values()), default="")[:10], "maquina": arena.maquina(),
+              "repo": arena.REPO, "limite": LIMITE, "memoria_gb": arena.MEMORIA_GB,
+              "casos": casos, "lectores": lectores, "resultados": resultados, "fuzz": fuzz}
+    with open(os.path.join(DOCS, "estabilidad.js"), "w") as f:
+        f.write("// Generado por medir/estabilidad.py web: no editar a mano.\nwindow.ARENA_ESTABILIDAD = ")
+        json.dump(salida, f, ensure_ascii=False, indent=1)
+        f.write(";\n")
+    print("docs/estabilidad.js: %d lectores, %d casos" % (len(lectores), len(casos)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="orden", required=True)
@@ -224,6 +285,8 @@ def main():
     m.set_defaults(func=medir)
     t = sub.add_parser("tabla")
     t.set_defaults(func=tabla)
+    w = sub.add_parser("web")
+    w.set_defaults(func=web)
     args = ap.parse_args()
     args.func(args)
 

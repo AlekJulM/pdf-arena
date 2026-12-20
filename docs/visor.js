@@ -2,6 +2,7 @@
 'use strict';
 
 const A = window.ARENA;
+const E = window.ARENA_ESTABILIDAD || null;
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -330,6 +331,101 @@ function seccionMetodo() {
     </div>`;
 }
 
+// ------------------------------------------------------------------ estabilidad
+
+const EST_SIM = {
+  aguanta: { s: '✓', cls: 'est-ok', txt: 'aguanta' },
+  cierre: { s: '✕', cls: 'est-cierre', txt: 'cierre' },
+  cuelgue: { s: '∞', cls: 'est-aviso', txt: 'cuelgue' },
+  memoria: { s: 'RAM', cls: 'est-aviso', txt: 'memoria' },
+};
+const EST_PESO = { aguanta: 0, memoria: 1, cuelgue: 2, cierre: 3 };
+
+// Peor desenlace entre la corrida normal y la de ASan; si ASan cazó un fallo, cuenta como inestable.
+function estEfectivo(celda) {
+  if (!celda) return null;
+  const san = !!(celda.sanitizer || (celda.asan && celda.asan.sanitizer));
+  const estados = [celda.estado, celda.asan && celda.asan.estado].filter(Boolean);
+  let peor = estados.reduce((a, b) => (EST_PESO[b] > EST_PESO[a] ? b : a), 'aguanta');
+  if (san && peor === 'aguanta') peor = 'cierre';
+  return { estado: peor, san, estable: peor === 'aguanta' && !san };
+}
+
+function celdaEst(celda) {
+  const e = estEfectivo(celda);
+  if (!e) return '<td class="centro lim">—</td>';
+  const sim = EST_SIM[e.estado] || EST_SIM.cierre;
+  const det = [];
+  if (celda.estado) det.push(`normal: ${celda.estado}${celda.senal ? ' ' + celda.senal : ''}${celda.real != null ? ` (${fmtS(celda.real)})` : ''}`);
+  if (celda.sanitizer && celda.stderr) det.push(`sanitizer: ${celda.stderr}`);
+  if (celda.asan) det.push(`ASan: ${celda.asan.estado}${celda.asan.senal ? ' ' + celda.asan.senal : ''}${celda.asan.sanitizer ? ' · informe del sanitizer' : ''}`);
+  if (celda.asan && celda.asan.sanitizer && celda.asan.stderr) det.push(celda.asan.stderr);
+  const bug = e.san ? ' 🐞' : '';
+  const marcaA = celda.asan ? '<sup class="est-a" title="también medido con AddressSanitizer">A</sup>' : '';
+  return `<td class="centro ${sim.cls}" title="${esc(det.join(' · '))}">${sim.s}${bug}${marcaA}</td>`;
+}
+
+function celdaFuzz(l) {
+  const f = (E.fuzz || {})[l.id];
+  if (!f || !f.normal) return '<td class="centro lim">—</td>';
+  const c = f.normal.cuenta, n = f.normal.n;
+  const malo = (c.cierre || 0) + (c.cuelgue || 0) + (c.memoria || 0);
+  const sanAsan = f.asan ? ((f.asan.cuenta.cierre || 0) + (f.asan.cuenta.cuelgue || 0) + (f.asan.cuenta.memoria || 0)) : 0;
+  const det = [`normal: aguanta ${c.aguanta}/${n}` + (malo ? `, cierres ${c.cierre || 0}, cuelgues ${c.cuelgue || 0}, memoria ${c.memoria || 0}` : '')];
+  if (f.asan) det.push(`ASan: aguanta ${f.asan.cuenta.aguanta}/${f.asan.n}`);
+  return `<td class="centro ${malo || sanAsan ? 'est-cierre' : 'est-ok'}" title="${esc(det.join(' · '))}">${c.aguanta}/${n}</td>`;
+}
+
+function seccionEstabilidad() {
+  const ls = visibles().filter(a => E.lectores.some(l => l.id === a.id)).map(a => E.lectores.find(l => l.id === a.id));
+  // Columnas agrupadas por categoría, en el orden de hostil.py.
+  const grupos = [];
+  E.casos.forEach(c => {
+    const u = grupos[grupos.length - 1];
+    if (u && u.cat === c.categoria) u.casos.push(c); else grupos.push({ cat: c.categoria, casos: [c] });
+  });
+  const estable = l => E.casos.filter(c => { const e = estEfectivo((E.resultados[l.id] || {})[c.id]); return e && e.estable; }).length;
+  const tot = E.casos.length;
+  const filas = ls.map(l => {
+    const n = estable(l);
+    const celdas = E.casos.map(c => celdaEst((E.resultados[l.id] || {})[c.id])).join('');
+    return `<tr>
+      <td class="izq lector fija">${conAutor(l)}${l.asan ? ' <span class="est-badge" title="compilado también con AddressSanitizer">ASan</span>' : ''}</td>
+      <td class="bien">${n}/${tot}</td>
+      ${celdas}
+      ${celdaFuzz(l)}
+    </tr>`;
+  }).join('');
+  const cab1 = grupos.map(g => `<th scope="colgroup" colspan="${g.casos.length}" class="centro est-cat">${esc(g.cat)}</th>`).join('');
+  const cab2 = E.casos.map(c => `<th scope="col" class="est-col"><span title="${esc(c.desc)}">${esc(c.id)}</span></th>`).join('');
+  return `
+    <h1>Estabilidad</h1>
+    <p class="meta">${esc(E.generado)} · ${esc(E.maquina)} · se corta a los ${E.limite} s o al pasar de ${E.memoria_gb} GB</p>
+    <div class="entrada">
+      <p>Correr rápido no vale de nada si te caes. Aquí cada lector recibe una batería de PDFs <strong>hostiles</strong> —malformados a propósito, al revés que los monstruos— que atacan el punto flaco de cada parseador: tablas de referencias en bucle, árboles de páginas en ciclo, <code>/Length</code> que mienten, enteros que desbordan, bombas de descompresión, pilas de intérprete sin tope, recursión infinita… Varios nacieron de fallos vistos al revisar los motores. Se premia <strong>aguantar</strong>: terminar con un error limpio o dibujar algo sin pasarse de tiempo ni de memoria.</p>
+      <p>Los motores de los que tenemos el código se compilan además con <a href="https://clang.llvm.org/docs/AddressSanitizer.html">AddressSanitizer</a> y UBSan (marcados <span class="est-badge">ASan</span>), que cazan la escritura fuera de límites justo cuando ocurre, aunque el binario normal no se caiga. Aquí no se escriben exploits: medimos si se caen y si tienen el agujero, no cómo colarse. La columna <strong>fuzz</strong> son ${(E.fuzz && Object.values(E.fuzz)[0] && Object.values(E.fuzz)[0].normal) ? Object.values(E.fuzz).map(f => f.normal && f.normal.n).find(Boolean) : ''} mutaciones al azar del mismo PDF válido.</p>
+    </div>
+    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
+      <thead>
+        <tr>
+          <th scope="col" rowspan="2" class="izq fija">Lector</th>
+          <th scope="col" rowspan="2">Aguanta</th>
+          ${cab1}
+          <th scope="col" rowspan="2" class="est-col">fuzz</th>
+        </tr>
+        <tr>${cab2}</tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table></div>` : sinLectores()}
+    <ul class="leyenda">
+      <li><span class="est-ok">✓</span> aguanta (error limpio o dibuja algo)</li>
+      <li><span class="est-aviso">∞</span> se cuelga · <span class="est-aviso">RAM</span> se come la memoria</li>
+      <li><span class="est-cierre">✕</span> muere por una señal (SIGSEGV/SIGABRT/SIGBUS)</li>
+      <li><span class="est-cierre">🐞</span> AddressSanitizer cazó un fallo de memoria</li>
+      <li><sup class="est-a">A</sup> medido también con ASan · pasa el ratón por una celda para el detalle</li>
+    </ul>`;
+}
+
 // ------------------------------------------------------------------ barra lateral y navegación
 
 function pintarLateral() {
@@ -338,6 +434,7 @@ function pintarLateral() {
   $('#secciones').innerHTML = `
     <a href="#resumen">Resumen</a>
     <a href="#dibujos">Lo que dibuja cada uno</a>
+    ${E ? '<a href="#estabilidad">Estabilidad</a>' : ''}
     <span class="grupo">Pruebas</span>
     ${A.pruebas.map(p => `<a class="sub" href="#${p.id}">${p.id}</a>`).join('')}
     <span class="grupo">Más</span>
@@ -351,6 +448,7 @@ function pintarLateral() {
 function seccionActual() {
   const h = decodeURIComponent(location.hash.slice(1));
   const base = h.split('-')[0];
+  if (base === 'estabilidad' && E) return base;
   if (['resumen', 'dibujos', 'metodo'].includes(base)) return base;
   return A.pruebas.some(p => p.id === base) ? base : 'resumen';
 }
@@ -361,12 +459,13 @@ function pintar(volverArriba = false) {
   const main = $('#contenido');
   main.innerHTML = sec === 'dibujos' ? seccionDibujos()
     : sec === 'metodo' ? seccionMetodo()
+    : sec === 'estabilidad' ? seccionEstabilidad()
     : p ? seccionPrueba(p) : seccionResumen();
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : 'Resultados'} · PDF arena`;
+  document.title = `${p ? p.id : sec === 'dibujos' ? 'Lo que dibuja cada lector' : sec === 'metodo' ? 'Cómo se mide' : sec === 'estabilidad' ? 'Estabilidad' : 'Resultados'} · PDF arena`;
   if (volverArriba) {
     const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
     if (ancla) ancla.scrollIntoView();

@@ -7,3 +7,4 @@ __pycache__/
 medir/node_modules/
 medir/package-lock.json
 lectores/
+lectores-asan/

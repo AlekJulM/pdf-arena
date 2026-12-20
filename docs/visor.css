@@ -208,3 +208,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); }
   .referencia { position: static; max-width: 260px; }
   .visor-imgs img { width: 86vw; }
 }
+
+/* ------------------------------------------------------------------ estabilidad */
+:root { --aviso: #a86700; --aviso-fondo: #fbf0da; }
+@media (prefers-color-scheme: dark) { :root { --aviso: #e2a94c; --aviso-fondo: #342710; } }
+table.estabilidad td.est-ok { color: var(--mejor); font-weight: 650; }
+table.estabilidad td.est-cierre { color: var(--na); background: var(--na-fondo); font-weight: 650; }
+table.estabilidad td.est-aviso { color: var(--aviso); background: var(--aviso-fondo); font-weight: 600; }
+table.estabilidad th.est-col { font-weight: 500; font-size: 11.5px; color: var(--suave); white-space: nowrap; }
+table.estabilidad th.est-cat { font-variant: small-caps; letter-spacing: 0.03em; color: var(--suave); border-bottom: 1px solid var(--linea); }
+.leyenda .est-ok { color: var(--mejor); font-weight: 650; }
+.leyenda .est-aviso { color: var(--aviso); font-weight: 650; }
+.leyenda .est-cierre { color: var(--na); font-weight: 650; }
+.est-a { color: var(--acento); font-size: 9px; font-weight: 700; }
+.est-badge { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--na-fondo); color: var(--na); font-size: 10.5px; font-weight: 650; vertical-align: middle; }
