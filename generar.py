@@ -729,6 +729,40 @@ def edificio_curvo(pl):
     return "{0:.3f} {1:.3f} {2:.3f} rg " + " ".join(ops) + " h f"
 
 
+def rect_curvo(pl):
+    """Un rectángulo de plantilla ({0} {1} una esquina, {3} {4} la opuesta) con sus cuatro lados como curvas
+    de Bézier rectas (los puntos de control en los extremos), al menos uno con `v` y otro con `y`: el mismo
+    rectángulo. Todos curvos, para que el ajuste de trazo de Poppler, que solo alinea los lados rectos,
+    los trate siempre igual."""
+    x, y, x2, y2 = "{0:.4f}", "{1:.4f}", "{3:.4f}", "{4:.4f}"
+    v = [(x, y), (x2, y), (x2, y2), (x, y2)]
+    i = pl.r.randrange(4)
+    v = v[i:] + v[:i]
+    if pl.si():
+        v.reverse()
+    kv, ky = pl.r.sample(range(4), 2)
+    ops = [f"{v[0][0]} {v[0][1]} m"]
+    for k in range(4):
+        (x0, y0), (x1, y1) = v[k], v[(k + 1) % 4]
+        forma = "v" if k == kv else "y" if k == ky else pl.r.choice("cvy")
+        ops.append(f"{x1} {y1} {x1} {y1} v" if forma == "v" else f"{x0} {y0} {x1} {y1} y" if forma == "y"
+                   else f"{x0} {y0} {x1} {y1} {x1} {y1} c")
+    return " ".join(ops) + " h"
+
+
+# Guiones de las manzanas de los primeros niveles (solo con Pluma): (lado en periodos, fracción de guion).
+# Cada lado mide un número entero de periodos y el guion va centrado en las esquinas (fase de medio
+# guion): el dibujo no depende de por qué vértice empiece ni en qué sentido vaya cada rectángulo.
+ABISMO_GUIONES = {0: (12, 0.55), 1: (8, 0.6), 2: (6, 0.5)}
+
+
+def abismo_guion(lado, nivel):
+    """El operador `d` de un nivel: [guion hueco] fase, con la fase de medio guion."""
+    k, f = ABISMO_GUIONES[nivel]
+    per = round(lado, 4) / k
+    return f"[{per * f:.6f} {per * (1 - f):.6f}] {per * f / 2:.6f} d"
+
+
 def abismo_chunks(L, deep, seed=1, pluma=None):
     rng = np.random.default_rng(seed)
     W = W_ABISMO
@@ -746,6 +780,9 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
         # Y la mitad de las veces, con un vértice más en mitad de uno o dos lados: con la unión redonda,
         # un vértice en una recta no cambia el trazo. {5} y {6} son las coordenadas de los puntos medios.
         rs += pl.plantillas(60, lambda: pl.escribir(rect_partido(pl), True) + "\n")
+        # En los primeros niveles (manzanas de 60 px o más), con los lados como curvas de Bézier rectas,
+        # siempre con algún `v` y algún `y`: quien se salte esos operadores lo nota.
+        curvos = pl.plantillas(60, lambda: pl.contenido(rect_curvo(pl), True) + "\n")
         bs = pl.plantillas(60, lambda: pl.contenido(edificio_curvo(pl), True) + "\n")
         ts = pl.plantillas(60, lambda: pl.contenido(fmt_t, True) + "\n")
     elegir = pl.r.choice if pl else lambda v: v[0]
@@ -760,13 +797,18 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
         lw = max(s * 0.004, 0.0005)
         g = 0.15 + 0.6 * lvl / max(L, 1)
         # Todas las manzanas del nivel en UN único path (n*n subpaths)
-        yield c(f"{lw:.5f} w {g:.3f} {g * 0.8:.3f} {g * 0.6:.3f} RG", True) + "\n"
         lado = s - 2 * m
+        guion = ""
+        if pl and lvl in ABISMO_GUIONES:
+            guion = " " + abismo_guion(lado, lvl)
+        elif pl and lvl == max(ABISMO_GUIONES) + 1:
+            guion = " [] 0 d"
+        yield c(f"{lw:.5f} w {g:.3f} {g * 0.8:.3f} {g * 0.6:.3f} RG{guion}", True) + "\n"
         xs = [(x, round(x, 4) + round(lado, 4)) for x in (np.arange(n) * s + m).tolist()]
         for row in filas(n):
             y = row * s + m
             y2 = round(y, 4) + round(lado, 4)
-            f = elegir(rs).format
+            f = elegir(curvos if pl and lvl <= 4 else rs).format
             ym = (round(y, 4) + y2) / 2
             yield "".join([f(x, y, lado, x2, y2, (round(x, 4) + x2) / 2, ym)
                            for x, x2 in (reversed(xs) if pl and pl.si() else xs)])
@@ -860,6 +902,22 @@ def gigapixel_chunks(side, rows=128, seed=2):
             print(f"    gigapixel {pct:5.1f}%  ({el:.0f}s)", flush=True)
 
 
+GIGAPIXEL_FONDO = "0.10 0.12 0.16"
+GIGAPIXEL_MARGEN = 0.05  # fracción de la página a cada lado de la imagen
+# Piezas lisas encima de la imagen, en fracciones de la página: (x, y, ancho, alto, color)
+GIGAPIXEL_PIEZAS = [(0.10, 0.80, 0.30, 0.06, "0.95 0.80 0.15"), (0.55, 0.12, 0.33, 0.05, "0.95 0.95 0.95"),
+                    (0.42, 0.42, 0.16, 0.16, "0.80 0.10 0.30")]
+
+
+def gigapixel_contenido(pt):
+    """El contenido de la página del gigapixel con Pluma: fondo, la imagen con margen y piezas encima."""
+    m, d = pt * GIGAPIXEL_MARGEN, pt * (1 - 2 * GIGAPIXEL_MARGEN)
+    t = f"{GIGAPIXEL_FONDO} rg 0 0 {pt:.2f} {pt:.2f} re f q {d:.4f} 0 0 {d:.4f} {m:.4f} {m:.4f} cm /Im Do Q"
+    for x, y, w, h, col in GIGAPIXEL_PIEZAS:
+        t += f" {col} rg {x * pt:.4f} {y * pt:.4f} {w * pt:.4f} {h * pt:.4f} re f"
+    return t
+
+
 def gen_gigapixel(out, lado=46341, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
@@ -869,7 +927,11 @@ def gen_gigapixel(out, lado=46341, pluma=None):
                               + (" /Decode [0 1 0 1 0 1]" if pluma and pluma.si() else ""),
                          gigapixel_chunks(lado), level=1)
     pt = lado * 72 / 300  # 300 ppp
-    contents, _ = p.contenidos([p.c(f"q {pt:.2f} 0 0 {pt:.2f} 0 0 cm /Im Do Q")])
+    dibujo = f"q {pt:.2f} 0 0 {pt:.2f} 0 0 cm /Im Do Q"
+    if pluma:
+        # Con margen y con piezas lisas encima: la imagen no es la página entera.
+        dibujo = gigapixel_contenido(round(pt, 2))
+    contents, _ = p.contenidos([p.c(dibujo)])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {pt:.2f} {pt:.2f}] "
                 f"/Resources << /XObject << /Im {img} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
@@ -1081,6 +1143,23 @@ BABEL_ORIGEN = (12, 70)  # punto de la celda que queda fijo en todos los niveles
 BABEL_TORRE = [(14, 8, 72, 16), (24, 24, 52, 16), (34, 40, 32, 16), (43, 56, 14, 22)]
 
 
+# Con Pluma, el patrón no llena la página: llena el cuadro BABEL_CUADRO menos el agujero BABEL_AGUJERO
+# (regla par-impar), escrito con la CTM a la mitad (el patrón no depende de la CTM), y encima van piezas
+# lisas. Todo en múltiplos de 3 pt: a 1000 px, los bordes caen entre píxeles.
+BABEL_CUADRO = (-282, -282, 564, 564)
+BABEL_AGUJERO = (-246, 102, 144, 144)
+BABEL_PIEZAS = [(-222, 126, 96, 96, "0.85 0.20 0.10"), (60, -240, 180, 36, "0.10 0.30 0.80")]
+
+
+def babel_contenido():
+    """El contenido de las páginas de babel con Pluma."""
+    rects = " ".join("%d %d %d %d re" % tuple(2 * v for v in r) for r in (BABEL_CUADRO, BABEL_AGUJERO))
+    t = f"q 0.5 0 0 0.5 0 0 cm /Pattern cs /P scn {rects} f* Q"
+    for x, y, w, h, col in BABEL_PIEZAS:
+        t += f" {col} rg {x} {y} {w} {h} re f"
+    return t
+
+
 def babel_tono(k, v):
     return k * 0.17 + v * 0.4
 
@@ -1134,7 +1213,7 @@ def gen_babel(out, pisos=42, pluma=None):
     patron(cerca, 0, 0, f"{e} 0 0 {e} 0 0")
 
     for pg, pat in ((page1, pats), (page2, cerca)):
-        contents, _ = p.contenidos([p.c("/Pattern cs /P scn -300 -300 600 600 re f")])
+        contents, _ = p.contenidos([p.c(babel_contenido() if pluma else "/Pattern cs /P scn -300 -300 600 600 re f")])
         p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [-300 -300 300 300] "
                   f"/Resources << /Pattern << /P {pat} 0 R >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page1} 0 R {page2} 0 R] /Count 2 >>")

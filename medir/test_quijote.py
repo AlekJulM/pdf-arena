@@ -132,14 +132,14 @@ class Referencias(Quijote):
     def test_babel(self):
         for pdf in self.variantes('babel'):
             for pagina, zoom in ((1, False), (2, True)):
-                esperado = referencia.ref_babel(zoom)
+                esperado = referencia.ref_babel(zoom, True)  # los de out/ llevan Pluma
                 if zoom and pdf.parent == LIMPIOS:
                     # `mutool clean` estropea la matriz de la ampliación: su lector de números desborda con
                     # 6e19 y escribe 997195776. El fichero reescrito pide otra ampliación, y esa es la que
                     # hay que dibujar: se calcula su respuesta con las mismas funciones de la referencia.
                     escala = int(re.search(rb'/Matrix\s*\[\s*(\d{7,})\s', pdf.read_bytes()).group(1))
                     self.assertNotEqual(escala, 6 * 10 ** 19)
-                    esperado = self.babel_ampliada(escala)
+                    esperado = referencia.babel_piezas(self.babel_ampliada(escala))
                 error = self.comparar(pdf, pagina, esperado)
                 self.assertLess(error.mean(), .01, pdf)
                 self.assertLess((error > 1).mean(), 5e-4 if pdf.parent == LIMPIOS else 1e-4, pdf)

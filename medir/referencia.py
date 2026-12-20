@@ -79,7 +79,24 @@ def babel(x, y, pixel, nivel, medias):
     return res
 
 
-def ref_babel(zoom):
+def babel_piezas(img):
+    """Lo que va encima del patrón en las páginas con Pluma: fuera del cuadro y en el agujero, la página
+    sin pintar; encima, las piezas lisas. Los bordes caen entre píxeles: se recorta por píxeles enteros."""
+    px = 600 / N
+
+    def zona(x, y, w, h):
+        return (slice(round((300 - y - h) / px), round((300 - y) / px)),
+                slice(round((x + 300) / px), round((x + w + 300) / px)))
+    sal = np.ones_like(img)
+    sal[zona(*g.BABEL_CUADRO)] = img[zona(*g.BABEL_CUADRO)]
+    sal[zona(*g.BABEL_AGUJERO)] = 1
+    for x, y, w, h, col in g.BABEL_PIEZAS:
+        sal[zona(x, y, w, h)] = rgb(col)
+    return sal
+
+
+def ref_babel(zoom, piezas=False):
+    """La página 1 de babel, o la 2 con `zoom`; con `piezas`, la de los PDFs con Pluma (los de la arena)."""
     medias = babel_medias()
     total = np.zeros((N, N, 3))
     S = 4  # muestras por lado de cada píxel
@@ -96,7 +113,8 @@ def ref_babel(zoom):
                 total += babel(x, y, 0.01, k, medias)
             else:
                 total += babel(x / 0.6, y / 0.6, 1.0, 0, medias)
-    return total / S ** 2
+    total /= S ** 2
+    return babel_piezas(total) if piezas else total
 
 
 # ---------------------------------------------------------------- oraculo
@@ -229,7 +247,7 @@ def ref_ovillo():
 def main():
     out = os.path.join(RAIZ, 'out', 'medidas')
     os.makedirs(out, exist_ok=True)
-    for nombre, f in [('babel_p1', lambda: ref_babel(False)), ('babel_p2', lambda: ref_babel(True)),
+    for nombre, f in [('babel_p1', lambda: ref_babel(False, True)), ('babel_p2', lambda: ref_babel(True, True)),
                       ('oraculo_p1', ref_oraculo), ('firmamento_p1', ref_firmamento),
                       ('enigma_p1', ref_enigma), ('guiones_p1', ref_guiones), ('ovillo_p1', ref_ovillo),
                       ('cebolla_p1', ref_cebolla)]:

@@ -622,11 +622,13 @@ MONSTRUOS = {
                '12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con '
                'función PostScript que se evalúa por píxel.',
     'gigapixel': 'Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), '
-                 '6 GB sin comprimir.',
+                 '6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, '
+                 'no basta con estirar la imagen.',
     'abismo': 'Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en '
               'quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón '
               'de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la '
-              'precisión float32 deja de servir.',
+              'precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas '
+              '(`v`, `y`) y las tres primeras capas van con guiones.',
     'malla': '36 millones de triángulos en dos sombreados de malla de Gouraud plegados sobre sí mismos; uno sirve '
              'además de máscara de luminancia del otro.',
     'infinito': '1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, '
@@ -635,7 +637,8 @@ MONSTRUOS = {
                 'a 381 km y 1.000.000 de marcadores.',
     'babel': 'Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el '
              'universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos '
-             'patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos.',
+             'patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. '
+             'El patrón llena un cuadro con un agujero, y encima hay piezas lisas.',
     'oraculo': 'Un conjunto de Mandelbrot que calcula el propio PDF: una función PostScript sin bucles, con 10.000 '
                'iteraciones desenrolladas (más de 410.000 operadores), que se evalúa en cada píxel y otra vez con '
                'cada zoom.',
