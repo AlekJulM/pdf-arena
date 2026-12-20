@@ -40,6 +40,7 @@
 #include <unistd.h>
 
 #if defined(__APPLE__)
+#include <pthread/qos.h>
 #include <sys/sysctl.h>
 #endif
 
@@ -3380,12 +3381,24 @@ fin:
 typedef struct {
     uint32_t numstm;
     uint32_t n_n;  // /N
+    uint64_t off;  // desplazamiento del /ObjStm en el fichero
     size_t first;  // /First
     const uint8_t *raw;
     size_t raw_n;
     uint8_t rapido;
     uint8_t respaldo;
 } PlanStm;
+
+// Orden del plan por desplazamiento en el fichero; a igual offset, por número.
+static int cmp_plan_off(const void *pa, const void *pb) {
+    const PlanStm *a = pa;
+    const PlanStm *b = pb;
+    if (a->off < b->off) return -1;
+    if (a->off > b->off) return 1;
+    if (a->numstm < b->numstm) return -1;
+    if (a->numstm > b->numstm) return 1;
+    return 0;
+}
 
 // Resultados privados de un trabajador: solo se leen tras pthread_join.
 typedef struct {
@@ -3782,6 +3795,9 @@ static int dic_cerrado_limpio(const uint8_t *p, size_t n, size_t ini, int *tiene
 // resultados, que el hilo principal fusiona al terminar.
 static void *trabajador_indice(void *arg) {
     SalidaTrabajador *t = arg;
+#if defined(__APPLE__)
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
     uint8_t *dst = NULL;
     size_t cap = 0;
     // Con listas largas, pre-reserva lo que suele hacer falta: menos realloc y
@@ -3968,8 +3984,8 @@ static void *trabajador_indice(void *arg) {
     return NULL;
 }
 
-// Vuelca en el esqueleto lo que produjeron los trabajadores, en su orden (el
-// mismo que el recorrido secuencial de la lista).
+// Vuelca en el esqueleto lo que produjeron los trabajadores. El orden de
+// inserción no importa: cada nodo se busca después por número de objeto.
 static int indice_fusionar(PdfDoc *d, Esqueleto *e, uint8_t *clase, SalidaTrabajador *trab,
                            int n_trab) {
     for (int k = 0; k < n_trab; k++)
@@ -4009,6 +4025,10 @@ static int pdf_nucleos_sistema(void) {
 #if defined(__APPLE__)
     int n = 0;
     size_t tam = sizeof n;
+    // En Apple Silicon, perflevel0 son los núcleos de rendimiento.
+    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
+    n = 0;
+    tam = sizeof n;
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0) return n > 0 ? n : 1;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
@@ -4124,8 +4144,11 @@ static int indice_construir(PdfDoc *d) {
         for (uint32_t i = 0; i < n_lista; i++) {
             plan[i].numstm = lista[i];
             plan[i].rapido = d->datos != NULL;
+            XrefEntrada xe = xref_obtener(d, lista[i]);
+            plan[i].off = (xe.tipo == 1) ? xe.desplazamiento : UINT64_MAX;
         }
         uint32_t n_rapidos = d->datos != NULL ? n_lista : 0;
+        if (n_lista > 1) qsort(plan, n_lista, sizeof *plan, cmp_plan_off);
         if (!indice_paralelo(d, &e, clase, plan, n_lista, n_rapidos)) goto fin;
         for (uint32_t i = 0; i < n_lista; i++)
             if ((!plan[i].rapido || plan[i].respaldo) &&
