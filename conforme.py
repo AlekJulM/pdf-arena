@@ -499,6 +499,98 @@ def sombra_type7():
     return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
 
 
+# --- constructor de fuente TrueType mínima (un glifo = caja que llena el em) -----------------------
+
+def _sfnt(tablas):
+    """Ensambla un fichero sfnt (TrueType) a partir de {tag(bytes4): datos}. Calcula checksums y el
+    checksumAdjustment de 'head'."""
+    def csum(d):
+        d = d + b"\x00" * ((4 - len(d) % 4) % 4)
+        return sum(struct.unpack(">%dI" % (len(d) // 4), d)) & 0xFFFFFFFF
+    tags = sorted(tablas)
+    n = len(tags)
+    pot = 1 << (n.bit_length() - 1)
+    cab = struct.pack(">IHHHH", 0x00010000, n, pot * 16, pot.bit_length() - 1, n * 16 - pot * 16)
+    off = 12 + n * 16
+    info = {}
+    for t in tags:
+        d = tablas[t]
+        info[t] = (off, len(d), d)
+        off += len(d) + ((4 - len(d) % 4) % 4)
+    direc = b"".join(t + struct.pack(">III", csum(tablas[t]), info[t][0], info[t][1]) for t in tags)
+    cuerpo = b"".join(tablas[t] + b"\x00" * ((4 - len(tablas[t]) % 4) % 4) for t in tags)
+    todo = bytearray(cab + direc + cuerpo)
+    ajuste = (0xB1B0AFBA - csum(bytes(todo))) & 0xFFFFFFFF
+    ho = info[b"head"][0]
+    todo[ho + 8:ho + 12] = struct.pack(">I", ajuste)      # head.checksumAdjustment
+    return bytes(todo)
+
+
+def fuente_ttf_caja():
+    """Una fuente TrueType válida con 2 glifos: .notdef vacío y un glifo 1 que es una caja que desborda el
+    em (rellena toda la celda). cmap (3,1) mapea 'A' (U+0041) -> glifo 1. unitsPerEm 1000."""
+    # glifo 1: un contorno de 4 puntos (caja de -200,-300 a 1200,1200), todos on-curve
+    xs, ys = [-200, 1200, 1200, -200], [-300, -300, 1200, 1200]
+    dxs = [xs[0]] + [xs[i] - xs[i - 1] for i in range(1, 4)]
+    dys = [ys[0]] + [ys[i] - ys[i - 1] for i in range(1, 4)]
+    glifo = struct.pack(">hhhhh", 1, -200, -300, 1200, 1200)   # numContours, xMin,yMin,xMax,yMax
+    glifo += struct.pack(">H", 3)                               # endPtsOfContours[0]=3
+    glifo += struct.pack(">H", 0)                               # instructionLength
+    glifo += bytes([0x01, 0x01, 0x01, 0x01])                    # flags: todos on-curve
+    glifo += b"".join(struct.pack(">h", d) for d in dxs)        # xCoordinates (deltas)
+    glifo += b"".join(struct.pack(">h", d) for d in dys)        # yCoordinates (deltas)
+    L = len(glifo)
+    head = struct.pack(">IIIIHHqqhhhhHHhhh", 0x00010000, 0x00010000, 0, 0x5F0F3CF5, 0x000B, 1000,
+                       0, 0, -200, -300, 1200, 1200, 0, 8, 2, 1, 0)
+    maxp = struct.pack(">I14H", 0x00010000, 2, 4, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+    hhea = struct.pack(">IhhhHhhhhhhhhhhhH", 0x00010000, 1200, -300, 0, 1000, -200, 0, 1200,
+                       1, 0, 0, 0, 0, 0, 0, 0, 2)              # numberOfHMetrics=2
+    hmtx = struct.pack(">HhHh", 1000, 0, 1000, -200)           # (adv,lsb) para glifo 0 y 1
+    loca = struct.pack(">3I", 0, 0, L)                          # glifo0 vacío; glifo1 en [0,L)
+    glyf = glifo
+    # cmap: una subtabla formato 4 en (3,1); 'A'(65)->glifo 1
+    sub = struct.pack(">HHHHHHH", 4, 32, 0, 4, 4, 1, 0)        # formato,length,lang,segX2,search,entry,shift
+    sub += struct.pack(">HH", 65, 0xFFFF)                       # endCode
+    sub += struct.pack(">H", 0)                                # reservedPad
+    sub += struct.pack(">HH", 65, 0xFFFF)                       # startCode
+    sub += struct.pack(">hh", 1 - 65, 1)                        # idDelta: 65->1, 0xFFFF->0
+    sub += struct.pack(">HH", 0, 0)                            # idRangeOffset
+    cmap = struct.pack(">HH", 0, 1) + struct.pack(">HHI", 3, 1, 12) + sub
+    name = struct.pack(">HHH", 0, 0, 6)                         # tabla name vacía (0 registros)
+    post = struct.pack(">IIhhIIIII", 0x00030000, 0, 0, 0, 0, 0, 0, 0, 0)
+    return _sfnt({b"cmap": cmap, b"glyf": glyf, b"head": head, b"hhea": hhea, b"hmtx": hmtx,
+                  b"loca": loca, b"maxp": maxp, b"name": name, b"post": post})
+
+
+def fuente_truetype():
+    """Fuente simple /TrueType con FontFile2 embebido (glifo-caja). Dibuja 'A' a tamaño de página -> relleno.
+    No simbólica, /WinAnsiEncoding: 'A' -> U+0041 -> cmap (3,1) -> glifo 1."""
+    ttf = fuente_ttf_caja()
+    ff = b"<< /Length %d /Length1 %d >>\nstream\n%s\nendstream" % (len(ttf), len(ttf), ttf)
+    fd = (b"<< /Type /FontDescriptor /FontName /Caja /Flags 32 /FontBBox [-200 -300 1200 1200] "
+          b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile2 7 0 R >>")
+    fuente = (b"<< /Type /Font /Subtype /TrueType /BaseFont /Caja /FirstChar 65 /LastChar 65 "
+              b"/Widths [1000] /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>")
+    c = b"0.902 0.471 0.078 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (230,120,20)
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
+
+
+def fuente_type0():
+    """Fuente compuesta /Type0 con descendiente CIDFontType2 (FontFile2 TrueType, glifo-caja), /Identity-H y
+    /CIDToGIDMap /Identity. El contenido usa el código de 2 bytes <0001> = CID = GID 1."""
+    ttf = fuente_ttf_caja()
+    ff = b"<< /Length %d /Length1 %d >>\nstream\n%s\nendstream" % (len(ttf), len(ttf), ttf)
+    fd = (b"<< /Type /FontDescriptor /FontName /Caja /Flags 32 /FontBBox [-200 -300 1200 1200] "
+          b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile2 8 0 R >>")
+    cid = (b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Caja "
+           b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+           b"/FontDescriptor 7 0 R /CIDToGIDMap /Identity /DW 1000 >>")
+    t0 = (b"<< /Type /Font /Subtype /Type0 /BaseFont /Caja /Encoding /Identity-H "
+          b"/DescendantFonts [6 0 R] >>")
+    c = b"0.471 0.078 0.627 rg BT /F1 %d Tf 0 0 Td <0001> Tj ET" % H   # (120,20,160)
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: t0, 6: cid, 7: fd, 8: ff})
+
+
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
@@ -526,6 +618,8 @@ PRUEBAS = {
     "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", (40, 180, 70), trans_grupo),
     "trans_softmask":    ("transparencia","Máscara suave de luminancia (SMask).", (128, 0, 128), trans_softmask),
     "fuente_type3":      ("fuente",    "Fuente Type3 (glifo con procedimiento propio).", (20, 160, 160), fuente_type3),
+    "fuente_truetype":   ("fuente",    "Fuente simple /TrueType embebida (FontFile2).", (230, 120, 20), fuente_truetype),
+    "fuente_type0":      ("fuente",    "Fuente /Type0 CIDFontType2 embebida (Identity-H).", (120, 20, 160), fuente_type0),
     "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", (220, 40, 40), capa_oculta),
     "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", (240, 150, 30), imagen_inline),
     "form_xobject":      ("estructura","Form XObject invocado con Do.", (200, 40, 160), form_xobject),
