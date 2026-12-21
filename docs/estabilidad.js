@@ -316,8 +316,8 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 0.2.0",
-   "nota": "Rust con Hayro y Vello CPU modificados",
+   "nombre": "centollo-pdf 1.0.0",
+   "nota": "motor propio en Rust, rasterizado en CPU",
    "autor": "kudedev",
    "emoji": null,
    "asan": false
@@ -5343,182 +5343,182 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.008,
+    "real": 0.004,
     "stderr": ""
    },
    "arbol_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.034,
+    "real": 0.032,
     "stderr": ""
    },
    "prev_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.002,
     "stderr": ""
    },
    "xrefstm_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.002,
     "stderr": ""
    },
    "indice_desborde": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.002,
     "stderr": ""
    },
    "longitud_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.002,
     "stderr": ""
    },
    "objeto_circular": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.004,
     "stderr": ""
    },
    "ancho_gigante": {
-    "estado": "memoria",
+    "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 4.761,
+    "real": 0.002,
     "stderr": ""
    },
    "bomba_flate": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 5.154,
+    "real": 2.072,
     "stderr": ""
    },
    "flate_roto": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.003,
     "stderr": ""
    },
    "ps4_pila": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.014,
+    "real": 0.003,
     "stderr": ""
    },
    "clip_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.055,
+    "real": 0.011,
     "stderr": ""
    },
    "contenidos_pegados": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.005,
     "stderr": ""
    },
    "nombre_largo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.004,
     "stderr": ""
    },
    "xobject_recursivo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.002,
     "stderr": ""
    },
    "indice_signo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.002,
     "stderr": ""
    },
    "cmap_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.011,
+    "real": 0.002,
     "stderr": ""
    },
    "funcion_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.018,
+    "real": 0.007,
     "stderr": ""
    },
    "ccitt_gigante": {
-    "estado": "cierre",
-    "senal": "SIGABRT",
+    "estado": "aguanta",
+    "senal": null,
     "sanitizer": false,
-    "real": 0.031,
-    "stderr": "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
+    "real": 0.002,
+    "stderr": ""
    },
    "jpeg_sin_huffman": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.01,
+    "real": 0.011,
     "stderr": ""
    },
    "guion_q": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.034,
+    "real": 0.016,
     "stderr": ""
    },
    "longitud_propia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.002,
     "stderr": ""
    },
    "xref_negativa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.002,
     "stderr": ""
    },
    "type3_anidado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.009,
+    "real": 0.005,
     "stderr": ""
    },
    "contenidos_miles": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.91,
+    "real": 0.105,
     "stderr": ""
    },
    "nombre_hex": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.014,
+    "real": 0.01,
     "stderr": ""
    }
   },
@@ -7277,7 +7277,7 @@ window.ARENA_ESTABILIDAD = {
   "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud).",
   "onlyoffice": "Arnés: se cierra con SIGSEGV ante un árbol de páginas de 50.000 niveles (arbol_hondo), se cuelga con 200.000 recortes anidados sin cerrar (clip_hondo) y se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q.",
   "galgo": "Arnés: aguanta los 24 casos. Con PDFs hostiles solo provoca pánicos, abortos y crecimiento de memoria sin tope (zonas de Deflate, Trozos; desbordamiento del predictor en documento.rs:628), no corrupción.",
-  "centollo": "Arnés: se queda sin memoria con una imagen de /Width y /Height mayores de 2^31 (ancho_gigante), porque intenta reservarla entera antes de mirar si cabe, y aborta (SIGABRT) con una imagen CCITTFax de /Columns y /Rows de 2^24 sobre 3 bytes (ccitt_gigante): el decodificador CCITT de hayro (hayro_syntax::filter::ccitt::decode, en su vendor/) reserva un byte por píxel, 2^48 bytes, y Rust aborta al fallar la reserva. Con el resto de PDFs hostiles solo provoca pánicos. En la v0.2.0 el techo de append_stream sube de 512 a ≤640 MiB (sigue con try_reserve; no es vulnerabilidad).",
+  "centollo": "Arnés: la v1.0.0 (motor propio, ya sin hayro ni vello) aguanta los 26 casos y el fuzzing (150/150); corrige los dos fallos de la v0.2.0, que se quedaba sin memoria con ancho_gigante (ahora el lado va acotado a 262.144) y abortaba (SIGABRT) con ccitt_gigante (ahora /Columns debe ser igual a /Width). Con PDFs hostiles solo provoca pánicos; topes por todas partes (try_reserve), nada iterativo sin límite y solo tres bloques unsafe (el mmap del clon APFS, pread64 en Linux y SIMD/FFI en scan-inflate).",
   "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams.",
   "parrocha": "Fuzzing: bajo ASan/UBSan, una de las 150 mutaciones destapa un desbordamiento con signo al convertir un entero de más de 19 dígitos en un diccionario del árbol de páginas (fast_peek, document.cpp:942); en caja negra, 150/150, y aguanta los 26 casos. Anotados en la revisión, con un PDF hostil a medida (solo debe abrir los de la arena): escritura fuera de límites en los registros u16 del compilador de funciones tipo 4 (type4.cpp) y en big_content_stream (interp.cpp), un uso tras liberar de lectura en ext_gstate, SIGABRT en Type1 con /Encoding al final del cleartext, std::terminate si falla /Resources con el contenido en flujo, y DoS por Flate sin tope real, patrones directos exponenciales y subrs Type1 sin límite de pasos."
  }

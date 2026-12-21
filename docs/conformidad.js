@@ -494,8 +494,8 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 0.2.0",
-   "nota": "Rust con Hayro y Vello CPU modificados",
+   "nombre": "centollo-pdf 1.0.0",
+   "nota": "motor propio en Rust, rasterizado en CPU",
    "autor": "kudedev",
    "emoji": null
   },
@@ -7123,11 +7123,11 @@ window.ARENA_CONFORMIDAD = {
    },
    "color_lab": {
     "clase": "bien",
-    "dif": 0.7,
+    "dif": 0.0,
     "medio": [
      145,
-     144,
-     144
+     145,
+     145
     ]
    },
    "sombra_axial": {
@@ -7204,20 +7204,20 @@ window.ARENA_CONFORMIDAD = {
    },
    "trans_alpha": {
     "clase": "bien",
-    "dif": 0.3,
+    "dif": 0.0,
     "medio": [
      128,
      0,
-     127
+     128
     ]
    },
    "trans_multiply": {
     "clase": "bien",
-    "dif": 0.3,
+    "dif": 0.0,
     "medio": [
      100,
      200,
-     79
+     78
     ]
    },
    "trans_grupo": {

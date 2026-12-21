@@ -392,7 +392,7 @@
       pdfinitivo: '测试结果：v0.1.4（PR #28）扛住 24 个用例中的 23 个和 fuzzing（150/150）；在 ccitt_gigante 上爆内存：给 CCITTFax 图像缺失的行补白时，它按 /Columns/8 × /Height 字节分配，每个维度都限制在 2^24，乘积却没限制（2^45 字节；imagen.rs）。遇到扫描时用了未定义 Huffman 表的 JPEG 会 panic（jpeg.rs，jpeg_sin_huffman）：干净退出。面对恶意 PDF 只会 panic（索引、assert!）和内存增长，不会损坏内存。审查时记录在案：在 macOS 上用 mmap(MAP_FIXED) 重新映射已读完的文件却不检查结果；某个线程 panic 时，流式解释器可能一直干等；带很多 SOS 标记的 JPEG 每遇到一个就把整张图解码一遍（慢）。',
       onlyoffice: '测试结果：遇到 5 万层的页面树（arbol_hondo）被 SIGSEGV 干掉，遇到 20 万个不闭合的嵌套裁剪（clip_hondo）卡死，遇到 4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）爆内存：每个 q 都把整个图形状态（虚线也算在内）复制一遍。',
       galgo: '测试结果：扛住全部 24 个用例。面对恶意 PDF 只会 panic、abort 和无上限的内存增长（Deflate 区域、Trozos；documento.rs:628 的预测器溢出），不会损坏内存。',
-      centollo: '测试结果：遇到 /Width 和 /Height 都超过 2^31 的图像（ancho_gigante）爆内存，因为它不先看放不放得下就想整张分配；遇到 /Columns 和 /Rows 为 2^24、数据只有 3 字节的 CCITTFax 图像（ccitt_gigante）会 abort（SIGABRT）：hayro 的 CCITT 解码器（hayro_syntax::filter::ccitt::decode，在它的 vendor/ 里）每个像素分配一个字节，共 2^48 字节，分配失败时 Rust 直接中止。其余恶意 PDF 只会引发 panic。v0.2.0 中 append_stream 的上限从 512 提高到 ≤640 MiB（仍用 try_reserve；不算漏洞）。',
+      centollo: '测试结果：v1.0.0（自研引擎，不再用 hayro 和 vello）扛住全部 26 个用例和 fuzzing（150/150）；修好了 v0.2.0 的两处：ancho_gigante 曾爆内存（现在边长上限为 262,144），ccitt_gigante 曾 abort（SIGABRT）（现在 /Columns 必须等于 /Width）。遇到恶意 PDF 只会 panic；处处有上限（try_reserve），没有无限制的迭代，只有三处 unsafe（APFS 克隆的 mmap、Linux 的 pread64、scan-inflate 里的 SIMD/FFI）。',
     },
 
     conformes: {
