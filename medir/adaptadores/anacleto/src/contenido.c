@@ -4489,41 +4489,48 @@ static const uint8_t ES_ESPECIAL_CORTE[256] = {
 
 // ¿El token [tok_ini, tok_fin) es un operador que termina una sentencia? Solo
 // ahí se puede cortar un tramo: la pila queda vacía y el siguiente empieza en
-// un límite de sentencia, sin depender de nada anterior.
+// un límite de sentencia. Devuelve 2 para un cierre de subcamino/sentencia
+// limpia (preferido), 1 para una orden intermedia de camino (corte blando,
+// evita fallbacks en v/y cuando hay un cierre cerca) y 0 en otro caso.
 static int fin_de_operador(const uint8_t *d, size_t tok_ini, size_t tok_fin) {
     const uint8_t *p = d + tok_ini;
     size_t n = tok_fin - tok_ini;
     if (n == 1) {
         switch (p[0]) {
-        case 'f': case 'F': case 'S': case 's': case 'B': case 'b': case 'n':
-        case 'h': case 'm': case 'l': case 'c': case 'v': case 'y': case 'g':
-        case 'G': case 'k': case 'K': case 'w': case 'J': case 'j': case 'M':
-        case 'd': case 'q': case 'Q':
+        case 'm': case 'l': case 'c': case 'v': case 'y':
             return 1;
+        case 'f': case 'F': case 'S': case 's': case 'B': case 'b': case 'n':
+        case 'h': case 'g': case 'G': case 'k': case 'K': case 'w': case 'J':
+        case 'j': case 'M': case 'd': case 'q': case 'Q':
+            return 2;
         default:
             return 0;
         }
     }
     if (n == 2) {
+        int ok = 0;
         switch (p[0]) {
-        case 'r': return p[1] == 'e' || p[1] == 'g';
-        case 'R': return p[1] == 'G';
-        case 's': return p[1] == 'c' || p[1] == 'h';
-        case 'S': return p[1] == 'C';
-        case 'c': return p[1] == 's' || p[1] == 'm';
-        case 'C': return p[1] == 'S';
-        case 'f': return p[1] == '*';
-        case 'B': return p[1] == '*';
-        case 'b': return p[1] == '*';
-        case 'E': return p[1] == 'T';
-        case 'g': return p[1] == 's';
-        case 'D': return p[1] == 'o';
-        default: return 0;
+        case 'r': ok = (p[1] == 'e' || p[1] == 'g'); break;
+        case 'R': ok = (p[1] == 'G'); break;
+        case 's': ok = (p[1] == 'c' || p[1] == 'h'); break;
+        case 'S': ok = (p[1] == 'C'); break;
+        case 'c': ok = (p[1] == 's' || p[1] == 'm'); break;
+        case 'C': ok = (p[1] == 'S'); break;
+        case 'f': ok = (p[1] == '*'); break;
+        case 'B': ok = (p[1] == '*'); break;
+        case 'b': ok = (p[1] == '*'); break;
+        case 'E': ok = (p[1] == 'T'); break;
+        case 'g': ok = (p[1] == 's'); break;
+        case 'D': ok = (p[1] == 'o'); break;
+        default: break;
         }
+        return ok ? 2 : 0;
     }
     if (n == 3)
-        return (p[0] == 's' && p[1] == 'c' && p[2] == 'n') ||
-               (p[0] == 'S' && p[1] == 'C' && p[2] == 'N');
+        return ((p[0] == 's' && p[1] == 'c' && p[2] == 'n') ||
+                (p[0] == 'S' && p[1] == 'C' && p[2] == 'N'))
+                   ? 2
+                   : 0;
     return 0;
 }
 
@@ -4541,7 +4548,11 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
     int en_cadena = 0, nivel = 0, en_hex = 0, escapa = 0, en_comentario = 0, prof = 0;
     int binario = 0, en_bt = 0;
     size_t i = desde;
+    size_t corte_blando = 0;
+    size_t lim_duro =
+        (objetivo < fin && fin - objetivo > 4096u) ? objetivo + 4096u : fin;
     while (i < fin) {
+        if (corte_blando && i >= lim_duro) return corte_blando;
         unsigned char c = d[i];
         if (binario) {
             // Fin de una imagen inline: blanco + "EI" + blanco (o fin), como
@@ -4679,10 +4690,13 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
         if (i >= objetivo && !en_bt && prof == 0 &&
             (tok_ini == desde || ES_ESPACIO[d[tok_ini - 1]] ||
-             (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/')) &&
-            fin_de_operador(d, tok_ini, i))
-            return i;
+             (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/'))) {
+            int fo = fin_de_operador(d, tok_ini, i);
+            if (fo == 2) return i;
+            if (fo == 1 && !corte_blando) corte_blando = i;
+        }
     }
+    if (corte_blando) return corte_blando;
     return fin;
 }
 
