@@ -472,6 +472,22 @@ def contenidos_miles(n=300000):
     return ensamblar(o, 1)
 
 
+def nombre_hex():
+    """PDF válido: el contenido dibuja `/Im#31 Do` (el nombre `Im1`, con la `1` escrita como `#31`), y el
+    diccionario de XObjects tiene la imagen `Im1` y además un Form con la clave `/Im#2331` (el nombre `Im#31`).
+    Un prefiltro que compara los nombres sin decodificar los `#xx` toma el Form por el objetivo del `Do`,
+    mientras el intérprete de verdad, que sí los decodifica, pinta la imagen (KriptaPDF 1.0.0,
+    kripta_fijo_franjas.inc: `bp_fj_solo_ops` deja pasar la página a una superficie falsa de 16 floats y
+    la imagen se escribe fuera de ella, en `.bss`). Lo correcto: la imagen, azul, en el cuadro central."""
+    img = b"\x20\x40\xc0" * 64  # 8x8 RGB, azul
+    o = pagina_simple(b"q 300 0 0 300 100 100 cm /Im#31 Do Q",
+                      recursos=b"/XObject << /Im#2331 5 0 R /Im1 6 0 R >>")
+    o[5] = flujo(b"0 1 0 rg 0 0 500 500 re f", b"/Type /XObject /Subtype /Form /BBox [0 0 500 500] ")
+    o[6] = flujo(img, b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB "
+                      b"/BitsPerComponent 8 ")
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -498,6 +514,7 @@ CASOS = {
     "xref_negativa":      ("estructura",   "Subsección de la xref clásica que empieza en el objeto -1 (índice negativo; goPDF).", xref_negativa),
     "type3_anidado":      ("fuente",       "Texto Type3 dentro de 12 Form XObjects anidados (pila de marcos reubicada; Anacleto).", type3_anidado),
     "contenidos_miles":   ("interprete",   "/Contents con 300.000 streams pequeños (un hilo por stream, sin tope; Cota).", contenidos_miles),
+    "nombre_hex":         ("interprete",   "`/Im#31 Do` (Im1, una imagen) junto a un Form con la clave /Im#2331 (Im#31): nombres sin decodificar (KriptaPDF).", nombre_hex),
 }
 
 

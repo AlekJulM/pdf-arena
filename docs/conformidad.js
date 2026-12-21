@@ -430,6 +430,13 @@ window.ARENA_CONFORMIDAD = {
    "emoji": null
   },
   {
+   "id": "kriptapdf",
+   "nombre": "KriptaPDF 1.0.0",
+   "nota": "derivado de kret-pdf-engine",
+   "autor": "Kripta-Studios",
+   "emoji": null
+  },
+  {
    "id": "quijote",
    "nombre": "Quijote 2 + MuPDF 1.28.7",
    "nota": "MuPDF más motores propios contra los molinos de viento",
@@ -4332,6 +4339,305 @@ window.ARENA_CONFORMIDAD = {
      128,
      0,
      127
+    ]
+   },
+   "fuente_type3": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     160,
+     160
+    ]
+   },
+   "fuente_truetype": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     230,
+     120,
+     20
+    ]
+   },
+   "fuente_type0": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     20,
+     160
+    ]
+   },
+   "fuente_cff": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     120,
+     200
+    ]
+   },
+   "fuente_type1": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     160,
+     120,
+     20
+    ]
+   },
+   "capa_oculta": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     220,
+     40,
+     40
+    ]
+   },
+   "imagen_inline": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     150,
+     30
+    ]
+   },
+   "form_xobject": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     40,
+     160
+    ]
+   },
+   "patron_teselado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     60,
+     200
+    ]
+   }
+  },
+  "kriptapdf": {
+   "base_devicergb": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     128,
+     128,
+     128
+    ]
+   },
+   "filtro_asciihex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     220,
+     40,
+     40
+    ]
+   },
+   "filtro_ascii85": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     70
+    ]
+   },
+   "filtro_rle": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     50,
+     90,
+     220
+    ]
+   },
+   "filtro_lzw": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     150,
+     60,
+     200
+    ]
+   },
+   "filtro_flate_pred": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     120,
+     30
+    ]
+   },
+   "filtro_ccitt": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     87,
+     145,
+     179
+    ]
+   },
+   "filtro_dct": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     100,
+     100,
+     100
+    ]
+   },
+   "color_separation": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     230,
+     120,
+     20
+    ]
+   },
+   "color_devicen": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     160,
+     160
+    ]
+   },
+   "color_indexed": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     200,
+     40
+    ]
+   },
+   "color_lab": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     145,
+     145,
+     145
+    ]
+   },
+   "sombra_axial": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     180,
+     70,
+     120
+    ]
+   },
+   "sombra_radial": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     140,
+     40
+    ]
+   },
+   "patron_sombreado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     200,
+     90
+    ]
+   },
+   "sombra_type1": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     60
+    ]
+   },
+   "sombra_type4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     80,
+     200
+    ]
+   },
+   "sombra_type5": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     160,
+     180
+    ]
+   },
+   "sombra_type6": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     90,
+     40
+    ]
+   },
+   "sombra_type7": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     150,
+     70,
+     170
+    ]
+   },
+   "trans_alpha": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     128,
+     0,
+     128
+    ]
+   },
+   "trans_multiply": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     100,
+     200,
+     78
+    ]
+   },
+   "trans_grupo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     70
+    ]
+   },
+   "trans_softmask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     128,
+     0,
+     128
     ]
    },
    "fuente_type3": {

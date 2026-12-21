@@ -240,6 +240,7 @@
       teseo: 'Rust 自研引擎，零依赖',
       gopdf: '纯 Go 自研引擎，不用 cgo',
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
+      kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
     },
 
@@ -261,6 +262,7 @@
         '- **Sioyek**：发布版（2.0.0）用的是 MuPDF 1.20.0。按应用打开时的步骤测（中间那一页、目录），渲染的同时还跑着它的后台线程：重新打开文档去量所有页面、提取全部文本，并计算文件的 MD5。',
         '- **[El Puntillista](medir/adaptadores/puntillista/README.md)**：不是通用阅读器。它认得这些 PDF 里的特定结构（按 `generar.py` 引入种子之前的写法），用自研算法来画；其余的交给 MuPDF。换成带种子的 PDF，它一个都认不出来，全部由 MuPDF 来画。',
         '- **[LaminaPDF](https://github.com/SecureCMD/laminapdf)**、**[kret-pdf-engine](https://github.com/no0bie/kret-pdf-engine)** 和 **[BoquitaPDF](https://github.com/AlekJulM/BoquitaPDF)**：自研引擎（kret-pdf-engine 和 BoquitaPDF 是从零写起的 C11，不用 MuPDF 也不用 PDFium），由 CMake 从各自的仓库下载并编译适配器里锁定的版本。全都多核渲染。',
+        '- **[KriptaPDF](https://github.com/Kripta-Studios/KriptaPDF)**（作者 Kripta Studios；X 上是 `@JinskuKripta`）：C11 引擎（AGPL-3.0），**是 no0bie 的 [kret-pdf-engine](https://github.com/no0bie/kret-pdf-engine) 的衍生作品**：从它的 v0.1.0 起步，改编了它 `arena-5f0974a` 标签里的部分代码，保留了它的 API 和适配器。还按 MIT 许可改编了 [Quijote 2](https://github.com/DVerdeV/quijote) v2.0.0（作者 DVerdeV）给超大图像用的连续 Deflate，并重新实现了 Quijote 2 和 BoquitaPDF 的其他一些想法；全都在它的 `NOTICE` 里注明。自己做的部分：按条带的显示列表、嵌入字体读取器（TrueType、CFF、Type 1、Type0/CID，不用 FreeType）、Type3、CCITT、4/6/7 型网格、蒙版、可选内容，以及藏在 `KRIPTA_*` 宏后面的性能层。自带 libdeflate 1.24（MIT）。CMake 按钉死的标签（`v1.0.0`，commit `c537ff4`）从它的仓库下载并编译。用上所有核心渲染。',
         '- **[Quijote](https://github.com/DVerdeV/quijote)**：基于 MuPDF 1.28.7 的自研引擎，由 CMake 从它的仓库下载并编译适配器里锁定的版本。普通光栅器要啃上好几分钟的东西（比像素还细的几何、嵌套图案、超长函数、巨型图像和网格），它用自研引擎来画，其余交给 MuPDF。所有核心一起干活。',
         '- **[Churro](medir/adaptadores/churro/README.md)**：纯 PHP，没有绘图库（只有 PHP 自带的 zlib），解析器、光栅器、解释器全部自己写。用从源码编译、开了 JIT 的 PHP 8.6.0 来测，昂贵的着色通过进程（`pcntl_fork`）分摊到各个核心。',
         '- **[Anacleto](medir/adaptadores/anacleto/README.md)**：从零写起的 C11 自研引擎，不用 MuPDF、不用 PDFium、没有外部依赖：解析器、解释器、并行 Inflate 解压、光栅器、着色、透明度和线程池全是自己的；从源码用 `cc -std=c11 -O3 -pthread` 编译。',
@@ -367,6 +369,7 @@
       xref_negativa: '经典 xref 的子段从对象 -1 开始（负索引；goPDF）。',
       type3_anidado: '嵌在 12 层 Form XObject 里的 Type3 文本（帧栈被重新分配；Anacleto）。',
       contenidos_miles: '/Contents 里塞了 30 万个小流（每个流一个线程，没有上限；Cota）。',
+      nombre_hex: '`/Im#31 Do`（Im1，一张图像）旁边放一个键为 /Im#2331（Im#31）的 Form：名字没解码（KriptaPDF）。',
     },
 
     notasEst: {
@@ -377,6 +380,7 @@
       laminapdf: '测试结果：遇到解压炸弹（bomba_flate）卡死，因为它把整个流存下来，而不是边读边处理；遇到有几百万个 `{` 的 CMap 会崩（SIGSEGV；ASan：cmap.cpp:24 栈溢出），因为词法分析器每个花括号递归一次（定向用例 cmap_enorme）；在 UBSan 下，xref 的 /Index 求和溢出会在 document.cpp:521 触发 UB（indice_signo）。审查时记录在案：objectAt 中的无限递归（只能经由签名触发）、Brotli 没有膨胀上限，以及在 macOS 上用 mmap(MAP_FIXED) 重新映射文件却不检查结果；lp_view 里有线程竞争（竞技场没用到）。只应该用它打开竞技场的 PDF。',
       'kret-pdf-engine': '测试结果：黑盒下除了 /Contents 里的 30 万个流（contenidos_miles）全都扛住，那一项卡死：每个流的开销跟页面大小成正比（1000 px 下 0.46 ms，300 px 下 0.04 ms），算下来要 140 秒左右。审查时记录在案：xref stream 的 /Index 若 first+cnt 之和溢出 int64，就能绕过 >INT_MAX 防护，导致越界写 xref 数组（定向用例 indice_signo；在 ASan/UBSan 下会在有符号溢出处中止，bp_pdf.c:1829；release 版则悄无声息地过去）；以及在 x86-64 上，带无穷大 cm 的 re 会出现 (int)NaN。v0.1.0 的 /Width>16 MiB 问题已经加固。只应该用它打开竞技场的 PDF。',
       cotapdf: '测试结果：遇到塞了 30 万个小流的 /Contents（contenidos_miles，专门冲它来的用例）卡死：它给 /Contents 的每个流开一个系统线程去解压，没有上限（render/content.rs: page_contents）。审查时记录在案的都只是 DoS：CCITT 行数没上限、Inflate 预算检查太晚、拼接函数指数爆炸、2 GB 的 PNG 预测器、JBIG2 每像素一个字节，以及 object stream 里的溢出 panic。',
+      kriptapdf: '测试结果：遇到用 #xx 写的名字（nombre_hex，专门冲它来的用例）就崩：它固定条带（FIJO_FRANJAS，kripta_fijo_franjas.inc）的预过滤器复制名字时不解码，于是在解释器找到图像的地方找到了一个 Form，把图像按整页大小画到一块只有 16 个 float 的假表面上；黑盒下是 SIGSEGV 或 SIGBUS，ASan 下是越界写（composite_straight_px，bp_rast.c:411）。kret 的 /Index 问题它修好了：indice_signo 扛住了，ASan 下也一样。审查时记录在案、语料库里还没有用例的：xref stream 的对象号转成 int 后若正好等于内联图像的哨兵值，就会通过任意指针读内存；条带裁剪（c1_tmp_asegurar）在 2^26 条边时整数溢出；16 MiB 以上内容里带裁剪时 A70 和 C1 之间有竞争；可选内容的 /VE 代价指数级；字体和 Type3 里的 Flate 炸弹；以及 kret 在 x86-64 上的 (int)NaN。',
       boquitapdf: '测试结果：v2.0.0（PR #30）在 ASan/UBSan 下干净利落地扛住全部 24 个用例和 fuzzing（150/150），却栽在一个合法的怪兽——网格——上（SIGSEGV）：在 macOS 用 zlib 的并行 Inflate 里关闭 “Two-Probe” 探测时，它释放了这一波所有分块的 tp_p1（pgb_deflate.c:2817-2824），而下一阶段（resolve_chunk_task，:2244/:2290）照读不误：tp_repair_prefix_inplace 中读了空指针（在 ASan+UBSan 下，更早就在 decode_speculative_chunk 触发指针溢出，:1992）。审查时记录在案（只有专门定制的恶意 PDF 才能触发，不在语料库里）：INDEX 的偏移不满足单调且 ≤ last_off 时 CFF 解析器越界读（cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict，需要恶意 FontFile3）；/VerticesPerRow 没有上限的类型 5 网格，以及 malloc/realloc 不检查 NULL（DoS）；IDCT 表初始化存在竞争（jpeg_idct8x8）；在没有结束符的 Type1 缓冲区上调用 strtod（/FontMatrix）；CTM 含 NaN 时 try_fast_subpixel_fill 里的 (int)NaN；以及 PostScript 解释器里的那些：tpool[18] 和 reg[64] 在栈深很浅时就溢出，eval_prefix_to_pc 无限制地重复栈（tmp[32]/stk[128]），xref 同时跟随 /XRefStm 和 /Prev、深度 32，以及 sim_epilogue_deps 中的无限递归。',
       quijote: '测试结果：扛住全部 24 个结构类用例。在 UBSan 下，fuzzing 揭出解析数字时的 UB：xref_tabla 把 -1 转成 unsigned long long（fichero.c:665），leer_objeto 把 1e12 转成 int（objetos.c:280）。',
       churro: '测试结果：遇到页面树成环（arbol_ciclo）和指向自身对象的 /Length（longitud_propia）时卡死。以前用 SIGTERM 掐掉它时，pcntl_fork 出来的进程还活着；现在适配器一结束，竞技场就把整个进程组一锅端。',

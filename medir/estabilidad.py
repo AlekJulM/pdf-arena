@@ -134,6 +134,10 @@ def una(lector, caso, pdf, limite, asan):
         return None
     estado, senal, real, cpu, rss, stderr = ejecutar(cmd, limite)
     san = bool(asan and any(RE_SAN.search(l) for l in stderr))
+    if san and estado == "aguanta":
+        # El sanitizer encontró un fallo de memoria aunque el proceso no muriera por una señal (p. ej. «nested bug»,
+        # que sale con código 1): es un cierre.
+        estado = "cierre"
     for ext in ("_p1.ppm",):
         try:
             os.remove(prefijo + ext)
@@ -189,8 +193,10 @@ def medir_fuzz(lector, limite, asan):
         estado, senal, real, cpu, rss, stderr = ejecutar(
             (comando_asan if asan else arena.comando)(lector, os.path.join(carpeta, fich),
                                                       "/tmp/estab_fuzz", [1]), limite)
-        cuenta[estado] = cuenta.get(estado, 0) + 1
         san = bool(asan and any(RE_SAN.search(x) for x in stderr))
+        if san and estado == "aguanta":
+            estado = "cierre"
+        cuenta[estado] = cuenta.get(estado, 0) + 1
         if san:
             cuenta["sanitizer"] += 1
         if estado != "aguanta":

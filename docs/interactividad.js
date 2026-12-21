@@ -124,6 +124,13 @@ window.ARENA_INTERACTIVIDAD = {
    "emoji": null
   },
   {
+   "id": "kriptapdf",
+   "nombre": "KriptaPDF 1.0.0",
+   "nota": "derivado de kret-pdf-engine",
+   "autor": "Kripta-Studios",
+   "emoji": null
+  },
+  {
    "id": "quijote",
    "nombre": "Quijote 2 + MuPDF 1.28.7",
    "nota": "MuPDF más motores propios contra los molinos de viento",
@@ -503,6 +510,28 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 0.29,
    "zoom1000": 3.26,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "kriptapdf": {
+   "inter": 1.0,
+   "ms": {
+    "scroll": 1.29,
+    "salto": 3.83,
+    "zoom": 8.59,
+    "gigante": 278.92
+   },
+   "notas": {
+    "scroll": 1.0,
+    "salto": 1.0,
+    "zoom": 1.0,
+    "gigante": 1.0
+   },
+   "abrir": 0.55,
+   "zoom1000": 3.7,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
