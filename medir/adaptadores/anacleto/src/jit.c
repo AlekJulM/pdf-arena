@@ -6085,6 +6085,8 @@ static void rondas_pm16_bloque64_neon(const JitRondas *jr, uint16_t *bx, uint16_
 
 // 72 píxeles por bloque: 64 en NEON (PM16) + 8 carriles escalares en la unidad
 // de enteros por tablas sq/red en L1D, intercalados 4+4 para ocultar latencia.
+// La mezcla de NEON con escalares en tablas L1D y el esqueleto cruzado 2× son
+// ideas de BoquitaPDF (MIT, AlekJulM, src/pgb_ps.c). Ver CREDITOS.md.
 static void rondas_pm16_mixto72_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
                                      int r0, int r1) {
     const uint16_t *ks = jr->claves;
@@ -6237,6 +6239,8 @@ static void rondas_pm16_bloque96_b12_neon(const JitRondas *jr, uint16_t *bx, uin
 
 // 100 píxeles por bloque para pm_b == 12: 96 en 12 vectores NEON + 4 carriles
 // escalares en L1D sin spills de GPR; 1000 px por fila dividen exacto en 10x100.
+// Como arriba, la mezcla NEON + escalares en L1D es de BoquitaPDF (MIT,
+// AlekJulM, src/pgb_ps.c). Ver CREDITOS.md.
 static void rondas_pm16_mixto100_b12_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
                                           int r0, int r1) {
     const uint16_t *ks = jr->claves;

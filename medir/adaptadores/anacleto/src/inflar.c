@@ -1939,7 +1939,9 @@ static int validar_dinamico_rapido(const uint8_t *src, size_t n, uint64_t bitpos
     return verificar_bloque_dinamico(rascunho, &l, 512, src, n, bfinal);
 }
 
-// Busca BFINAL=0, BTYPE=2 (patrón 100b) de 48 en 48 bits.
+// Busca BFINAL=0, BTYPE=2 (patrón 100b) de 48 en 48 bits. El patrón SWAR
+// (`(~w) & (~(w >> 1)) & (w >> 2)`) es de BoquitaPDF (MIT, AlekJulM,
+// src/pgb_deflate.c): su búsqueda simultánea de 48 posiciones. Ver CREDITOS.md.
 static int buscar_dinamico_swar(const uint8_t *src, size_t n, uint64_t ini_bit, uint64_t max_bit,
                                 uint64_t *hallada, Decod *rascunho) {
     uint64_t lim = (uint64_t)n * 8u > 128u ? (uint64_t)n * 8u - 128u : 0u;
