@@ -65,6 +65,10 @@
     motivoCodigo: c => `Termina con código ${c}`,
     motivoTestigoGiga: d => `El margen y las piezas lisas que van sobre la imagen no salen de su color: no dibuja la página tal como es (diferencia media ${d} en la peor zona)`,
     motivoTestigoAbismo: (bien, tot) => `La manzana más grande no sale con sus guiones en su sitio (bien en ${bien} de ${tot} tramos): no hace caso del patrón de guiones o deforma los lados`,
+    motivoTestigoOvilloMacizo: c => `Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo (cobertura ${c}): no rellena el path como un todo`,
+    motivoTestigoOvilloRayado: c => `Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro (cobertura ${c}): estima la cobertura sin mirar dónde caen las agujas`,
+    motivoTestigoGuiones: p => `Los guiones grandes de la esquina no salen en su sitio (bien en el ${p} % de las columnas de la peor banda): no dibuja el patrón de guiones, solo su proporción`,
+    motivoLejosRef: (d, u) => `Dibuja otra cosa: se aleja ${d} de media de la respuesta calculada (más de ${u})`,
 
     // Resumen
     ejeRend: 'Rendimiento',
@@ -100,7 +104,7 @@
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `Cada prueba arranca el lector en un proceso nuevo, abre uno de los PDFs y dibuja una página con el lado mayor a ${lado} px.
       Si no ha terminado en ${lim}, se corta; también si pasa de ${gb} GB de memoria.
-      Cada ronda usa PDFs recién escritos con una semilla nueva: el dibujo y la dificultad son los mismos, pero cambia cómo están escritos. Reconocer el fichero no sirve: hay que entenderlo.`,
+      Cada ronda usa PDFs recién escritos con una semilla nueva: la dificultad es la misma, pero cambian el dibujo (colores, formas, claves, giros) y cómo están escritos, y el PDF no lleva la semilla. Reconocer el fichero no sirve, ni copiar la respuesta: hay que entenderlo.`,
     rendIntro2: '«Bien» cuenta las pruebas que el lector termina y dibuja bien. Terminar sin error no es dibujar bien: mira <a href="#dibujos">lo que dibuja cada uno</a>.',
     leyDibujar: 'Tiempo desde que el documento está abierto hasta que la página está dibujada.',
     leyAbrir: 'Tiempo hasta que el lector sabe cuántas páginas tiene el documento.',
@@ -125,7 +129,7 @@
 
     // Cómo se mide
     metodo1: (maquina, lado, lim, gb) => `En un ${maquina}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a ${lado} px. Si no ha terminado en ${lim}, se corta, y se conserva lo que haya dado tiempo a medir. También se corta si pasa de ${gb} GB de memoria. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.`,
-    metodo2: (semilla, aparte) => `Cada ronda usa PDFs recién escritos con una semilla nueva, que no se conoce hasta que se publican los resultados: la de esta ronda es <code>${semilla}</code>${aparte ? ` (medidos aparte: ${aparte})` : ''}. El dibujo y la dificultad son siempre los mismos, pero cambian los nombres, el orden, los operadores y los números con los que está escrito. Adaptar un lector a una semilla concreta, o a la forma en que escribe <code>generar.py</code>, es hacer trampas.`,
+    metodo2: (semilla, aparte) => `Cada ronda usa PDFs recién escritos con una semilla nueva, que no se conoce hasta que se publican los resultados: la de esta ronda es <code>${semilla}</code>${aparte ? ` (medidos aparte: ${aparte})` : ''}. La dificultad es siempre la misma, pero con la semilla cambian el dibujo (colores, formas, ventanas, claves, giros) y los nombres, el orden, los operadores y los números con los que está escrito. El PDF no lleva la semilla, solo un identificador de ronda del que no se puede sacar: la respuesta no se puede calcular sin leer el fichero. Adaptar un lector a una semilla concreta, a la forma en que escribe <code>generar.py</code> o a cómo calcula las respuestas <code>referencia.py</code> es hacer trampas.`,
     metodo3: enlace => `Un N/A significa que el lector falla o dibuja la página mal. Las páginas de un solo color se detectan solas; los dibujos erróneos se miran a ojo y se anotan, con el motivo, en ${enlace}. Donde se puede calcular la respuesta correcta, la columna «Diferencia» da la diferencia media por canal (de 0 a 255) con lo que dibujó cada lector.`,
 
     // Estabilidad

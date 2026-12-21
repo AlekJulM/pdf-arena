@@ -63,6 +63,10 @@
     motivoCodigo: c => `Exits with code ${c}`,
     motivoTestigoGiga: d => `The margin and the flat pieces on top of the image don't come out in their colors: it isn't drawing the page as it really is (mean difference ${d} in the worst zone)`,
     motivoTestigoAbismo: (bien, tot) => `The biggest block's dashes aren't where they belong (right in ${bien} of ${tot} stretches): it ignores the dash pattern or bends the sides`,
+    motivoTestigoOvilloMacizo: c => `A square filled entirely with touching one-pixel strips doesn't come out solid (coverage ${c}): it doesn't fill the path as a whole`,
+    motivoTestigoOvilloRayado: c => `A square of one-pixel strips, every other column, comes out lighter (coverage ${c}): it estimates coverage without looking at where the needles land`,
+    motivoTestigoGuiones: p => `The big dashes in the corner aren't where they belong (right in ${p} % of the columns of the worst band): it doesn't draw the dash pattern, only its ratio`,
+    motivoLejosRef: (d, u) => `Draws something else: ${d} away on average from the computed answer (more than ${u})`,
 
     // Overview
     ejeRend: 'Performance',
@@ -98,7 +102,7 @@
     // Performance
     rendIntro1: (lado, lim, gb) => `Every test starts the reader in a fresh process, opens one of the PDFs and draws a page with its longest side at ${lado} px.
       If it hasn't finished within ${lim}, it gets cut off; same if it goes over ${gb} GB of memory.
-      Every round uses freshly written PDFs with a new seed: the picture and the difficulty stay the same, but the way they're written changes. Recognizing the file won't help you: you have to understand it.`,
+      Every round uses freshly written PDFs with a new seed: the difficulty stays the same, but the picture (colors, shapes, keys, rotations) and the way they're written change, and the PDF doesn't carry the seed. Recognizing the file won't help you, and neither will copying the answer: you have to understand it.`,
     rendIntro2: '“Good” counts the tests the reader finishes and actually draws right. Finishing without an error is not the same as drawing right: check <a href="#dibujos">what each one draws</a>.',
     leyDibujar: 'Time from the document being open to the page being drawn.',
     leyAbrir: 'Time until the reader knows how many pages the document has.',
@@ -123,7 +127,7 @@
 
     // How we measure
     metodo1: (maquina, lado, lim, gb) => `On a ${maquina}. Every test starts the reader in a fresh process, opens the PDF and draws a page with its longest side at ${lado} px. If it hasn't finished within ${lim}, it gets cut off, and whatever was measured in time is kept. It's also cut off if it goes over ${gb} GB of memory. One test at a time, nothing else running in parallel. Zoom in further and everything only gets worse.`,
-    metodo2: (semilla, aparte) => `Every round uses freshly written PDFs with a new seed, kept secret until the results are published: this round's is <code>${semilla}</code>${aparte ? ` (measured separately: ${aparte})` : ''}. The picture and the difficulty never change, but the names, the order, the operators and the numbers it's written with do. Tuning a reader to a specific seed, or to the way <code>generar.py</code> writes, is cheating.`,
+    metodo2: (semilla, aparte) => `Every round uses freshly written PDFs with a new seed, kept secret until the results are published: this round's is <code>${semilla}</code>${aparte ? ` (measured separately: ${aparte})` : ''}. The difficulty never changes, but the seed changes the picture (colors, shapes, windows, keys, rotations) as well as the names, the order, the operators and the numbers it's written with. The PDF doesn't carry the seed, only a round ID it can't be recovered from: you can't compute the answer without reading the file. Tuning a reader to a specific seed, to the way <code>generar.py</code> writes, or to the way <code>referencia.py</code> computes the answers, is cheating.`,
     metodo3: enlace => `An N/A means the reader fails or draws the page wrong. Single-color pages are caught automatically; wrong drawings are checked by eye and logged, with the reason, in ${enlace}. Where the correct answer can be computed, the “Difference” column gives the mean per-channel difference (0 to 255) from what each reader drew.`,
 
     // Stability
@@ -207,8 +211,8 @@
       oraculo: "A Mandelbrot set computed by the PDF itself: a loop-free PostScript function with 10,000 unrolled iterations (over 410,000 operators), evaluated at every pixel, and all over again at every zoom.",
       firmamento: "The oracle framed on its cardioid, with a grid of tiny traps that only spring after 400 iterations: any orbit that falls into one escapes in color. Inside the black, a sky of one- or two-pixel stars appears. Anyone who fills in a block because its whole border hits the iteration cap, instead of computing every pixel, ends up with no stars at all.",
       enigma: "Each pixel encrypts its own coordinates with 100,000 rounds of a Feistel network, with a different key every round: (x, y) → (y, (x + y² + k) mod 4093). Only integers below 2^24, so the answer is exact even in float32. No cycles to detect, no repeated blocks to roll up, no resemblance between neighbors to interpolate: the picture is noise, and every last bit of it has to be computed. One slip in one round and the pixel comes out the wrong color.",
-      guiones: "999 dashed lines with dashes one millionth of a point long: 10^13 dashes. The dash-to-gap ratio changes from line to line and forms a picture; paint the lines solid and the picture is gone.",
-      ovillo: "A single filled path with 1,000,002 edges that cross the page from side to side and slice through each other: 333,334 needles far thinner than a pixel.",
+      guiones: "999 dashed lines with dashes one millionth of a point long: 10^13 dashes. The dash-to-gap ratio changes from line to line and forms a picture; paint the lines solid and the picture is gone. In one corner, on top of everything, some big dashes, 1 to 5 px, must land in their place: painting just the dash ratio isn't enough.",
+      ovillo: "A single filled path with 1,000,002 edges that cross the page from side to side and slice through each other: 333,334 needles far thinner than a pixel. Two corners hold two witness squares of one-pixel strips: one of touching strips, which must come out solid, and one with every other column filled. Anyone who estimates coverage without looking at where the needles land gets them wrong.",
       cebolla: "100,000 circular clips in a row, with no `q` or `Q` between them: the clip is the intersection of all the previous ones. After each one the whole page is painted another color, which only lands on what's left. Keep one mask per clip and you need terabytes; re-intersect them all for every fill and that's 10^10 tests. Bring tissues.",
       helipuerto: "Born from a real heliport plan exported from AutoCAD: the filled areas are drawn as 22 million loose points, each a zero-length stroke (`x y m x y l S`) with a round cap, which by the spec paints a disc. Anyone who skips the zero-length stroke leaves the page blank; the rest is rasterizing millions of tiny dots without dying in the attempt.",
     },
@@ -257,7 +261,7 @@
         + "3. `python3 medir/arena.py medir` measures (`--help` to pick readers and PDFs) and saves the results to `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` runs a full round with a new seed. `python3 medir/arena.py web` regenerates the website data (in `docs/`) and `python3 medir/arena.py tabla`, the README summary.\n\n"
         + "**How each reader is measured.** Each one has an adapter in `medir/adaptadores/` that calls its library directly. The readers live in `lectores/`, outside git.\n\n"
-        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: homegrown engine in C11 (no MuPDF or PDFium), which we build from its source. The name nods to Goodhart's law: it is born to pass this benchmark. It has a fast path for each monster that reads the geometry and colours from the PDF itself (it does not recognise the seed or the filename), checks its shape and, if it doesn't fit, falls back to a full general interpreter. To get past the arena's anti-gaming defences (seed, witnesses, Fidelity, the by-construction conformance oracle) it has no choice but to actually draw. It approximates curves, non-embedded glyphs and sub-pixel coverage. It draws with every core.\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: homegrown engine in C11 (no MuPDF or PDFium), which we build from its source. The name nods to Goodhart's law: it is born to pass this benchmark. It has a fast path for each monster that reads the geometry and colours from the PDF itself, checks its shape and, if it doesn't fit, falls back to a general interpreter. Several of those paths copied the model `referencia.py` uses to compute the answer (the tangle's coverage, the dashes' tone, the 4×4 sampling of the onion, the heliport and babel) or recognised the PostScript templates of the oracle, the firmament and the Enigma; since the hardening of 21-12-2026 (a picture that depends on the seed, a hidden seed, witnesses and finer references) they no longer fit, and its general interpreter doesn't draw those monsters. It approximates curves, non-embedded glyphs and sub-pixel coverage. It draws with every core.\n"
         + "- **PDFium and Xpdf**: official binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf has no library: every step is a fresh process (`pdfinfo` to open and `pdftoppm` for each page), which opens the document all over again.\n"
         + "- **MuPDF and Ghostscript**: built from source. Ghostscript draws with antialiasing (`-dGraphicsAlphaBits=4`), as viewers do.\n"
         + "- **SumatraPDF**: only exists for Windows. We measure its engine, the modified copy of MuPDF in its repository, built on macOS and with the same steps the app takes when opening (measuring every page, plus the outline) and when drawing (extracting the text and links first). Its window, its cache and the Windows fonts are not included.\n"
@@ -434,6 +438,25 @@
       imagen_inline: "BI/ID/EI inline image.",
       form_xobject: "Form XObject invoked with Do.",
       patron_teselado: "Tiling pattern (PatternType 1).",
+      union_inglete: "Thick stroke with a miter join (0 j): only the miter's tip covers the center.",
+      ccitt_g3: "CCITTFaxDecode G3 1-D ImageMask (/K 0, T.4) with a drawing over another color.",
+      jpeg_progresivo: "Progressive DCTDecode image (SOF2, gray, DC with successive approximation).",
+      fondo_patron: "/Background of an axial shading without /Extend used as a pattern.",
+      imagen_smask: "Image with its own soft mask (image /SMask).",
+      imagen_mask_color: "Image with a color-key mask (/Mask [min max ...]).",
+      grupo_knockout: "Isolated transparency group with knockout (/K true).",
+      grupo_no_aislado: "Non-isolated group with Multiply inside (it blends with what's below).",
+      smask_bc: "Luminosity soft mask with a white /BC backdrop.",
+      smask_tr: "Soft mask with a /TR transfer function (inverts).",
+      fuente_estandar: "Non-embedded standard font (Helvetica-Bold): its own metrics and glyphs.",
+      type0_cmap: "/Type0 font with an embedded CMap (mixed code space).",
+      identity_v: "/Type0 font in vertical writing (Identity-V, default DW2).",
+      texto_recorte: "Text in clipping mode (7 Tr) with an embedded font.",
+      ocmd: "Optional content with membership dictionaries (OCMD, /AnyOn and /AllOn).",
+      cropbox: "Page with a /CropBox smaller than the /MediaBox and off-center.",
+      bx_ex: "Unknown operators inside BX/EX (ignored).",
+      cifrado_rc4: "PDF encrypted with 128-bit RC4 (/V 2 /R 3, empty user password).",
+      cifrado_aes: "PDF encrypted with AES-128 (/V 4 /R 4, /AESV2, empty user password).",
     },
 
     subpruebas: {

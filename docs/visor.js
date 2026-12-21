@@ -56,6 +56,10 @@ function motivoTr(m) {
   if ((r = /^Termina con código (-?\d+)$/.exec(m))) return t('motivoCodigo', r[1]);
   if ((r = /^El margen y las piezas lisas que van sobre la imagen no salen de su color: no dibuja la página tal como es \(diferencia media (\d+) en la peor zona\)$/.exec(m))) return t('motivoTestigoGiga', r[1]);
   if ((r = /^La manzana más grande no sale con sus guiones en su sitio \(bien en (\d+) de (\d+) tramos\): no hace caso del patrón de guiones o deforma los lados$/.exec(m))) return t('motivoTestigoAbismo', r[1], r[2]);
+  if ((r = /^Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo \(cobertura ([\d.]+)\): no rellena el path como un todo$/.exec(m))) return t('motivoTestigoOvilloMacizo', r[1]);
+  if ((r = /^Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro \(cobertura ([\d.]+)\): estima la cobertura sin mirar dónde caen las agujas$/.exec(m))) return t('motivoTestigoOvilloRayado', r[1]);
+  if ((r = /^Los guiones grandes de la esquina no salen en su sitio \(bien en el (\d+) % de las columnas de la peor banda\): no dibuja el patrón de guiones, solo su proporción$/.exec(m))) return t('motivoTestigoGuiones', r[1]);
+  if ((r = /^Dibuja otra cosa: se aleja ([\d.]+) de media de la respuesta calculada \(más de (\d+)\)$/.exec(m))) return t('motivoLejosRef', r[1], r[2]);
   // Veredicto anotado + mensaje del lector (unir() en arena.py).
   const i = m.lastIndexOf('. ');
   if (i > 0) {

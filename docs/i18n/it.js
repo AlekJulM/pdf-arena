@@ -63,6 +63,10 @@
     motivoCodigo: c => `Esce con codice ${c}`,
     motivoTestigoGiga: d => `Il margine e i pezzi lisci sopra l'immagine non escono nei loro colori: non disegna la pagina com'è davvero (differenza media ${d} nella zona peggiore)`,
     motivoTestigoAbismo: (bien, tot) => `I trattini dell'isolato più grande non sono al loro posto (giusti in ${bien} tratti su ${tot}): ignora il pattern di trattini o deforma i lati`,
+    motivoTestigoOvilloMacizo: c => `Un quadrato riempito per intero di strisce di un pixel che si toccano non esce pieno (copertura ${c}): non riempie il path come un tutto`,
+    motivoTestigoOvilloRayado: c => `Un quadrato di strisce di un pixel, una colonna sì e una no, esce più chiaro (copertura ${c}): stima la copertura senza guardare dove cadono gli aghi`,
+    motivoTestigoGuiones: p => `I trattini grandi nell'angolo non sono al loro posto (giusti nel ${p} % delle colonne della fascia peggiore): non disegna il motivo dei trattini, solo la sua proporzione`,
+    motivoLejosRef: (d, u) => `Disegna un'altra cosa: si allontana in media di ${d} dalla risposta calcolata (più di ${u})`,
 
     // Panoramica
     ejeRend: 'Prestazioni',
@@ -98,7 +102,7 @@
     // Prestazioni
     rendIntro1: (lado, lim, gb) => `Ogni prova avvia il lettore in un processo nuovo, apre uno dei PDF e disegna una pagina con il lato più lungo a ${lado} px.
       Se non ha finito entro ${lim}, viene interrotto; lo stesso se supera ${gb} GB di memoria.
-      Ogni round usa PDF appena scritti con un seme nuovo: il disegno e la difficoltà restano gli stessi, ma cambia come sono scritti. Riconoscere il file non serve: bisogna capirlo.`,
+      Ogni round usa PDF appena scritti con un seme nuovo: la difficoltà resta la stessa, ma cambiano il disegno (colori, forme, chiavi, rotazioni) e il modo in cui sono scritti, e il PDF non contiene il seme. Riconoscere il file non serve, e nemmeno copiare la risposta: bisogna capirlo.`,
     rendIntro2: '«Bene» conta le prove che il lettore finisce e disegna davvero bene. Finire senza errori non è lo stesso che disegnare bene: guarda <a href="#dibujos">cosa disegna ciascuno</a>.',
     leyDibujar: 'Tempo da quando il documento è aperto a quando la pagina è disegnata.',
     leyAbrir: 'Tempo finché il lettore sa quante pagine ha il documento.',
@@ -123,7 +127,7 @@
 
     // Come si misura
     metodo1: (maquina, lado, lim, gb) => `Su un ${maquina}. Ogni prova avvia il lettore in un processo nuovo, apre il PDF e disegna una pagina con il lato più lungo a ${lado} px. Se non ha finito entro ${lim}, viene interrotto, e si conserva ciò che si è fatto in tempo a misurare. Viene interrotto anche se supera ${gb} GB di memoria. Una prova alla volta, nient'altro in parallelo. Ingrandendo di più, tutto peggiora soltanto.`,
-    metodo2: (semilla, aparte) => `Ogni round usa PDF appena scritti con un seme nuovo, tenuto segreto finché non si pubblicano i risultati: quello di questo round è <code>${semilla}</code>${aparte ? ` (misurati a parte: ${aparte})` : ''}. Il disegno e la difficoltà non cambiano mai, ma cambiano i nomi, l'ordine, gli operatori e i numeri con cui è scritto. Mettere a punto un lettore su un seme specifico, o sul modo in cui <code>generar.py</code> scrive, è barare.`,
+    metodo2: (semilla, aparte) => `Ogni round usa PDF appena scritti con un seme nuovo, tenuto segreto finché non si pubblicano i risultati: quello di questo round è <code>${semilla}</code>${aparte ? ` (misurati a parte: ${aparte})` : ''}. La difficoltà non cambia mai, ma il seme cambia il disegno (colori, forme, finestre, chiavi, rotazioni) e anche i nomi, l'ordine, gli operatori e i numeri con cui è scritto. Il PDF non contiene il seme, solo un identificativo di round da cui non si può ricavare: senza leggere il file non si può calcolare la risposta. Mettere a punto un lettore su un seme specifico, sul modo in cui <code>generar.py</code> scrive o sul modo in cui <code>referencia.py</code> calcola le risposte, è barare.`,
     metodo3: enlace => `Un N/A significa che il lettore fallisce o disegna la pagina male. Le pagine di un solo colore si rilevano da sole; i disegni sbagliati si guardano a occhio e si annotano, con il motivo, in ${enlace}. Dove si può calcolare la risposta corretta, la colonna «Differenza» dà la differenza media per canale (da 0 a 255) rispetto a ciò che ogni lettore ha disegnato.`,
 
     // Stabilità
@@ -207,8 +211,8 @@
       oraculo: "Un insieme di Mandelbrot calcolato dal PDF stesso: una funzione PostScript senza loop con 10.000 iterazioni srotolate (oltre 410.000 operatori), valutata a ogni pixel, e tutto daccapo a ogni zoom.",
       firmamento: "L'oracolo incorniciato sulla sua cardioide, con una griglia di minuscole trappole che scattano solo dopo 400 iterazioni: qualsiasi orbita che ci cade dentro fugge a colori. Dentro il nero, appare un cielo di stelle da uno o due pixel. Chi riempie un blocco perché tutto il suo bordo tocca il tetto di iterazioni, invece di calcolare ogni pixel, finisce senza nemmeno una stella.",
       enigma: "Ogni pixel cifra le proprie coordinate con 100.000 round di una rete di Feistel, con una chiave diversa a ogni round: (x, y) → (y, (x + y² + k) mod 4093). Solo interi sotto 2^24, quindi la risposta è esatta anche in float32. Nessun ciclo da rilevare, nessun blocco ripetuto da srotolare, nessuna somiglianza tra vicini da interpolare: il disegno è rumore, e va calcolato fino all'ultimo bit. Un passo falso in un solo round e il pixel esce del colore sbagliato.",
-      guiones: "999 linee tratteggiate con trattini lunghi un milionesimo di punto: 10^13 trattini. Il rapporto tra trattino e spazio cambia da linea a linea e forma un disegno; dipingi le linee piene e il disegno sparisce.",
-      ovillo: "Un unico path riempito con 1.000.002 lati che attraversano la pagina da parte a parte e si tagliano a vicenda: 333.334 aghi molto più sottili di un pixel.",
+      guiones: "999 linee tratteggiate con trattini lunghi un milionesimo di punto: 10^13 trattini. Il rapporto tra trattino e spazio cambia da linea a linea e forma un disegno; dipingi le linee piene e il disegno sparisce. In un angolo, sopra a tutto, dei trattini grandi, da 1 a 5 px, devono cadere al loro posto: dipingere solo la proporzione di trattino non basta.",
+      ovillo: "Un unico path riempito con 1.000.002 lati che attraversano la pagina da parte a parte e si tagliano a vicenda: 333.334 aghi molto più sottili di un pixel. In due angoli ci sono due quadrati testimone di strisce di un pixel: uno di strisce che si toccano, che deve uscire pieno, e uno con una colonna sì e una no. Chi stima la copertura senza guardare dove cadono gli aghi li sbaglia.",
       cebolla: "100.000 clip circolari in fila, senza `q` né `Q` in mezzo: il clip è l'intersezione di tutti i precedenti. Dopo ciascuno la pagina intera viene dipinta di un altro colore, che atterra solo su ciò che resta. Tieni una maschera per clip e ti servono terabyte; reintersecale tutte a ogni riempimento e sono 10^10 test. Porta i fazzoletti.",
       helipuerto: "Nato da un vero progetto di eliporto esportato da AutoCAD: le aree riempite sono disegnate come 22 milioni di punti sparsi, ognuno un tratto di lunghezza zero (`x y m x y l S`) con un cap tondo, che per la specifica dipinge un disco. Chi salta il tratto di lunghezza zero lascia la pagina in bianco; il resto è rasterizzare milioni di puntini senza morire nel tentativo.",
     },
@@ -257,7 +261,7 @@
         + "3. `python3 medir/arena.py medir` misura (`--help` per scegliere lettori e PDF) e salva i risultati in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` esegue un round completo con un seme nuovo. `python3 medir/arena.py web` rigenera i dati del sito (in `docs/`) e `python3 medir/arena.py tabla`, il riepilogo del README.\n\n"
         + "**Come si misura ogni lettore.** Ciascuno ha un adattatore in `medir/adaptadores/` che chiama direttamente la sua libreria. I lettori vivono in `lectores/`, fuori da git.\n\n"
-        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motore fatto in casa in C11 (senza MuPDF né PDFium), che compiliamo dal suo codice. Il nome allude alla legge di Goodhart: nasce con l'intento di superare questo benchmark. Ha una scorciatoia per ogni mostro che legge la geometria e i colori dal PDF stesso (non riconosce il seme né il nome del file), ne verifica la forma e, se non combacia, ripiega su un interprete generale completo. Per superare le difese anti-trucco dell'arena (seme, testimoni, Fedeltà, oracolo di conformità per costruzione) non gli resta che disegnare davvero. Approssima le curve, i glifi non incorporati e la copertura subpixel. Disegna con tutti i core.\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motore proprio in C11 (senza MuPDF né PDFium), che compiliamo dal suo codice. Il nome allude alla legge di Goodhart: nasce con l'intenzione di superare questo benchmark. Ha un percorso rapido per ogni mostro che legge la geometria e i colori dal PDF stesso, ne verifica la forma e, se non torna, ripiega su un interprete generale. Diversi di quei percorsi copiavano il modello con cui `referencia.py` calcola la risposta (la copertura del gomitolo, il tono dei trattini, il campionamento 4×4 della cipolla, dell'eliporto e di babel) o riconoscevano i modelli PostScript dell'oracolo, del firmamento e dell'Enigma; dall'irrobustimento del 21-12-2026 (disegno che dipende dal seme, seme nascosto, testimoni e riferimenti più fini) non tornano più, e il suo interprete generale non disegna quei mostri. Approssima le curve, i glifi non incorporati e la copertura sub-pixel. Disegna con tutti i core.\n"
         + "- **PDFium e Xpdf**: binari ufficiali ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf non ha una libreria: ogni passo è un processo nuovo (`pdfinfo` per aprire e `pdftoppm` per ogni pagina), che riapre il documento daccapo.\n"
         + "- **MuPDF e Ghostscript**: compilati dal sorgente. Ghostscript disegna con antialiasing (`-dGraphicsAlphaBits=4`), come fanno i visualizzatori.\n"
         + "- **SumatraPDF**: esiste solo per Windows. Misuriamo il suo motore, la copia modificata di MuPDF nel suo repository, compilata su macOS e con gli stessi passi che l'app compie all'apertura (misurando ogni pagina, più l'indice) e al disegno (estraendo prima il testo e i link). La sua finestra, la sua cache e i font di Windows non sono inclusi.\n"
@@ -434,6 +438,25 @@
       imagen_inline: "Immagine inline BI/ID/EI.",
       form_xobject: "Form XObject invocato con Do.",
       patron_teselado: "Pattern di tiling (PatternType 1).",
+      union_inglete: "Tratto spesso con giunzione a spigolo vivo (0 j): solo la punta dello spigolo copre il centro.",
+      ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un disegno su un altro colore.",
+      jpeg_progresivo: "Immagine DCTDecode progressiva (SOF2, grigio, DC ad approssimazioni successive).",
+      fondo_patron: "/Background di una sfumatura assiale senza /Extend usata come motivo.",
+      imagen_smask: "Immagine con la propria maschera morbida (/SMask dell'immagine).",
+      imagen_mask_color: "Immagine con maschera a chiave di colore (/Mask [min max ...]).",
+      grupo_knockout: "Gruppo di trasparenza isolato con knockout (/K true).",
+      grupo_no_aislado: "Gruppo non isolato con Multiply dentro (si fonde con ciò che sta sotto).",
+      smask_bc: "Maschera morbida di luminanza con sfondo /BC bianco.",
+      smask_tr: "Maschera morbida con funzione di trasferimento /TR (inverte).",
+      fuente_estandar: "Font standard non incorporato (Helvetica-Bold): metriche e glifi propri.",
+      type0_cmap: "Font /Type0 con un CMap incorporato (spazio di codici misto).",
+      identity_v: "Font /Type0 in scrittura verticale (Identity-V, DW2 predefinito).",
+      texto_recorte: "Testo in modalità di ritaglio (7 Tr) con un font incorporato.",
+      ocmd: "Contenuto opzionale con dizionari di appartenenza (OCMD, /AnyOn e /AllOn).",
+      cropbox: "Pagina con /CropBox più piccola della /MediaBox e decentrata.",
+      bx_ex: "Operatori sconosciuti dentro BX/EX (si ignorano).",
+      cifrado_rc4: "PDF cifrato con RC4 a 128 bit (/V 2 /R 3, password utente vuota).",
+      cifrado_aes: "PDF cifrato con AES-128 (/V 4 /R 4, /AESV2, password utente vuota).",
     },
 
     subpruebas: {

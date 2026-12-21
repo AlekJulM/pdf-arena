@@ -63,6 +63,10 @@
     motivoCodigo: c => `Se termine avec le code ${c}`,
     motivoTestigoGiga: d => `La marge et les pièces unies posées sur l'image ne sortent pas dans leurs couleurs : il ne dessine pas la page telle qu'elle est (différence moyenne ${d} dans la pire zone)`,
     motivoTestigoAbismo: (bien, tot) => `Les tirets du plus grand bloc ne sont pas à leur place (corrects dans ${bien} tronçons sur ${tot}) : il ignore le motif de tirets ou tord les côtés`,
+    motivoTestigoOvilloMacizo: c => `Un carré entièrement rempli de bandes d'un pixel qui se touchent ne sort pas plein (couverture ${c}) : il ne remplit pas le path comme un tout`,
+    motivoTestigoOvilloRayado: c => `Un carré de bandes d'un pixel, une colonne sur deux, sort plus clair (couverture ${c}) : il estime la couverture sans regarder où tombent les aiguilles`,
+    motivoTestigoGuiones: p => `Les grands tirets du coin ne sont pas à leur place (corrects dans ${p} % des colonnes de la pire bande) : il ne dessine pas le motif de tirets, seulement sa proportion`,
+    motivoLejosRef: (d, u) => `Dessine autre chose : s'écarte en moyenne de ${d} de la réponse calculée (plus de ${u})`,
 
     // Vue d'ensemble
     ejeRend: 'Performance',
@@ -98,7 +102,7 @@
     // Performance
     rendIntro1: (lado, lim, gb) => `Chaque test démarre le lecteur dans un processus neuf, ouvre l'un des PDF et dessine une page avec son plus grand côté à ${lado} px.
       S'il n'a pas fini en ${lim}, il se fait couper ; pareil s'il dépasse ${gb} Go de mémoire.
-      Chaque manche utilise des PDF fraîchement écrits avec une nouvelle graine : l'image et la difficulté restent les mêmes, mais la façon dont ils sont écrits change. Reconnaître le fichier ne sert à rien : il faut le comprendre.`,
+      Chaque manche utilise des PDF fraîchement écrits avec une nouvelle graine : la difficulté reste la même, mais l'image (couleurs, formes, clés, rotations) et la façon dont ils sont écrits changent, et le PDF ne contient pas la graine. Reconnaître le fichier ne sert à rien, recopier la réponse non plus : il faut le comprendre.`,
     rendIntro2: '« Bon » compte les tests que le lecteur finit et dessine réellement bien. Finir sans erreur n\'est pas la même chose que dessiner juste : regardez <a href="#dibujos">ce que chacun dessine</a>.',
     leyDibujar: 'Temps entre le document ouvert et la page dessinée.',
     leyAbrir: 'Temps jusqu\'à ce que le lecteur sache combien de pages a le document.',
@@ -123,7 +127,7 @@
 
     // Comment on mesure
     metodo1: (maquina, lado, lim, gb) => `Sur un ${maquina}. Chaque test démarre le lecteur dans un processus neuf, ouvre le PDF et dessine une page avec son plus grand côté à ${lado} px. S'il n'a pas fini en ${lim}, il se fait couper, et ce qui a eu le temps d'être mesuré est conservé. Il se fait aussi couper s'il dépasse ${gb} Go de mémoire. Un test à la fois, rien d'autre en parallèle. Avec plus de zoom, tout ne fait qu'empirer.`,
-    metodo2: (semilla, aparte) => `Chaque manche utilise des PDF fraîchement écrits avec une nouvelle graine, gardée secrète jusqu'à la publication des résultats : celle de cette manche est <code>${semilla}</code>${aparte ? ` (mesurés à part : ${aparte})` : ''}. L'image et la difficulté ne changent jamais, mais les noms, l'ordre, les opérateurs et les nombres avec lesquels c'est écrit, si. Régler un lecteur sur une graine précise, ou sur la façon dont <code>generar.py</code> écrit, c'est tricher.`,
+    metodo2: (semilla, aparte) => `Chaque manche utilise des PDF fraîchement écrits avec une nouvelle graine, gardée secrète jusqu'à la publication des résultats : celle de cette manche est <code>${semilla}</code>${aparte ? ` (mesurés à part : ${aparte})` : ''}. La difficulté ne change jamais, mais la graine change l'image (couleurs, formes, fenêtres, clés, rotations) ainsi que les noms, l'ordre, les opérateurs et les nombres avec lesquels c'est écrit. Le PDF ne contient pas la graine, seulement un identifiant de manche dont on ne peut pas la tirer : impossible de calculer la réponse sans lire le fichier. Régler un lecteur sur une graine précise, sur la façon dont <code>generar.py</code> écrit ou sur la façon dont <code>referencia.py</code> calcule les réponses, c'est tricher.`,
     metodo3: enlace => `Un N/A signifie que le lecteur échoue ou dessine la page de travers. Les pages d'une seule couleur sont détectées automatiquement ; les dessins fautifs sont vérifiés à l'œil et consignés, avec le motif, dans ${enlace}. Là où la bonne réponse se calcule, la colonne « Différence » donne la différence moyenne par canal (de 0 à 255) avec ce que chaque lecteur a dessiné.`,
 
     // Stabilité
@@ -207,8 +211,8 @@
       oraculo: "Un ensemble de Mandelbrot calculé par le PDF lui-même : une fonction PostScript sans boucle avec 10 000 itérations déroulées (plus de 410 000 opérateurs), évaluée à chaque pixel, et de nouveau à chaque zoom.",
       firmamento: "L'oracle cadré sur sa cardioïde, avec une grille de pièges minuscules qui ne se déclenchent qu'après 400 itérations : toute orbite qui tombe dans l'un s'échappe en couleur. Dans le noir, un ciel d'étoiles d'un ou deux pixels apparaît. Quiconque remplit un bloc parce que tout son bord atteint le plafond d'itérations, au lieu de calculer chaque pixel, se retrouve sans la moindre étoile.",
       enigma: "Chaque pixel chiffre ses propres coordonnées avec 100 000 tours d'un réseau de Feistel, avec une clé différente à chaque tour : (x, y) → (y, (x + y² + k) mod 4093). Rien que des entiers sous 2^24, donc la réponse est exacte même en float32. Aucun cycle à détecter, aucun bloc répété à enrouler, aucune ressemblance entre voisins à interpoler : l'image est du bruit, et il faut calculer jusqu'au dernier bit. Un faux pas dans un tour et le pixel sort de la mauvaise couleur.",
-      guiones: "999 lignes en tirets avec des tirets longs d'un millionième de point : 10^13 tirets. Le rapport tiret/espace change de ligne en ligne et forme une image ; peignez les lignes en continu et l'image disparaît.",
-      ovillo: "Un seul chemin rempli avec 1 000 002 arêtes qui traversent la page de part en part et se tranchent les unes les autres : 333 334 aiguilles bien plus fines qu'un pixel.",
+      guiones: "999 lignes en tirets avec des tirets longs d'un millionième de point : 10^13 tirets. Le rapport tiret/espace change de ligne en ligne et forme une image ; peignez les lignes en continu et l'image disparaît. Dans un coin, par-dessus tout, de grands tirets de 1 à 5 px doivent tomber à leur place : peindre seulement la proportion de tiret ne suffit pas.",
+      ovillo: "Un seul chemin rempli avec 1 000 002 arêtes qui traversent la page de part en part et se tranchent les unes les autres : 333 334 aiguilles bien plus fines qu'un pixel. Deux coins portent deux carrés témoins de bandes d'un pixel : l'un de bandes qui se touchent, qui doit sortir plein, l'autre avec une colonne sur deux. Qui estime la couverture sans regarder où tombent les aiguilles les rate.",
       cebolla: "100 000 rognages circulaires à la suite, sans aucun `q` ni `Q` entre eux : le rognage est l'intersection de tous les précédents. Après chacun, toute la page est peinte d'une autre couleur, qui n'atterrit que sur ce qui reste. Gardez un masque par rognage et il vous faut des téraoctets ; ré-intersectez-les tous à chaque remplissage et ça fait 10^10 tests. Prévoyez des mouchoirs.",
       helipuerto: "Né d'un vrai plan d'hélistation exporté depuis AutoCAD : les zones remplies sont dessinées comme 22 millions de points épars, chacun un trait de longueur nulle (`x y m x y l S`) avec un bout rond, qui selon la spec peint un disque. Quiconque saute le trait de longueur nulle laisse la page blanche ; le reste, c'est rastériser des millions de petits points sans y laisser sa peau.",
     },
@@ -257,7 +261,7 @@
         + "3. `python3 medir/arena.py medir` mesure (`--help` pour choisir lecteurs et PDF) et enregistre les résultats dans `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` lance une manche complète avec une nouvelle graine. `python3 medir/arena.py web` régénère les données du site (dans `docs/`) et `python3 medir/arena.py tabla`, le résumé du README.\n\n"
         + "**Comment chaque lecteur est mesuré.** Chacun a un adaptateur dans `medir/adaptadores/` qui appelle directement sa bibliothèque. Les lecteurs vivent dans `lectores/`, hors de git.\n\n"
-        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)** : moteur maison en C11 (sans MuPDF ni PDFium), que nous compilons depuis son code. Le nom renvoie à la loi de Goodhart : il naît pour passer ce benchmark. Il a un raccourci par monstre qui lit la géométrie et les couleurs du PDF lui-même (il ne reconnaît ni la graine ni le nom du fichier), vérifie sa forme et, si ça ne colle pas, retombe sur un interpréteur général complet. Pour franchir les défenses anti-triche de l'arène (graine, témoins, Fidélité, oracle de conformité par construction), il n'a d'autre choix que de dessiner pour de vrai. Il approxime les courbes, les glyphes non incorporés et la couverture sous-pixel. Il dessine avec tous les cœurs.\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)** : moteur maison en C11 (sans MuPDF ni PDFium), que nous compilons depuis son code. Son nom renvoie à la loi de Goodhart : il est né pour réussir ce benchmark. Il a un chemin rapide par monstre qui lit la géométrie et les couleurs dans le PDF lui-même, vérifie sa forme et, si elle ne colle pas, retombe sur un interpréteur général. Plusieurs de ces chemins recopiaient le modèle avec lequel `referencia.py` calcule la réponse (la couverture de l'écheveau, le ton des tirets, l'échantillonnage 4×4 de l'oignon, de l'héliport et de babel) ou reconnaissaient les gabarits PostScript de l'oracle, du firmament et de l'Enigma ; depuis le durcissement du 21-12-2026 (image qui dépend de la graine, graine cachée, témoins et références plus fines), ils ne collent plus, et son interpréteur général ne dessine pas ces monstres. Il approxime les courbes, les glyphes non incorporés et la couverture sous-pixel. Il dessine avec tous les cœurs.\n"
         + "- **PDFium et Xpdf** : binaires officiels ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf n'a pas de bibliothèque : chaque étape est un processus neuf (`pdfinfo` pour ouvrir et `pdftoppm` pour chaque page), qui rouvre le document de A à Z.\n"
         + "- **MuPDF et Ghostscript** : compilés depuis les sources. Ghostscript dessine avec anticrénelage (`-dGraphicsAlphaBits=4`), comme le font les visionneurs.\n"
         + "- **SumatraPDF** : n'existe que pour Windows. On mesure son moteur, la copie modifiée de MuPDF dans son dépôt, compilée sur macOS et avec les mêmes étapes que l'appli à l'ouverture (mesurer chaque page, plus le sommaire) et au dessin (extraire d'abord le texte et les liens). Sa fenêtre, son cache et les polices Windows ne sont pas comptés.\n"
@@ -434,6 +438,25 @@
       imagen_inline: "Image en ligne BI/ID/EI.",
       form_xobject: "Form XObject invoqué avec Do.",
       patron_teselado: "Motif de pavage (PatternType 1).",
+      union_inglete: "Trait épais avec jointure en onglet (0 j) : seule la pointe de l'onglet couvre le centre.",
+      ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) avec un dessin sur une autre couleur.",
+      jpeg_progresivo: "Image DCTDecode progressive (SOF2, gris, DC par approximations successives).",
+      fondo_patron: "/Background d'un dégradé axial sans /Extend utilisé comme motif.",
+      imagen_smask: "Image avec son propre masque doux (/SMask d'image).",
+      imagen_mask_color: "Image avec masque par clé de couleur (/Mask [min max ...]).",
+      grupo_knockout: "Groupe de transparence isolé avec knockout (/K true).",
+      grupo_no_aislado: "Groupe non isolé avec Multiply dedans (il se fond avec ce qui est dessous).",
+      smask_bc: "Masque doux de luminance avec fond /BC blanc.",
+      smask_tr: "Masque doux avec fonction de transfert /TR (qui inverse).",
+      fuente_estandar: "Police standard non incorporée (Helvetica-Bold) : ses propres métriques et glyphes.",
+      type0_cmap: "Police /Type0 avec un CMap incorporé (espace de codes mixte).",
+      identity_v: "Police /Type0 en écriture verticale (Identity-V, DW2 par défaut).",
+      texto_recorte: "Texte en mode découpe (7 Tr) avec une police incorporée.",
+      ocmd: "Contenu optionnel avec dictionnaires d'appartenance (OCMD, /AnyOn et /AllOn).",
+      cropbox: "Page avec une /CropBox plus petite que la /MediaBox et décentrée.",
+      bx_ex: "Opérateurs inconnus dans BX/EX (ignorés).",
+      cifrado_rc4: "PDF chiffré en RC4 128 bits (/V 2 /R 3, mot de passe utilisateur vide).",
+      cifrado_aes: "PDF chiffré en AES-128 (/V 4 /R 4, /AESV2, mot de passe utilisateur vide).",
     },
 
     subpruebas: {

@@ -17,6 +17,16 @@ window.ARENA_CONFORMIDAD = {
    ]
   },
   {
+   "id": "union_inglete",
+   "categoria": "base",
+   "desc": "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.",
+   "objetivo": [
+    60,
+    40,
+    160
+   ]
+  },
+  {
    "id": "filtro_asciihex",
    "categoria": "filtro",
    "desc": "Contenido comprimido con ASCIIHexDecode.",
@@ -87,6 +97,26 @@ window.ARENA_CONFORMIDAD = {
    ]
   },
   {
+   "id": "ccitt_g3",
+   "categoria": "filtro",
+   "desc": "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.",
+   "objetivo": [
+    85,
+    147,
+    181
+   ]
+  },
+  {
+   "id": "jpeg_progresivo",
+   "categoria": "filtro",
+   "desc": "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).",
+   "objetivo": [
+    78,
+    78,
+    78
+   ]
+  },
+  {
    "id": "color_separation",
    "categoria": "color",
    "desc": "Espacio /Separation con alternativa DeviceRGB.",
@@ -154,6 +184,16 @@ window.ARENA_CONFORMIDAD = {
     120,
     200,
     90
+   ]
+  },
+  {
+   "id": "fondo_patron",
+   "categoria": "sombreado",
+   "desc": "/Background de un sombreado axial sin /Extend usado como patrón.",
+   "objetivo": [
+    200,
+    120,
+    40
    ]
   },
   {
@@ -247,6 +287,66 @@ window.ARENA_CONFORMIDAD = {
    ]
   },
   {
+   "id": "imagen_smask",
+   "categoria": "transparencia",
+   "desc": "Imagen con máscara suave propia (/SMask de imagen).",
+   "objetivo": [
+    135,
+    120,
+    120
+   ]
+  },
+  {
+   "id": "imagen_mask_color",
+   "categoria": "transparencia",
+   "desc": "Imagen con máscara por clave de color (/Mask [min max ...]).",
+   "objetivo": [
+    125,
+    35,
+    130
+   ]
+  },
+  {
+   "id": "grupo_knockout",
+   "categoria": "transparencia",
+   "desc": "Grupo de transparencia aislado con knockout (/K true).",
+   "objetivo": [
+    0,
+    100,
+    128
+   ]
+  },
+  {
+   "id": "grupo_no_aislado",
+   "categoria": "transparencia",
+   "desc": "Grupo no aislado con Multiply dentro (se funde con lo de debajo).",
+   "objetivo": [
+    94,
+    155,
+    59
+   ]
+  },
+  {
+   "id": "smask_bc",
+   "categoria": "transparencia",
+   "desc": "Máscara suave de luminancia con fondo /BC blanco.",
+   "objetivo": [
+    120,
+    120,
+    130
+   ]
+  },
+  {
+   "id": "smask_tr",
+   "categoria": "transparencia",
+   "desc": "Máscara suave con función de transferencia /TR (invierte).",
+   "objetivo": [
+    174,
+    166,
+    81
+   ]
+  },
+  {
    "id": "fuente_type3",
    "categoria": "fuente",
    "desc": "Fuente Type3 (glifo con procedimiento propio).",
@@ -297,6 +397,46 @@ window.ARENA_CONFORMIDAD = {
    ]
   },
   {
+   "id": "fuente_estandar",
+   "categoria": "fuente",
+   "desc": "Fuente estándar sin incrustar (Helvetica-Bold): métricas y glifos propios.",
+   "objetivo": [
+    240,
+    200,
+    40
+   ]
+  },
+  {
+   "id": "type0_cmap",
+   "categoria": "fuente",
+   "desc": "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).",
+   "objetivo": [
+    200,
+    80,
+    120
+   ]
+  },
+  {
+   "id": "identity_v",
+   "categoria": "fuente",
+   "desc": "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).",
+   "objetivo": [
+    30,
+    70,
+    150
+   ]
+  },
+  {
+   "id": "texto_recorte",
+   "categoria": "fuente",
+   "desc": "Texto en modo de recorte (7 Tr) con una fuente embebida.",
+   "objetivo": [
+    135,
+    120,
+    120
+   ]
+  },
+  {
    "id": "capa_oculta",
    "categoria": "capas",
    "desc": "Contenido opcional (OCG) con una capa marcada OFF.",
@@ -304,6 +444,16 @@ window.ARENA_CONFORMIDAD = {
     220,
     40,
     40
+   ]
+  },
+  {
+   "id": "ocmd",
+   "categoria": "capas",
+   "desc": "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).",
+   "objetivo": [
+    40,
+    180,
+    120
    ]
   },
   {
@@ -334,6 +484,46 @@ window.ARENA_CONFORMIDAD = {
     60,
     60,
     200
+   ]
+  },
+  {
+   "id": "cropbox",
+   "categoria": "estructura",
+   "desc": "Página con /CropBox menor que la /MediaBox y descentrada.",
+   "objetivo": [
+    20,
+    120,
+    220
+   ]
+  },
+  {
+   "id": "bx_ex",
+   "categoria": "estructura",
+   "desc": "Operadores desconocidos dentro de BX/EX (se ignoran).",
+   "objetivo": [
+    70,
+    170,
+    90
+   ]
+  },
+  {
+   "id": "cifrado_rc4",
+   "categoria": "estructura",
+   "desc": "PDF cifrado con RC4 de 128 bits (/V 2 /R 3, contraseña de usuario vacía).",
+   "objetivo": [
+    210,
+    80,
+    140
+   ]
+  },
+  {
+   "id": "cifrado_aes",
+   "categoria": "estructura",
+   "desc": "PDF cifrado con AES-128 (/V 4 /R 4, /AESV2, contraseña de usuario vacía).",
+   "objetivo": [
+    90,
+    200,
+    210
    ]
   }
  ],
@@ -560,6 +750,15 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
+    ]
+   },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.0,
@@ -623,6 +822,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.4,
+    "medio": [
+     84,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -684,6 +901,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -767,6 +993,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     135,
+     120,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 63.7,
+    "medio": [
+     64,
+     163,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     94,
+     155,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     173,
+     165,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -812,6 +1092,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -819,6 +1135,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -847,6 +1172,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "mupdf": {
@@ -857,6 +1218,15 @@ window.ARENA_CONFORMIDAD = {
      127,
      127,
      127
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     59,
+     39,
+     159
     ]
    },
    "filtro_asciihex": {
@@ -922,6 +1292,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.3,
@@ -983,6 +1371,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      199,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -1066,6 +1463,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -1111,6 +1562,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -1118,6 +1605,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -1146,6 +1642,42 @@ window.ARENA_CONFORMIDAD = {
      59,
      199
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     19,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     70,
+     170,
+     89
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "asscii": {
@@ -1156,6 +1688,15 @@ window.ARENA_CONFORMIDAD = {
      131,
      131,
      131
+    ]
+   },
+   "union_inglete": {
+    "clase": "mal",
+    "dif": 132.2,
+    "medio": [
+     210,
+     210,
+     84
     ]
    },
    "filtro_asciihex": {
@@ -1221,6 +1762,24 @@ window.ARENA_CONFORMIDAD = {
      97
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.7,
+    "medio": [
+     86,
+     150,
+     180
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 2.6,
+    "medio": [
+     75,
+     75,
+     75
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 11.6,
@@ -1282,6 +1841,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      201,
      78
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.5,
+    "medio": [
+     64,
+     64,
+     189
     ]
    },
    "sombra_type1": {
@@ -1365,6 +1933,48 @@ window.ARENA_CONFORMIDAD = {
      120
     ]
    },
+   "imagen_smask": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "imagen_mask_color": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_knockout": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 83.8,
+    "medio": [
+     81,
+     209,
+     243
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 11.9,
+    "medio": [
+     135,
+     134,
+     137
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 4.7,
+    "medio": [
+     168,
+     161,
+     78
+    ]
+   },
    "fuente_type3": {
     "clase": "mal",
     "dif": 141.7,
@@ -1410,6 +2020,38 @@ window.ARENA_CONFORMIDAD = {
      255
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 153.5,
+    "medio": [
+     64,
+     64,
+     189
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 138.2,
+    "medio": [
+     248,
+     248,
+     132
+    ]
+   },
+   "texto_recorte": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "capa_oculta": {
     "clase": "mal",
     "dif": 21.5,
@@ -1417,6 +2059,15 @@ window.ARENA_CONFORMIDAD = {
      231,
      67,
      67
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 112.8,
+    "medio": [
+     235,
+     71,
+     155
     ]
    },
    "imagen_inline": {
@@ -1445,6 +2096,38 @@ window.ARENA_CONFORMIDAD = {
      64,
      189
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 11.4,
+    "medio": [
+     0,
+     123,
+     231
+    ]
+   },
+   "bx_ex": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 11.8,
+    "medio": [
+     198,
+     74,
+     158
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 7.4,
+    "medio": [
+     78,
+     200,
+     200
+    ]
    }
   },
   "sumatrapdf": {
@@ -1455,6 +2138,15 @@ window.ARENA_CONFORMIDAD = {
      127,
      127,
      127
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     59,
+     39,
+     159
     ]
    },
    "filtro_asciihex": {
@@ -1520,6 +2212,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.3,
@@ -1581,6 +2291,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      199,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -1664,6 +2383,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -1709,6 +2482,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -1716,6 +2525,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -1744,6 +2562,42 @@ window.ARENA_CONFORMIDAD = {
      59,
      199
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     19,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     70,
+     170,
+     89
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "pdfjs": {
@@ -1754,6 +2608,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -1819,6 +2682,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "mal",
+    "dif": 59.0,
+    "medio": [
+     20,
+     200,
+     240
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -1880,6 +2761,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -1963,6 +2853,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     0,
+     100,
+     127
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -2008,6 +2952,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.1,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -2015,6 +2995,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -2043,6 +3032,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "pdfkit": {
@@ -2053,6 +3078,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -2118,6 +3152,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     84,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -2179,6 +3231,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -2262,6 +3323,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     173,
+     165,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -2307,6 +3422,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -2314,6 +3465,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -2342,6 +3502,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "poppler": {
@@ -2352,6 +3548,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -2417,6 +3622,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -2478,6 +3701,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -2561,6 +3793,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     135,
+     120,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     94,
+     155,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -2606,6 +3892,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -2613,6 +3935,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -2641,6 +3972,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "ghostscript": {
@@ -2651,6 +4018,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -2716,6 +4092,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -2777,6 +4171,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -2860,6 +4263,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     0,
+     100,
+     127
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -2905,6 +4362,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 2.9,
+    "medio": [
+     139,
+     122,
+     117
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -2912,6 +4405,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -2940,6 +4442,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "xpdf": {
@@ -2950,6 +4488,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -3013,6 +4560,24 @@ window.ARENA_CONFORMIDAD = {
      100,
      100,
      100
+    ]
+   },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
     ]
    },
    "color_separation": {
@@ -3078,6 +4643,15 @@ window.ARENA_CONFORMIDAD = {
      90
     ]
    },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
+    ]
+   },
    "sombra_type1": {
     "clase": "bien",
     "dif": 0.0,
@@ -3159,6 +4733,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     135,
+     120,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     0,
+     100,
+     127
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     94,
+     155,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -3204,6 +4832,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -3211,6 +4875,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -3239,6 +4912,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "puntillista": {
@@ -3249,6 +4958,15 @@ window.ARENA_CONFORMIDAD = {
      127,
      127,
      127
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     59,
+     39,
+     159
     ]
    },
    "filtro_asciihex": {
@@ -3314,6 +5032,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.3,
@@ -3375,6 +5111,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      199,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -3458,6 +5203,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -3503,6 +5302,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -3510,6 +5345,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -3538,6 +5382,42 @@ window.ARENA_CONFORMIDAD = {
      59,
      199
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     19,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     70,
+     170,
+     89
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "laminapdf": {
@@ -3548,6 +5428,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -3613,6 +5502,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     84,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -3674,6 +5581,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -3757,6 +5673,60 @@ window.ARENA_CONFORMIDAD = {
      126
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     135,
+     120,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 15.4,
+    "medio": [
+     127,
+     77,
+     127
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     0,
+     100,
+     126
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     173,
+     165,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "mal",
     "dif": 81.2,
@@ -3802,6 +5772,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -3809,6 +5815,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -3837,6 +5852,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "kret-pdf-engine": {
@@ -3847,6 +5898,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -3912,6 +5972,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -3973,6 +6051,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -4056,6 +6143,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 15.6,
+    "medio": [
+     127,
+     77,
+     128
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -4101,6 +6242,42 @@ window.ARENA_CONFORMIDAD = {
      244
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 116.1,
+    "medio": [
+     252,
+     247,
+     249
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 122.4,
+    "medio": [
+     233,
+     225,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "mal",
     "dif": 158.3,
@@ -4108,6 +6285,15 @@ window.ARENA_CONFORMIDAD = {
      0,
      0,
      255
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -4136,6 +6322,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "mal",
+    "dif": 90.0,
+    "medio": [
+     200,
+     60,
+     60
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "boquitapdf": {
@@ -4146,6 +6368,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "mal",
+    "dif": 146.7,
+    "medio": [
+     220,
+     220,
+     60
     ]
    },
    "filtro_asciihex": {
@@ -4211,6 +6442,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "mal",
+    "dif": 177.0,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -4272,6 +6521,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -4355,6 +6613,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     240,
+     180,
+     20
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "mal",
+    "dif": 83.3,
+    "medio": [
+     200,
+     40,
+     40
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.0,
+    "medio": [
+     86,
+     94,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -4400,6 +6712,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 160.0,
+    "medio": [
+     30,
+     90,
+     200
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -4407,6 +6755,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -4435,6 +6792,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "kriptapdf": {
@@ -4445,6 +6838,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -4510,6 +6912,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -4571,6 +6991,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -4654,6 +7083,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 15.6,
+    "medio": [
+     127,
+     77,
+     128
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -4699,6 +7182,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -4706,6 +7225,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -4733,6 +7261,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      60,
      200
+    ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "mal",
+    "dif": 90.0,
+    "medio": [
+     200,
+     60,
+     60
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
     ]
    }
   },
@@ -4746,6 +7310,15 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     59,
+     39,
+     159
+    ]
+   },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.7,
@@ -4809,6 +7382,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.3,
@@ -4870,6 +7461,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      199,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -4953,6 +7553,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -4998,6 +7652,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "mal",
     "dif": 158.3,
@@ -5005,6 +7695,15 @@ window.ARENA_CONFORMIDAD = {
      0,
      0,
      255
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -5032,6 +7731,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      60,
      200
+    ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     19,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     70,
+     170,
+     89
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
     ]
    }
   },
@@ -5045,6 +7780,15 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     59,
+     39,
+     159
+    ]
+   },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.7,
@@ -5108,6 +7852,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.3,
@@ -5169,6 +7931,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      199,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     199,
+     120,
+     39
     ]
    },
    "sombra_type1": {
@@ -5252,6 +8023,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 77.0,
+    "medio": [
+     84,
+     92,
+     148
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -5297,6 +8122,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -5304,6 +8165,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -5332,6 +8202,42 @@ window.ARENA_CONFORMIDAD = {
      59,
      199
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     19,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     70,
+     170,
+     89
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "churro": {
@@ -5342,6 +8248,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -5387,6 +8302,20 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "filtro_dct": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "ccitt_g3": {
+    "clase": "mal",
+    "dif": 59.0,
+    "medio": [
+     20,
+     200,
+     240
+    ]
+   },
+   "jpeg_progresivo": {
     "clase": "sin_salida",
     "dif": null,
     "medio": null
@@ -5454,6 +8383,15 @@ window.ARENA_CONFORMIDAD = {
      0
     ]
    },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
+    ]
+   },
    "sombra_type1": {
     "clase": "bien",
     "dif": 0.0,
@@ -5523,6 +8461,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     240,
+     180,
+     20
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "mal",
+    "dif": 83.3,
+    "medio": [
+     200,
+     40,
+     40
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.0,
+    "medio": [
+     86,
+     94,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "mal",
     "dif": 117.4,
@@ -5568,6 +8560,42 @@ window.ARENA_CONFORMIDAD = {
      215
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 78.3,
+    "medio": [
+     137,
+     146,
+     118
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 87.5,
+    "medio": [
+     239,
+     206,
+     217
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "mal",
     "dif": 158.3,
@@ -5575,6 +8603,15 @@ window.ARENA_CONFORMIDAD = {
      0,
      0,
      255
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -5603,6 +8640,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "mal",
+    "dif": 72.9,
+    "medio": [
+     116,
+     155,
+     132
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "anacleto": {
@@ -5615,6 +8688,15 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
+    ]
+   },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.0,
@@ -5678,6 +8760,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -5739,6 +8839,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -5822,6 +8931,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 63.3,
+    "medio": [
+     63,
+     163,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "mal",
+    "dif": 83.3,
+    "medio": [
+     200,
+     40,
+     40
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.0,
+    "medio": [
+     86,
+     94,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -5867,6 +9030,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -5874,6 +9073,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -5902,6 +9110,34 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   },
   "pdfinitivo": {
@@ -5914,6 +9150,15 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
+    ]
+   },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.0,
@@ -5977,6 +9222,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "mal",
+    "dif": 50.0,
+    "medio": [
+     128,
+     128,
+     128
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -6038,6 +9301,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -6121,6 +9393,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -6166,6 +9492,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -6173,6 +9535,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -6201,6 +9572,34 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   },
   "darkline": {
@@ -6211,6 +9610,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -6274,6 +9682,24 @@ window.ARENA_CONFORMIDAD = {
      100,
      100,
      100
+    ]
+   },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
     ]
    },
    "color_separation": {
@@ -6337,6 +9763,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -6420,6 +9855,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     173,
+     165,
+     82
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -6465,6 +9954,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -6472,6 +9997,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -6500,6 +10034,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "onlyoffice": {
@@ -6510,6 +10080,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -6575,6 +10154,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 12.6,
+    "medio": [
+     85,
+     166,
+     199
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -6636,6 +10233,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -6719,6 +10325,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 15.1,
+    "medio": [
+     126,
+     77,
+     128
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 62.7,
+    "medio": [
+     63,
+     162,
+     65
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "mal",
+    "dif": 83.3,
+    "medio": [
+     200,
+     40,
+     40
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.7,
+    "medio": [
+     85,
+     93,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -6764,6 +10424,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -6771,6 +10467,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -6799,6 +10504,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "galgo": {
@@ -6809,6 +10550,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -6846,6 +10596,16 @@ window.ARENA_CONFORMIDAD = {
     "medio": null
    },
    "filtro_dct": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "ccitt_g3": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "jpeg_progresivo": {
     "clase": "sin_salida",
     "dif": null,
     "medio": null
@@ -6895,6 +10655,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -6970,6 +10739,56 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "sin_salida",
     "dif": null,
@@ -6995,6 +10814,26 @@ window.ARENA_CONFORMIDAD = {
     "dif": null,
     "medio": null
    },
+   "fuente_estandar": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "type0_cmap": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "identity_v": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "texto_recorte": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "capa_oculta": {
     "clase": "mal",
     "dif": 158.3,
@@ -7002,6 +10841,15 @@ window.ARENA_CONFORMIDAD = {
      0,
      0,
      255
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -7026,6 +10874,34 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   },
   "centollo": {
@@ -7036,6 +10912,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -7101,6 +10986,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -7162,6 +11065,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -7245,6 +11157,48 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "smask_tr": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -7290,6 +11244,38 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 147.2,
+    "medio": [
+     47,
+     99,
+     187
+    ]
+   },
+   "type0_cmap": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.9,
+    "medio": [
+     134,
+     120,
+     121
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -7297,6 +11283,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -7325,6 +11320,34 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   },
   "tinta": {
@@ -7335,6 +11358,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "mal",
+    "dif": 146.7,
+    "medio": [
+     220,
+     220,
+     60
     ]
    },
    "filtro_asciihex": {
@@ -7400,6 +11432,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     83,
+     146,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "mal",
     "dif": 123.3,
@@ -7461,6 +11511,15 @@ window.ARENA_CONFORMIDAD = {
      0,
      0,
      0
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -7544,6 +11603,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     135,
+     119,
+     119
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     0,
+     98,
+     129
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     94,
+     154,
+     58
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     119,
+     119,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     174,
+     166,
+     80
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 1.0,
@@ -7589,6 +11702,42 @@ window.ARENA_CONFORMIDAD = {
      19
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.7,
+    "medio": [
+     240,
+     199,
+     39
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.8,
+    "medio": [
+     134,
+     120,
+     119
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -7596,6 +11745,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     59,
+     159
     ]
    },
    "imagen_inline": {
@@ -7624,6 +11782,42 @@ window.ARENA_CONFORMIDAD = {
      0,
      0
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "teseo": {
@@ -7634,6 +11828,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -7699,6 +11902,20 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -7760,6 +11977,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -7843,6 +12069,40 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "imagen_mask_color": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_knockout": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "smask_tr": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -7888,6 +12148,38 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -7895,6 +12187,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -7923,6 +12224,34 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "mal",
+    "dif": 72.9,
+    "medio": [
+     116,
+     155,
+     132
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   },
   "gopdf": {
@@ -7933,6 +12262,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -7998,6 +12336,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "mal",
+    "dif": 141.0,
+    "medio": [
+     240,
+     20,
+     40
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -8059,6 +12415,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -8142,6 +12507,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -8187,6 +12606,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 55.8,
+    "medio": [
+     167,
+     162,
+     96
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -8194,6 +12649,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -8222,6 +12686,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "reader-core": {
@@ -8232,6 +12732,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -8297,6 +12806,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -8358,6 +12885,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     120,
+     40
     ]
    },
    "sombra_type1": {
@@ -8441,6 +12977,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.9,
+    "medio": [
+     126,
+     36,
+     131
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.3,
+    "medio": [
+     64,
+     164,
+     63
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 1.0,
+    "medio": [
+     173,
+     165,
+     82
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -8486,6 +13076,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     30,
+     70,
+     150
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -8493,6 +13119,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -8521,6 +13156,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "cotapdf": {
@@ -8531,6 +13202,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -8596,6 +13276,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -8657,6 +13355,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -8740,6 +13447,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     125,
+     35,
+     130
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 63.7,
+    "medio": [
+     64,
+     163,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     94,
+     155,
+     59
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     174,
+     166,
+     81
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -8785,6 +13546,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     200,
+     80,
+     120
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     135,
+     120,
+     120
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -8792,6 +13589,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     40,
+     180,
+     120
     ]
    },
    "imagen_inline": {
@@ -8820,6 +13626,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     210,
+     80,
+     140
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     90,
+     200,
+     210
+    ]
    }
   },
   "parrocha": {
@@ -8830,6 +13672,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     40,
+     160
     ]
    },
    "filtro_asciihex": {
@@ -8895,6 +13746,24 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     85,
+     147,
+     181
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "mal",
+    "dif": 177.0,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -8956,6 +13825,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -9039,6 +13917,60 @@ window.ARENA_CONFORMIDAD = {
      127
     ]
    },
+   "imagen_smask": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     240,
+     180,
+     20
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     120,
+     120,
+     130
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.0,
+    "medio": [
+     86,
+     94,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -9084,6 +14016,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     240,
+     200,
+     40
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -9091,6 +14059,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -9119,6 +14096,42 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     120,
+     220
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     255,
+     255,
+     255
+    ]
    }
   },
   "goodhartpdf": {
@@ -9129,6 +14142,15 @@ window.ARENA_CONFORMIDAD = {
      128,
      128,
      128
+    ]
+   },
+   "union_inglete": {
+    "clase": "mal",
+    "dif": 146.7,
+    "medio": [
+     220,
+     220,
+     60
     ]
    },
    "filtro_asciihex": {
@@ -9194,6 +14216,16 @@ window.ARENA_CONFORMIDAD = {
      100
     ]
    },
+   "ccitt_g3": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
+   "jpeg_progresivo": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
+   },
    "color_separation": {
     "clase": "bien",
     "dif": 0.0,
@@ -9255,6 +14287,15 @@ window.ARENA_CONFORMIDAD = {
      120,
      200,
      90
+    ]
+   },
+   "fondo_patron": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     60,
+     60,
+     180
     ]
    },
    "sombra_type1": {
@@ -9338,6 +14379,60 @@ window.ARENA_CONFORMIDAD = {
      128
     ]
    },
+   "imagen_smask": {
+    "clase": "mal",
+    "dif": 88.3,
+    "medio": [
+     240,
+     180,
+     20
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "mal",
+    "dif": 98.3,
+    "medio": [
+     225,
+     135,
+     35
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "mal",
+    "dif": 64.0,
+    "medio": [
+     64,
+     164,
+     64
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "mal",
+    "dif": 87.3,
+    "medio": [
+     100,
+     220,
+     250
+    ]
+   },
+   "smask_bc": {
+    "clase": "mal",
+    "dif": 83.3,
+    "medio": [
+     200,
+     40,
+     40
+    ]
+   },
+   "smask_tr": {
+    "clase": "mal",
+    "dif": 76.0,
+    "medio": [
+     86,
+     94,
+     149
+    ]
+   },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
@@ -9383,6 +14478,42 @@ window.ARENA_CONFORMIDAD = {
      20
     ]
    },
+   "fuente_estandar": {
+    "clase": "mal",
+    "dif": 160.0,
+    "medio": [
+     30,
+     90,
+     200
+    ]
+   },
+   "type0_cmap": {
+    "clase": "mal",
+    "dif": 121.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "identity_v": {
+    "clase": "mal",
+    "dif": 126.7,
+    "medio": [
+     240,
+     230,
+     140
+    ]
+   },
+   "texto_recorte": {
+    "clase": "mal",
+    "dif": 71.7,
+    "medio": [
+     40,
+     80,
+     200
+    ]
+   },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
@@ -9390,6 +14521,15 @@ window.ARENA_CONFORMIDAD = {
      220,
      40,
      40
+    ]
+   },
+   "ocmd": {
+    "clase": "mal",
+    "dif": 113.3,
+    "medio": [
+     220,
+     60,
+     160
     ]
    },
    "imagen_inline": {
@@ -9418,6 +14558,38 @@ window.ARENA_CONFORMIDAD = {
      60,
      200
     ]
+   },
+   "cropbox": {
+    "clase": "mal",
+    "dif": 72.9,
+    "medio": [
+     116,
+     155,
+     132
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     70,
+     170,
+     90
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "mal",
+    "dif": 111.7,
+    "medio": [
+     255,
+     255,
+     255
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "sin_salida",
+    "dif": null,
+    "medio": null
    }
   }
  }

@@ -63,6 +63,10 @@
     motivoCodigo: c => `Beendet mit Code ${c}`,
     motivoTestigoGiga: d => `Der Rand und die flachen Teile über dem Bild erscheinen nicht in ihren Farben: die Seite wird nicht so gezeichnet, wie sie wirklich ist (mittlere Abweichung ${d} in der schlechtesten Zone)`,
     motivoTestigoAbismo: (bien, tot) => `Die Striche des größten Blocks sitzen nicht an ihrem Platz (richtig in ${bien} von ${tot} Abschnitten): das Strichmuster wird ignoriert oder die Seiten werden verbogen`,
+    motivoTestigoOvilloMacizo: c => `Ein Quadrat, das ganz mit sich berührenden, ein Pixel breiten Streifen gefüllt ist, wird nicht voll (Deckung ${c}): Der Pfad wird nicht als Ganzes gefüllt`,
+    motivoTestigoOvilloRayado: c => `Ein Quadrat aus ein Pixel breiten Streifen, jede zweite Spalte, wird heller (Deckung ${c}): Die Deckung wird geschätzt, ohne zu schauen, wo die Nadeln liegen`,
+    motivoTestigoGuiones: p => `Die großen Striche in der Ecke sitzen nicht an ihrem Platz (richtig in ${p} % der Spalten des schlechtesten Bands): Gezeichnet wird nicht das Strichmuster, nur sein Verhältnis`,
+    motivoLejosRef: (d, u) => `Zeichnet etwas anderes: im Mittel ${d} von der berechneten Antwort entfernt (mehr als ${u})`,
 
     // Overview
     ejeRend: 'Leistung',
@@ -98,7 +102,7 @@
     // Performance
     rendIntro1: (lado, lim, gb) => `Jeder Test startet den Reader in einem frischen Prozess, öffnet eines der PDFs und zeichnet eine Seite mit ihrer längsten Seite bei ${lado} px.
       Ist er nach ${lim} nicht fertig, wird er abgebrochen; ebenso, wenn er über ${gb} GB Speicher geht.
-      Jede Runde nutzt frisch geschriebene PDFs mit neuem Seed: Bild und Schwierigkeit bleiben gleich, nur die Schreibweise ändert sich. Die Datei wiederzuerkennen hilft nicht: du musst sie verstehen.`,
+      Jede Runde nutzt frisch geschriebene PDFs mit neuem Seed: Die Schwierigkeit bleibt gleich, aber das Bild (Farben, Formen, Schlüssel, Drehungen) und die Schreibweise ändern sich, und das PDF enthält den Seed nicht. Die Datei wiederzuerkennen hilft nicht, die Antwort abzuschreiben auch nicht: du musst sie verstehen.`,
     rendIntro2: '„Gut“ zählt die Tests, die der Reader abschließt und tatsächlich richtig zeichnet. Ohne Fehler fertig zu werden heißt nicht, richtig zu zeichnen: schau dir <a href="#dibujos">an, was jeder zeichnet</a>.',
     leyDibujar: 'Zeit vom geöffneten Dokument bis zur gezeichneten Seite.',
     leyAbrir: 'Zeit, bis der Reader weiß, wie viele Seiten das Dokument hat.',
@@ -123,7 +127,7 @@
 
     // How we measure
     metodo1: (maquina, lado, lim, gb) => `Auf einem ${maquina}. Jeder Test startet den Reader in einem frischen Prozess, öffnet das PDF und zeichnet eine Seite mit ihrer längsten Seite bei ${lado} px. Ist er nach ${lim} nicht fertig, wird er abgebrochen, und was bis dahin gemessen wurde, bleibt erhalten. Abgebrochen wird auch, wenn er über ${gb} GB Speicher geht. Ein Test nach dem anderen, nichts anderes läuft parallel. Mit mehr Zoom wird alles nur schlimmer.`,
-    metodo2: (semilla, aparte) => `Jede Runde nutzt frisch geschriebene PDFs mit neuem Seed, der geheim bleibt, bis die Ergebnisse veröffentlicht sind: der dieser Runde ist <code>${semilla}</code>${aparte ? ` (separat gemessen: ${aparte})` : ''}. Bild und Schwierigkeit ändern sich nie, wohl aber die Namen, die Reihenfolge, die Operatoren und die Zahlen, mit denen es geschrieben ist. Einen Reader auf einen bestimmten Seed abzustimmen, oder auf die Art, wie <code>generar.py</code> schreibt, ist Schummelei.`,
+    metodo2: (semilla, aparte) => `Jede Runde nutzt frisch geschriebene PDFs mit neuem Seed, der geheim bleibt, bis die Ergebnisse veröffentlicht sind: der dieser Runde ist <code>${semilla}</code>${aparte ? ` (separat gemessen: ${aparte})` : ''}. Die Schwierigkeit ändert sich nie, aber der Seed ändert das Bild (Farben, Formen, Fenster, Schlüssel, Drehungen) und dazu die Namen, die Reihenfolge, die Operatoren und die Zahlen, mit denen es geschrieben ist. Das PDF enthält den Seed nicht, nur eine Runden-ID, aus der er sich nicht gewinnen lässt: Ohne die Datei zu lesen, lässt sich die Antwort nicht berechnen. Einen Reader auf einen bestimmten Seed abzustimmen, auf die Art, wie <code>generar.py</code> schreibt, oder darauf, wie <code>referencia.py</code> die Antworten berechnet, ist Schummelei.`,
     metodo3: enlace => `Ein N/A heißt, der Reader scheitert oder zeichnet die Seite falsch. Einfarbige Seiten werden automatisch erkannt; falsche Zeichnungen werden mit dem Auge geprüft und, mit Grund, in ${enlace} festgehalten. Wo die korrekte Antwort berechenbar ist, gibt die Spalte „Abweichung“ die mittlere Abweichung pro Kanal (0 bis 255) zu dem an, was jeder Reader gezeichnet hat.`,
 
     // Stability
@@ -207,8 +211,8 @@
       oraculo: "Eine Mandelbrot-Menge, die vom PDF selbst berechnet wird: eine schleifenfreie PostScript-Funktion mit 10.000 ausgerollten Iterationen (über 410.000 Operatoren), an jedem Pixel ausgewertet, und bei jedem Zoom aufs Neue.",
       firmamento: "Das Orakel, eingerahmt auf seiner Kardioide, mit einem Raster winziger Fallen, die erst nach 400 Iterationen zuschnappen: jede Bahn, die in eine fällt, entkommt in Farbe. Im Schwarz erscheint ein Himmel aus ein bis zwei Pixel großen Sternen. Wer einen Block ausfüllt, weil sein ganzer Rand das Iterationslimit erreicht, statt jeden Pixel zu berechnen, steht am Ende ganz ohne Sterne da.",
       enigma: "Jeder Pixel verschlüsselt seine eigenen Koordinaten mit 100.000 Runden eines Feistel-Netzwerks, mit einem anderen Schlüssel pro Runde: (x, y) → (y, (x + y² + k) mod 4093). Nur Ganzzahlen unter 2^24, also ist die Antwort auch in float32 exakt. Keine Zyklen zum Erkennen, keine wiederholten Blöcke zum Aufrollen, keine Ähnlichkeit zwischen Nachbarn zum Interpolieren: das Bild ist Rauschen, und jedes letzte Bit davon muss berechnet werden. Ein Patzer in einer Runde, und der Pixel kommt in der falschen Farbe heraus.",
-      guiones: "999 gestrichelte Linien mit Strichen, ein Millionstel eines Punkts lang: 10^13 Striche. Das Verhältnis von Strich zu Lücke ändert sich von Linie zu Linie und bildet ein Bild; zeichne die Linien durchgezogen, und das Bild ist weg.",
-      ovillo: "Ein einziger gefüllter Path mit 1.000.002 Kanten, die die Seite von Rand zu Rand durchqueren und sich gegenseitig zerschneiden: 333.334 Nadeln, weit dünner als ein Pixel.",
+      guiones: "999 gestrichelte Linien mit Strichen, ein Millionstel eines Punkts lang: 10^13 Striche. Das Verhältnis von Strich zu Lücke ändert sich von Linie zu Linie und bildet ein Bild; zeichne die Linien durchgezogen, und das Bild ist weg. In einer Ecke, über allem, müssen große Striche von 1 bis 5 px an ihrem Platz landen: nur das Strichverhältnis zu malen reicht nicht.",
+      ovillo: "Ein einziger gefüllter Path mit 1.000.002 Kanten, die die Seite von Rand zu Rand durchqueren und sich gegenseitig zerschneiden: 333.334 Nadeln, weit dünner als ein Pixel. In zwei Ecken liegen zwei Zeugenquadrate aus ein Pixel breiten Streifen: eins aus sich berührenden Streifen, das voll herauskommen muss, und eins mit jeder zweiten Spalte. Wer die Deckung schätzt, ohne zu schauen, wo die Nadeln liegen, verfehlt sie.",
       cebolla: "100.000 kreisförmige Clips hintereinander, ohne `q` oder `Q` dazwischen: der Clip ist der Schnitt all der vorherigen. Nach jedem wird die ganze Seite in einer anderen Farbe übermalt, die nur auf dem landet, was übrig bleibt. Halte eine Maske pro Clip, und du brauchst Terabytes; verschneide sie bei jeder Füllung alle neu, und das sind 10^10 Tests. Nimm Taschentücher mit.",
       helipuerto: "Geboren aus einem echten Heliport-Plan, exportiert aus AutoCAD: die gefüllten Flächen sind als 22 Millionen lose Punkte gezeichnet, jeder ein Null-Längen-Strich (`x y m x y l S`) mit rundem Cap, der laut Spezifikation eine Scheibe malt. Wer den Null-Längen-Strich überspringt, lässt die Seite leer; der Rest besteht darin, Millionen winziger Punkte zu rastern, ohne dabei draufzugehen.",
     },
@@ -257,7 +261,7 @@
         + "3. `python3 medir/arena.py medir` misst (`--help`, um Reader und PDFs zu wählen) und speichert die Ergebnisse in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` führt eine komplette Runde mit neuem Seed durch. `python3 medir/arena.py web` erzeugt die Website-Daten (in `docs/`) neu, und `python3 medir/arena.py tabla` die README-Zusammenfassung.\n\n"
         + "**Wie jeder Reader gemessen wird.** Jeder hat einen Adapter in `medir/adaptadores/`, der seine Bibliothek direkt aufruft. Die Reader liegen in `lectores/`, außerhalb von git.\n\n"
-        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: eigene Engine in C11 (ohne MuPDF oder PDFium), die wir aus ihrem Quellcode bauen. Der Name spielt auf Goodharts Gesetz an: Sie wird geboren, um diesen Benchmark zu bestehen. Sie hat einen Schnellpfad pro Monster, der die Geometrie und die Farben aus dem PDF selbst liest (er erkennt weder den Seed noch den Dateinamen), seine Form prüft und, wenn es nicht passt, auf einen vollständigen allgemeinen Interpreter zurückfällt. Um die Anti-Trick-Verteidigungen der Arena zu überwinden (Seed, Zeugen, Treue, das konstruktionsbedingte Konformitätsorakel), bleibt ihr nichts anderes übrig, als wirklich zu zeichnen. Sie nähert Kurven, nicht eingebettete Glyphen und Subpixel-Deckung an. Sie zeichnet mit allen Kernen.\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: eigene Engine in C11 (ohne MuPDF oder PDFium), die wir aus dem Quellcode bauen. Der Name spielt auf Goodharts Gesetz an: Sie ist geboren, um diesen Benchmark zu bestehen. Für jedes Monster hat sie einen schnellen Pfad, der Geometrie und Farben aus dem PDF selbst liest, die Form prüft und, wenn sie nicht passt, auf einen allgemeinen Interpreter zurückfällt. Mehrere dieser Pfade übernahmen das Modell, mit dem `referencia.py` die Antwort berechnet (die Deckung des Knäuels, den Ton der Striche, das 4×4-Sampling von Zwiebel, Hubschrauberlandeplatz und Babel), oder erkannten die PostScript-Vorlagen von Orakel, Firmament und Enigma; seit der Härtung vom 21.12.2026 (vom Seed abhängiges Bild, versteckter Seed, Zeugen und feinere Referenzen) passen sie nicht mehr, und ihr allgemeiner Interpreter zeichnet diese Monster nicht. Sie nähert Kurven, nicht eingebettete Glyphen und Subpixel-Deckung an. Sie zeichnet mit allen Kernen.\n"
         + "- **PDFium und Xpdf**: offizielle Binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf hat keine Bibliothek: jeder Schritt ist ein frischer Prozess (`pdfinfo` zum Öffnen und `pdftoppm` für jede Seite), der das Dokument jedes Mal neu öffnet.\n"
         + "- **MuPDF und Ghostscript**: aus dem Quellcode gebaut. Ghostscript zeichnet mit Antialiasing (`-dGraphicsAlphaBits=4`), wie es Viewer tun.\n"
         + "- **SumatraPDF**: existiert nur für Windows. Wir messen seine Engine, die modifizierte MuPDF-Kopie in seinem Repository, unter macOS gebaut und mit denselben Schritten, die die App beim Öffnen macht (jede Seite messen, plus die Gliederung) und beim Zeichnen (zuerst Text und Links extrahieren). Sein Fenster, sein Cache und die Windows-Schriften sind nicht enthalten.\n"
@@ -434,6 +438,25 @@
       imagen_inline: "BI/ID/EI-Inline-Bild.",
       form_xobject: "Mit Do aufgerufenes Form-XObject.",
       patron_teselado: "Tiling-Pattern (PatternType 1).",
+      union_inglete: "Dicker Strich mit Gehrungsverbindung (0 j): nur die Spitze der Gehrung deckt die Mitte.",
+      ccitt_g3: "CCITTFaxDecode-G3-1-D-ImageMask (/K 0, T.4) mit einer Zeichnung auf einer anderen Farbe.",
+      jpeg_progresivo: "Progressives DCTDecode-Bild (SOF2, grau, DC mit sukzessiver Approximation).",
+      fondo_patron: "/Background eines axialen Verlaufs ohne /Extend, als Muster benutzt.",
+      imagen_smask: "Bild mit eigener weicher Maske (/SMask des Bildes).",
+      imagen_mask_color: "Bild mit Farbschlüsselmaske (/Mask [min max ...]).",
+      grupo_knockout: "Isolierte Transparenzgruppe mit Knockout (/K true).",
+      grupo_no_aislado: "Nicht isolierte Gruppe mit Multiply darin (verschmilzt mit dem Darunter).",
+      smask_bc: "Weiche Luminanzmaske mit weißem /BC-Hintergrund.",
+      smask_tr: "Weiche Maske mit /TR-Transferfunktion (invertiert).",
+      fuente_estandar: "Nicht eingebettete Standardschrift (Helvetica-Bold): eigene Metriken und Glyphen.",
+      type0_cmap: "/Type0-Schrift mit eingebetteter CMap (gemischter Coderaum).",
+      identity_v: "/Type0-Schrift in vertikaler Schreibrichtung (Identity-V, DW2 als Vorgabe).",
+      texto_recorte: "Text im Clipping-Modus (7 Tr) mit eingebetteter Schrift.",
+      ocmd: "Optionaler Inhalt mit Zugehörigkeitswörterbüchern (OCMD, /AnyOn und /AllOn).",
+      cropbox: "Seite mit einer /CropBox, kleiner als die /MediaBox und nicht zentriert.",
+      bx_ex: "Unbekannte Operatoren in BX/EX (werden ignoriert).",
+      cifrado_rc4: "Mit 128-Bit-RC4 verschlüsseltes PDF (/V 2 /R 3, leeres Benutzerpasswort).",
+      cifrado_aes: "Mit AES-128 verschlüsseltes PDF (/V 4 /R 4, /AESV2, leeres Benutzerpasswort).",
     },
 
     subpruebas: {

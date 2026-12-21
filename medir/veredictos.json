@@ -28,6 +28,7 @@
  "darkline:babel:2": "En blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)",
  "darkline:gigapixel:1": "En blanco: sus decodificadores paran en 1 GiB por stream, y la imagen ocupa 6 GB sin comprimir",
  "darkline:guiones:1": "Pinta las líneas continuas y se pierde el dibujo, como MuPDF, PDFium y PDFKit",
+ "goodhartpdf:guiones:1": "Pinta las líneas continuas y se pierde el dibujo, como MuPDF, PDFium y PDFKit",
  "mupdf:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
  "sumatrapdf:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
  "puntillista:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",

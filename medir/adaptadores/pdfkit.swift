@@ -35,7 +35,7 @@ for arg in args[4...] {
     guard let page = doc.page(at: p - 1) else {
         evento(["paso": "pagina", "n": p, "error": "page(at:) devuelve nil"]); fallos += 1; continue
     }
-    var caja = page.bounds(for: .mediaBox)
+    var caja = page.bounds(for: .cropBox)  // la página visible: sin /CropBox, la MediaBox
     if page.rotation % 180 != 0 { caja = CGRect(x: 0, y: 0, width: caja.height, height: caja.width) }
     let w = Double(caja.width), h = Double(caja.height)
     let escala = Double(lado) / max(w, h)
@@ -48,7 +48,7 @@ for arg in args[4...] {
     ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
     ctx.fill(CGRect(x: 0, y: 0, width: wpx, height: hpx))
     ctx.scaleBy(x: CGFloat(escala), y: CGFloat(escala))
-    page.draw(with: .mediaBox, to: ctx)  // aplica /Rotate
+    page.draw(with: .cropBox, to: ctx)  // aplica /Rotate
     evento(["paso": "pagina", "n": p, "s": ahora() - t, "pt": [w, h], "px": [wpx, hpx]])
 
     // CGContext guarda las filas de arriba abajo: se copian tal cual a PPM, quitando el alfa.

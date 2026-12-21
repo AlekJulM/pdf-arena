@@ -883,21 +883,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "goodhartpdf": {
-   "inter": 0.9841,
+   "inter": 0.9758,
    "ms": {
-    "scroll": 1.24,
-    "salto": 2.48,
-    "zoom": 6.19,
-    "gigante": 384.92
+    "scroll": 1.22,
+    "salto": 2.64,
+    "zoom": 5.22,
+    "gigante": 438.0
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.9363
+    "gigante": 0.9033
    },
-   "abrir": 0.87,
-   "zoom1000": 1.71,
+   "abrir": 0.89,
+   "zoom1000": 1.53,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

@@ -67,8 +67,11 @@ Cada monstruo ataca un punto débil distinto:
 
 Cada vez que se ejecuta, los escribe de otra forma equivalente, según una semilla: otros nombres
 de recursos, otro orden de claves, otros operadores, los mismos números escritos de otra manera,
-contenidos partidos... El dibujo es siempre el mismo. Así un lector no puede hacerse el listo
-reconociendo cómo está escrito el fichero. La semilla queda en un comentario al principio del PDF.
+contenidos partidos, operadores neutros... Así un lector no puede hacerse el listo reconociendo cómo
+está escrito el fichero. Desde el 21-12-2026 la semilla cambia también el dibujo (colores, ventanas,
+claves, geometría), sin cambiar su coste: nadie puede traer la respuesta calculada de antemano. Y la
+semilla ya no va en el PDF: va un identificador de ronda (`%ronda`, un HMAC con una clave que no sale
+de esta máquina) que la arena traduce con out/rondas.json. Para dibujarlo hay que leer el fichero.
 
 Uso:
   python3 generar.py todos
@@ -89,7 +92,10 @@ Uso:
 Sin dependencias salvo numpy.
 """
 import argparse
+import hashlib
+import hmac
 import itertools
+import json
 import math
 import os
 import random
@@ -102,11 +108,79 @@ from decimal import Decimal
 
 import numpy as np
 
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+CLAVE_RONDA = os.path.join(RAIZ, "out", ".clave_ronda")
+RONDAS = os.path.join(RAIZ, "out", "rondas.json")
+
+
+# --------------------------------------------------------------------------
+# Ronda: lo que lleva el PDF en vez de la semilla
+# --------------------------------------------------------------------------
+def ronda_id(semilla):
+    """El identificador de ronda que va en el PDF (`%ronda ...`) en lugar de la semilla: un HMAC de la semilla con
+    una clave que se crea una vez en out/.clave_ronda y no sale de esta máquina. Con la semilla, un lector podría
+    repetir lo que hace generar.py y sacar el dibujo sin leer el fichero; con esto no. La arena lo traduce a la
+    semilla con out/rondas.json, que también escribe esta función."""
+    os.makedirs(os.path.dirname(CLAVE_RONDA), exist_ok=True)
+    if not os.path.exists(CLAVE_RONDA):
+        with open(CLAVE_RONDA, "wb") as f:
+            f.write(secrets.token_bytes(32))
+    with open(CLAVE_RONDA, "rb") as f:
+        clave = f.read()
+    rid = hmac.new(clave, str(semilla).encode(), hashlib.sha256).hexdigest()[:20]
+    registro = json.load(open(RONDAS)) if os.path.exists(RONDAS) else {}
+    if registro.get(rid) != semilla:
+        registro[rid] = semilla
+        tmp = RONDAS + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(registro, f, indent=1)
+        os.replace(tmp, RONDAS)
+    return rid
+
+
+def semilla_de_ronda(rid):
+    """La semilla de un identificador de ronda, o None si esta máquina no la generó."""
+    registro = json.load(open(RONDAS)) if os.path.exists(RONDAS) else {}
+    return registro.get(rid)
+
+
+def azar_dibujo(semilla, monstruo):
+    """El azar del DIBUJO de una ronda (no el de la escritura, que es el de la Pluma): colores, ventanas, claves,
+    geometría. Lo usan igual generar.py, medir/referencia.py y los testigos de medir/arena.py."""
+    return random.Random(f"pdf-arena:{semilla}:{monstruo}:dibujo")
+
+
+def dihedro(giro, espejo):
+    """La matriz 2x2 entera de un giro de 0, 90, 180 o 270 grados, con o sin espejo (antes del giro)."""
+    c, s = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}[giro]
+    m = np.array([[c, -s], [s, c]])
+    return m @ np.array([[-1, 0], [0, 1]]) if espejo else m
+
+
+def matriz_centrada(giro, espejo, lado, base=(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)):
+    """La matriz PDF [a b c d e f] que aplica `base` y luego gira (y refleja) la página de `lado` sobre su centro."""
+    D = dihedro(giro, espejo)
+    a, b, c, d, e, f = base
+    B = np.array([[a, c, e], [b, d, f], [0, 0, 1]], dtype=float)
+    h = lado / 2
+    T = np.array([[D[0, 0], D[0, 1], h - D[0, 0] * h - D[0, 1] * h],
+                  [D[1, 0], D[1, 1], h - D[1, 0] * h - D[1, 1] * h], [0, 0, 1]], dtype=float)
+    M = T @ B
+    return M[0, 0], M[1, 0], M[0, 1], M[1, 1], M[0, 2], M[1, 2]
+
 
 # --------------------------------------------------------------------------
 # Pluma: el mismo dibujo, escrito de otra forma
 # --------------------------------------------------------------------------
-RECURSOS = ("F", "Fr", "F1", "G0", "G1", "G2", "G3", "Sh", "Sh0", "M", "S1", "S2", "GA", "GB", "P", "A", "B", "Im")
+RECURSOS = ("F", "Fr", "F1", "G0", "G1", "G2", "G3", "Sh", "Sh0", "M", "S1", "S2", "GA", "GB", "P", "A", "B", "Im",
+            "GN", "Fm")
+# Un estado gráfico que no cambia nada: los valores por defecto de la sobreimpresión y del intento de color.
+GS_NEUTRO = "<< /Type /ExtGState /OP false /op false /OPM 0 >>"
+# Operadores que no cambian el dibujo, para intercalar entre pinturas: los de un PDF real (contenido marcado de
+# los PDFs etiquetados, intento de color, estados gráficos, q/Q). Quien solo acepte el vocabulario exacto de un
+# monstruo tiene que volver al camino general.
+NEUTROS = ("/RelativeColorimetric ri", "q Q", "/Artifact BMC EMC", "/GN gs", "1 0 0 1 0 0 cm",
+           "/Span << /Lang (es) >> BDC EMC", "/Figure << /Alt (arena) >> BDC EMC")
 GEOMETRIA = ("/MediaBox", "/BBox", "/Coords", "/Domain", "/Range", "/Matrix", "/Decode")
 
 
@@ -249,8 +323,8 @@ class Pluma:
     def operaciones(self, texto):
         ops, args, nivel = [], [], 0
         for t in self.TROZOS.findall(texto):
-            nivel += (t == "[") - (t == "]")
-            if nivel or t[0] in "/(<[]{+-.0123456789":
+            nivel += (t in ("[", "<<")) - (t in ("]", ">>"))
+            if nivel or t[0] in "/(<>[]{+-.0123456789":
                 args.append(t)
             else:
                 ops.append((args, t))
@@ -316,12 +390,31 @@ class Pluma:
             trozos.append(op)
         return self.unir(trozos, sobrio)
 
-    def contenido(self, texto, sobrio=False):
-        """Un contenido completo, equilibrado en q/Q, escrito de otra forma."""
+    def contenido(self, texto, sobrio=False, neutros=0.0, gs=True):
+        """Un contenido completo, equilibrado en q/Q, escrito de otra forma. Con `neutros`, tras cada pintura y con
+        esa probabilidad, un operador que no cambia nada (NEUTROS; el `gs` necesita /GN en los recursos)."""
         ops = self.variar(self.operaciones(texto))
+        if neutros:
+            ops = self.intercalar(ops, neutros, gs)
         if not sobrio and self.si():
             ops = [([], "q")] + ops + [([], "Q")]
         return self.escribir(ops, sobrio)
+
+    PINTURAS = {"f", "F", "f*", "S", "s", "B", "B*", "b", "b*", "sh", "Do", "ET", "Q", "EMC"}
+
+    def neutro(self, gs=True):
+        """Un operador (o un par) que no cambia el dibujo."""
+        return self.r.choice(NEUTROS if gs else [n for n in NEUTROS if "gs" not in n])
+
+    def intercalar(self, ops, p, gs=True):
+        """Mete operadores neutros detrás de las pinturas (nunca dentro de un path, de un texto ni entre W y n)."""
+        sal, texto = [], False
+        for args, op in ops:
+            sal.append((args, op))
+            texto = (texto or op == "BT") and op != "ET"
+            if op in self.PINTURAS and not texto and self.si(p):
+                sal += self.operaciones(self.neutro(gs))
+        return sal
 
     def plantillas(self, n, f):
         """n formas distintas de una plantilla; f() devuelve cada vez una."""
@@ -358,6 +451,21 @@ class Pluma:
             elif a == "dup" and self.si(p / 2):
                 sal += self.r.choice((["0", "index"], ["1", "copy"]))
                 i += 1
+            # Desde el 21-12-2026, más formas exactas en IEEE (no cambian ni un bit del resultado), para que no
+            # baste con reconocer la plantilla literal: 2x = x + x, x + 1 = x - (-1), b - a = -(a - b), y las
+            # comparaciones negadas.
+            elif a == "2" and b == "mul" and self.si(p):
+                sal += ["dup", "add"]
+                i += 2
+            elif a == "1" and b == "add" and self.si(p):
+                sal += ["-1", "sub"]
+                i += 2
+            elif a == "exch" and b == "sub" and self.si(p):
+                sal += ["sub", "neg"]
+                i += 2
+            elif a in ("lt", "ge", "gt", "le") and self.si(p / 2):
+                sal += [{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}[a], "not"]
+                i += 1
             else:
                 # Los operandos de copy, index y roll tienen que seguir siendo enteros.
                 sal.append(self.numero(a, False) if num.match(a) and "." in a else a)
@@ -390,7 +498,8 @@ class PDF:
         self.bpick = iter(())
         self.f.write(b"%PDF-" + version.encode() + b"\n%\xe2\xe3\xcf\xd3\n")
         if pluma:
-            self.f.write(b"%%semilla %d\n" % pluma.semilla)
+            # No la semilla: un identificador de ronda que solo esta máquina sabe traducir (ronda_id).
+            self.f.write(b"%%ronda %s\n" % ronda_id(pluma.semilla).encode())
 
     def obj_c(self, num, body):
         """Objeto no-stream que puede ir comprimido dentro de un object stream."""
@@ -447,6 +556,31 @@ class PDF:
 
     def ps(self, texto, p=0.35):
         return self.pluma.postscript(texto, p) if self.pluma else texto
+
+    def cn(self, texto, p=0.4):
+        """Como c(), y con operadores neutros intercalados (necesitan gs_neutro() en los recursos)."""
+        return self.pluma.contenido(texto, neutros=p) if self.pluma else texto
+
+    def gs_neutro(self, sola=False):
+        """La entrada /ExtGState << /GN ... >> de los recursos, con el estado gráfico neutro que usan los operadores
+        intercalados; o "" sin Pluma. Con `sola`, solo `/GN n 0 R`, para meterla en un /ExtGState que ya existe."""
+        if not self.pluma:
+            return ""
+        if not hasattr(self, "_gn"):
+            self._gn = self.alloc()
+            self.obj(self._gn, GS_NEUTRO)
+        return f" /GN {self._gn} 0 R" if sola else f" /ExtGState << /GN {self._gn} 0 R >>"
+
+    def envolver(self, contenido, recursos, caja):
+        """Con Pluma, la mitad de las veces, mete el contenido de la página en un Form XObject que la página dibuja con
+        `/Fm Do`. Es lo mismo según la especificación: el form, sin /Matrix ni /Group, se dibuja en el espacio de la
+        página (también los patrones que use) y su /BBox es la página. Devuelve el contenido y los recursos de la
+        página. Solo para contenidos pequeños: uno de cientos de MB en un form cambiaría la memoria que necesitan."""
+        if not self.pluma or not self.pluma.si():
+            return contenido, recursos
+        fm = self.alloc()
+        self.stream(fm, f"/Type /XObject /Subtype /Form /BBox [{caja}] /Resources {recursos}", [contenido])
+        return self.cn("/Fm Do", 0.5), f"<< /XObject << /Fm {fm} 0 R >>{self.gs_neutro()} >>"
 
     def obj(self, num, body):
         body = self.codificar(body)
@@ -624,11 +758,30 @@ PS_FUNC = ("{ 2 copy mul 0.01 mul sin 1 add 2 div 3 1 roll "
 # --------------------------------------------------------------------------
 # 1. FRACTAL
 # --------------------------------------------------------------------------
+def fractal_params(semilla):
+    """El dibujo del fractal (y de las páginas del infinito) en una ronda: las constantes de la función del sombreado,
+    la forma de las rosetas y los giros de cada copia. Sin semilla, los de siempre. Cuesta lo mismo: las mismas
+    copias, curvas, grupos y modos de fusión."""
+    if semilla is None:
+        return dict(ps=PS_FUNC, petalos=7, ondas=3,
+                    colocacion=[("G0", 0.5, 2, 250, 250), ("G1", 0.5, -3, 750, 250), ("G3", 0.5, 4, 250, 750),
+                                ("G0", 0.5, -2, 750, 750), ("G2", 0.48, 45, 500, 500)])
+    r = azar_dibujo(semilla, "fractal")
+    ps = (f"{{ 2 copy mul {r.uniform(0.005, 0.02):.4f} mul sin 1 add 2 div 3 1 roll "
+          f"{r.uniform(0.6, 1.2):.3f} mul sin exch {r.uniform(1.0, 1.6):.3f} mul cos add 2 add 4 div dup 1 exch sub }}")
+    giros = [r.choice((1, -1)) * r.randint(1, 8) for _ in range(4)]
+    return dict(ps=ps, petalos=r.randint(5, 9), ondas=r.randint(2, 5),
+                colocacion=[("G0", 0.5, giros[0], 250, 250), ("G1", 0.5, giros[1], 750, 250),
+                            ("G3", 0.5, giros[2], 250, 750), ("G0", 0.5, giros[3], 750, 750),
+                            ("G2", 0.48, r.randint(30, 60), 500, 500)])
+
+
 def fractal_forms(p, profundidad, curvas):
     """Construye la cadena de Form XObjects del fractal y devuelve el id del nivel superior."""
+    prm = fractal_params(p.pluma.semilla if p.pluma else None)
     fn = p.alloc()
     p.stream(fn, "/FunctionType 4 /Domain [0 1000 0 1000] /Range [0 1 0 1 0 1]",
-             [p.ps(PS_FUNC)], compress=False)
+             [p.ps(prm["ps"])], compress=False)
     sh = p.alloc()
     p.obj_c(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1000 0 1000] "
                 f"/Function {fn} 0 R >>")
@@ -652,15 +805,13 @@ def fractal_forms(p, profundidad, curvas):
     p.obj_c(gs + 3, "<< /Type /ExtGState /ca 0.85 /BM /Luminosity >>")
     gsdict = " ".join(f"/G{i} {gs + i} 0 R" for i in range(4))
 
-    path, path2 = (rosette(curvas, pluma=p.pluma) for _ in range(2))
+    path, path2 = (rosette(curvas, petals=prm["petalos"], wob=prm["ondas"], pluma=p.pluma) for _ in range(2))
     leaf = p.alloc()
     p.stream(leaf, "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] "
                    f"/Resources << /Shading << /Sh0 {sh} 0 R >> >>",
              [p.c(f"q {path} W n /Sh0 sh Q 0.8 w 0.12 0.05 0.25 RG 1 j {path2} S")])
 
-    placements = [("G0", 0.5, 2, 250, 250), ("G1", 0.5, -3, 750, 250),
-                  ("G3", 0.5, 4, 250, 750), ("G0", 0.5, -2, 750, 750),
-                  ("G2", 0.48, 45, 500, 500)]
+    placements = prm["colocacion"]
     prev = leaf
     for lvl in range(1, profundidad + 1):
         f = p.alloc()
@@ -756,15 +907,28 @@ def rect_curvo(pl):
 ABISMO_GUIONES = {0: (12, 0.55), 1: (8, 0.6), 2: (6, 0.5)}
 
 
-def abismo_guion(lado, nivel):
+def abismo_params(semilla):
+    """El dibujo del abismo en una ronda: cuántos guiones lleva cada lado de las manzanas de los niveles 0 a 2 (la
+    fracción de guion no cambia, así que el color medio tampoco) y la semilla de los edificios. Sin semilla, los
+    de siempre."""
+    if semilla is None:
+        return dict(guiones=ABISMO_GUIONES, edificios=1)
+    r = azar_dibujo(semilla, "abismo")
+    return dict(guiones={0: (r.randint(9, 15), 0.55), 1: (r.randint(6, 10), 0.6), 2: (r.randint(4, 8), 0.5)},
+                edificios=r.randrange(2**31))
+
+
+def abismo_guion(lado, nivel, guiones=ABISMO_GUIONES):
     """El operador `d` de un nivel: [guion hueco] fase, con la fase de medio guion."""
-    k, f = ABISMO_GUIONES[nivel]
+    k, f = guiones[nivel]
     per = round(lado, 4) / k
     return f"[{per * f:.6f} {per * (1 - f):.6f}] {per * f / 2:.6f} d"
 
 
 def abismo_chunks(L, deep, seed=1, pluma=None):
-    rng = np.random.default_rng(seed)
+    prm = abismo_params(pluma.semilla if pluma else None)
+    guiones = prm["guiones"]
+    rng = np.random.default_rng(seed if pluma is None else prm["edificios"])
     W = W_ABISMO
     pl = pluma
     c = pl.contenido if pl else lambda t, sobrio=False: t
@@ -798,9 +962,9 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
         g = 0.15 + 0.6 * lvl / max(L, 1)
         lado = s - 2 * m
         guion = ""
-        if pl and lvl in ABISMO_GUIONES:
-            guion = " " + abismo_guion(lado, lvl)
-        elif pl and lvl == max(ABISMO_GUIONES) + 1:
+        if pl and lvl in guiones:
+            guion = " " + abismo_guion(lado, lvl, guiones)
+        elif pl and lvl == max(guiones) + 1:
             guion = " [] 0 d"
         yield c(f"{lw:.5f} w {g:.3f} {g * 0.8:.3f} {g * 0.6:.3f} RG{guion}", True) + "\n"
         xs = [(x, round(x, 4) + round(lado, 4)) for x in (np.arange(n) * s + m).tolist()]
@@ -889,8 +1053,39 @@ def gen_abismo(out, niveles=10, profundo=32, pluma=None):
 # --------------------------------------------------------------------------
 # 3. GIGAPIXEL
 # --------------------------------------------------------------------------
-def gigapixel_chunks(side, rows=128, seed=2):
-    rng = np.random.default_rng(seed)
+def gigapixel_params(semilla):
+    """El dibujo del gigapixel en una ronda: las frecuencias, los colores y las calles de la imagen, el fondo, el
+    margen y las piezas lisas de encima. Sin semilla, el de siempre. La imagen pesa lo mismo y cuesta lo mismo."""
+    if semilla is None:
+        return dict(frec=(0.00071, 0.00053, 0.0031, 0.017), col=((170, 40), (140, 60), (-70, 130)), calle=600,
+                    ruido=2, fondo=GIGAPIXEL_FONDO, margen=GIGAPIXEL_MARGEN, piezas=GIGAPIXEL_PIEZAS)
+    r = azar_dibujo(semilla, "gigapixel")
+    frec = (round(r.uniform(0.0004, 0.001), 6), round(r.uniform(0.0003, 0.0008), 6), round(r.uniform(0.002, 0.004), 5),
+            round(r.uniform(0.01, 0.025), 4))
+    col = []
+    for _ in range(3):
+        amp = r.randint(60, 150) * r.choice((1, -1))
+        bajo = r.randint(25, 227 - abs(amp))  # con el ruido (0..3) y la onda del verde (±25), dentro de 0..255
+        col.append((amp, bajo + (abs(amp) if amp < 0 else 0)))
+    piezas = []
+    while len(piezas) < 3:
+        w, h = r.randint(10, 33) / 100, r.randint(4, 16) / 100
+        x, y = r.randint(8, 92 - round(w * 100)) / 100, r.randint(8, 92 - round(h * 100)) / 100
+        if all(x + w + 0.04 < a or a + c + 0.04 < x or y + h + 0.04 < b or b + d + 0.04 < y for a, b, c, d, _ in piezas):
+            piezas.append((x, y, w, h, " ".join(f"{r.uniform(0, 1):.2f}" for _ in range(3))))
+    fondo = " ".join(f"{r.uniform(0, 0.3):.2f}" for _ in range(3))
+    return dict(frec=frec, col=tuple(col), calle=r.randint(400, 900), ruido=r.randrange(2**31), fondo=fondo,
+                margen=r.randint(4, 7) / 100, piezas=piezas)
+
+
+def gigapixel_chunks(side, rows=128, seed=2, prm=None):
+    if prm is None:
+        prm = gigapixel_params(None)
+        prm["ruido"] = seed
+    f1, f2, f3, f4 = prm["frec"]
+    (a0, b0), (a1, b1), (a2, b2) = prm["col"]
+    calle = prm["calle"]
+    rng = np.random.default_rng(prm["ruido"])
     X = np.arange(side, dtype=np.float32)
     Xi = np.arange(side)
     t0 = time.time()
@@ -898,16 +1093,16 @@ def gigapixel_chunks(side, rows=128, seed=2):
         h = min(rows, side - y0)
         Y = np.arange(y0, y0 + h, dtype=np.float32)[:, None]
         Yi = np.arange(y0, y0 + h)[:, None]
-        t = (np.sin(X * 0.00071) * np.cos(Y * 0.00053)
-             + 0.5 * np.sin((X + Y) * 0.0031)
-             + 0.25 * np.cos((X - Y) * 0.017))
+        t = (np.sin(X * f1) * np.cos(Y * f2)
+             + 0.5 * np.sin((X + Y) * f3)
+             + 0.25 * np.cos((X - Y) * f4))
         base = (t + 1.75) / 3.5
         rgb = np.empty((h, side, 3), dtype=np.uint8)
         noise = rng.integers(0, 4, size=(h, side), dtype=np.uint8)
-        rgb[..., 0] = (base * 170 + 40).astype(np.uint8) + noise
-        rgb[..., 1] = (base * 140 + 60 + 25 * np.sin(Y * 0.0002)).astype(np.uint8) + noise
-        rgb[..., 2] = (130 - base * 70).astype(np.uint8) + noise
-        streets = ((Xi % 600) < 9)[None, :] | ((Yi % 600) < 9)
+        rgb[..., 0] = (base * a0 + b0).astype(np.uint8) + noise
+        rgb[..., 1] = (base * a1 + b1 + 25 * np.sin(Y * 0.0002)).astype(np.uint8) + noise
+        rgb[..., 2] = (b2 + base * a2).astype(np.uint8) + noise
+        streets = ((Xi % calle) < 9)[None, :] | ((Yi % calle) < 9)
         rgb[streets] = 235
         yield rgb.tobytes()
         if (y0 // rows) % 40 == 0:
@@ -923,11 +1118,12 @@ GIGAPIXEL_PIEZAS = [(0.10, 0.80, 0.30, 0.06, "0.95 0.80 0.15"), (0.55, 0.12, 0.3
                     (0.42, 0.42, 0.16, 0.16, "0.80 0.10 0.30")]
 
 
-def gigapixel_contenido(pt):
+def gigapixel_contenido(pt, prm=None):
     """El contenido de la página del gigapixel con Pluma: fondo, la imagen con margen y piezas encima."""
-    m, d = pt * GIGAPIXEL_MARGEN, pt * (1 - 2 * GIGAPIXEL_MARGEN)
-    t = f"{GIGAPIXEL_FONDO} rg 0 0 {pt:.2f} {pt:.2f} re f q {d:.4f} 0 0 {d:.4f} {m:.4f} {m:.4f} cm /Im Do Q"
-    for x, y, w, h, col in GIGAPIXEL_PIEZAS:
+    prm = prm or gigapixel_params(None)
+    m, d = pt * prm["margen"], pt * (1 - 2 * prm["margen"])
+    t = f"{prm['fondo']} rg 0 0 {pt:.2f} {pt:.2f} re f q {d:.4f} 0 0 {d:.4f} {m:.4f} {m:.4f} cm /Im Do Q"
+    for x, y, w, h, col in prm["piezas"]:
         t += f" {col} rg {x * pt:.4f} {y * pt:.4f} {w * pt:.4f} {h * pt:.4f} re f"
     return t
 
@@ -936,15 +1132,16 @@ def gen_gigapixel(out, lado=46341, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     img = p.alloc()
+    prm = gigapixel_params(pluma.semilla if pluma else None)
     raw, comp = p.stream(img, f"/Type /XObject /Subtype /Image /Width {lado} /Height {lado} "
                               f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true"
                               + (" /Decode [0 1 0 1 0 1]" if pluma and pluma.si() else ""),
-                         gigapixel_chunks(lado), level=1)
+                         gigapixel_chunks(lado, prm=prm if pluma else None), level=1)
     pt = lado * 72 / 300  # 300 ppp
     dibujo = f"q {pt:.2f} 0 0 {pt:.2f} 0 0 cm /Im Do Q"
     if pluma:
         # Con margen y con piezas lisas encima: la imagen no es la página entera.
-        dibujo = gigapixel_contenido(round(pt, 2))
+        dibujo = gigapixel_contenido(round(pt, 2), prm)
     contents, _ = p.contenidos([p.c(dibujo)])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {pt:.2f} {pt:.2f}] "
                 f"/Resources << /XObject << /Im {img} 0 R >> >> /Contents {contents} >>")
@@ -971,7 +1168,8 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
       4. Cada página dibuja un fractal (5^fractal_pagina rosetas con transparencias)
          con una transformación distinta.
     """
-    rng = np.random.default_rng(seed)
+    # Con semilla, otras páginas (otros giros, escalas, cajas): el dibujo depende de la ronda.
+    rng = np.random.default_rng(seed if pluma is None else azar_dibujo(pluma.semilla, "infinito").randrange(2**63))
     N = paginas
     n_est = 3 * N + (N // 1000 + 2) + 100  # nodos + páginas + marcadores
     p = PDF(out, objstm=objstm, nbuckets=max(1, n_est // objstm), seed=seed, pluma=pluma)
@@ -1091,10 +1289,22 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
 # --------------------------------------------------------------------------
 # 5. MALLA
 # --------------------------------------------------------------------------
-def mesh_chunks(G, variant, rows=100):
+def malla_params(semilla):
+    """El dibujo de la malla en una ronda: por variante, las frecuencias del pliegue y las de los colores. Sin semilla,
+    las de siempre."""
+    if semilla is None:
+        return [dict(fx=31, fy=29, col=(40, 13, 17, 29, 23, 11)), dict(fx=43, fy=37, col=(40, 13, 17, 29, 23, 11))]
+    r = azar_dibujo(semilla, "malla")
+    return [dict(fx=r.randint(25, 47), fy=r.randint(25, 47), col=tuple(r.randint(8, 45) for _ in range(6)))
+            for _ in range(2)]
+
+
+def mesh_chunks(G, variant, rows=100, prm=None):
     dt = np.dtype([("x", ">u2"), ("y", ">u2"), ("r", "u1"), ("g", "u1"), ("b", "u1")])
     u = np.linspace(0, 1, G)
-    fx, fy = (31, 29) if variant == 0 else (43, 37)
+    prm = prm or malla_params(None)[variant]
+    fx, fy = prm["fx"], prm["fy"]
+    c0, c1, c2, c3, c4, c5 = prm["col"]
     for j0 in range(0, G, rows):
         v = np.linspace(0, 1, G)[j0:j0 + rows][:, None]
         x = 1000 * u + 160 * np.sin(v * fx + u * 7) + 90 * np.sin(u * 53) * np.cos(v * 41)
@@ -1102,9 +1312,9 @@ def mesh_chunks(G, variant, rows=100):
         a = np.empty(x.shape, dtype=dt)
         a["x"] = np.clip((x + 200) / 1400 * 65535, 0, 65535).astype(np.uint16)
         a["y"] = np.clip((y + 200) / 1400 * 65535, 0, 65535).astype(np.uint16)
-        a["r"] = (127.5 + 127.5 * np.sin(u * 40 + v * 13 + variant)).astype(np.uint8)
-        a["g"] = (127.5 + 127.5 * np.sin(u * 17 - v * 29 + 2)).astype(np.uint8)
-        a["b"] = (127.5 + 127.5 * np.cos(u * 23 * v + v * 11)).astype(np.uint8)
+        a["r"] = (127.5 + 127.5 * np.sin(u * c0 + v * c1 + variant)).astype(np.uint8)
+        a["g"] = (127.5 + 127.5 * np.sin(u * c2 - v * c3 + 2)).astype(np.uint8)
+        a["b"] = (127.5 + 127.5 * np.cos(u * c4 * v + v * c5)).astype(np.uint8)
         yield a.tobytes()
 
 
@@ -1118,8 +1328,11 @@ def gen_malla(out, rejilla=3000, pluma=None):
     shd = "/ShadingType 5 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 " \
           f"/VerticesPerRow {G}"
     s1, s2 = p.ids(2)
-    raw1, _ = p.stream(s1, f"{shd} /Decode [{-200 * k1} {1200 * k1} {-200 * k1} {1200 * k1} 0 1 0 1 0 1]", mesh_chunks(G, 0))
-    raw2, _ = p.stream(s2, f"{shd} /Decode [{-200 * k2} {1200 * k2} {-200 * k2} {1200 * k2} 0 1 0 1 0 1]", mesh_chunks(G, 1))
+    prm = malla_params(pluma.semilla if pluma else None)
+    raw1, _ = p.stream(s1, f"{shd} /Decode [{-200 * k1} {1200 * k1} {-200 * k1} {1200 * k1} 0 1 0 1 0 1]",
+                       mesh_chunks(G, 0, prm=prm[0]))
+    raw2, _ = p.stream(s2, f"{shd} /Decode [{-200 * k2} {1200 * k2} {-200 * k2} {1200 * k2} 0 1 0 1 0 1]",
+                       mesh_chunks(G, 1, prm=prm[1]))
     mform = p.alloc()
     p.stream(mform, "/Type /XObject /Subtype /Form /BBox [0 0 4000 4000] "
                     "/Group << /S /Transparency /CS /DeviceRGB >> "
@@ -1174,8 +1387,36 @@ def babel_contenido():
     return t
 
 
-def babel_tono(k, v):
-    return k * 0.17 + v * 0.4
+def babel_tono(k, v, tono=(0.0, 0.17, 0.4)):
+    return tono[0] + k * tono[1] + v * tono[2]
+
+
+def babel_params(semilla):
+    """El dibujo de babel en una ronda: la torre de cada celda (rectángulos que no se solapan, ya no simétricos), los
+    giros de las dos variantes y los tonos. Sin semilla, los de siempre. El origen (BABEL_ORIGEN) sigue en el cielo
+    de la celda, lejos de la torre y del marco, para que la página ampliada siga siendo calculable."""
+    if semilla is None:
+        return dict(torre=BABEL_TORRE, giros=BABEL_GIROS, tono=(0.0, 0.17, 0.4))
+    r = azar_dibujo(semilla, "babel")
+    ox, oy = BABEL_ORIGEN
+    while True:
+        torre, y = [], r.randint(6, 12)
+        for _ in range(r.randint(3, 5)):
+            h = r.randint(10, 20)
+            w = r.randint(12, 70)
+            x = r.randint(6, 94 - w)
+            if y + h > 92:
+                break
+            torre.append((x, y, w, h))
+            y += h + r.choice((0, 0, 2))
+        area = sum(w * h for _, _, w, h in torre)
+        lejos = all(x > ox + 8 or x + w < ox - 8 or y > oy + 8 or y + h < oy - 8 for x, y, w, h in torre)
+        izq = sum(max(0, min(x + w, 50) - x) * h for x, _, w, h in torre)
+        if len(torre) >= 3 and 1800 <= area <= 3200 and lejos and abs(2 * izq - area) > 300:
+            break
+    g1 = r.choice((-1, 1)) * r.randint(80, 400) / 10
+    g2 = -math.copysign(r.randint(80, 400) / 10, g1)
+    return dict(torre=torre, giros=(g1, g2), tono=(r.random(), r.randint(100, 250) / 1000, r.randint(300, 500) / 1000))
 
 
 def gen_babel(out, pisos=42, pluma=None):
@@ -1194,10 +1435,12 @@ def gen_babel(out, pisos=42, pluma=None):
     pats = p.alloc(2 * pisos)  # nivel k, variante v -> pats + 2k + v
     ox, oy = BABEL_ORIGEN
     caja = f"{-ox} {-oy} {100 - ox} {100 - oy}"
+    prm = babel_params(pluma.semilla if pluma else None)
+    TORRE, GIROS, TONO = prm["torre"], prm["giros"], prm["tono"]
 
     def torre():  # las piezas no se solapan: su orden da igual
         return " ".join("%d %d %d %d re" % r for r in
-                        (pluma.r.sample(BABEL_TORRE, len(BABEL_TORRE)) if pluma else BABEL_TORRE))
+                        (pluma.r.sample(TORRE, len(TORRE)) if pluma else TORRE))
 
     def patron(num, k, v, matriz):
         # La celda del último nivel es lisa; las demás se llenan con los patrones siguientes.
@@ -1212,12 +1455,12 @@ def gen_babel(out, pisos=42, pluma=None):
             fondo = f"1 1 1 rg {-ox} {-oy} 100 100 re f"
         p.stream(num, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2 "
                       f"/BBox [{caja}] /XStep 100 /YStep 100 /Matrix [{matriz}] /Resources {res}",
-                 [p.c(f"{fondo} 1 0 0 1 {-ox} {-oy} cm {tono(babel_tono(k, v))} rg {torre()} f "
-                      f"{tono(babel_tono(k, v) + 0.5, 0.35)} RG 3 w 1.5 1.5 97 97 re S")])
+                 [p.c(f"{fondo} 1 0 0 1 {-ox} {-oy} cm {tono(babel_tono(k, v, TONO))} rg {torre()} f "
+                      f"{tono(babel_tono(k, v, TONO) + 0.5, 0.35)} RG 3 w 1.5 1.5 97 97 re S")])
 
     for k in range(pisos):
         # Nivel 0: celdas de 60 pt en la página. Los demás: 1/10 de la celda que los contiene.
-        for v, giro in enumerate(BABEL_GIROS):
+        for v, giro in enumerate(GIROS):
             a = math.radians(giro)
             c, s = math.cos(a) / 10, math.sin(a) / 10
             patron(pats + 2 * k + v, k, v,
@@ -1227,9 +1470,11 @@ def gen_babel(out, pisos=42, pluma=None):
     patron(cerca, 0, 0, f"{e} 0 0 {e} 0 0")
 
     for pg, pat in ((page1, pats), (page2, cerca)):
-        contents, _ = p.contenidos([p.c(babel_contenido() if pluma else "/Pattern cs /P scn -300 -300 600 600 re f")])
+        dibujo, recursos = p.envolver(p.cn(babel_contenido()) if pluma else "/Pattern cs /P scn -300 -300 600 600 re f",
+                                      f"<< /Pattern << /P {pat} 0 R >>{p.gs_neutro()} >>", "-300 -300 300 300")
+        contents, _ = p.contenidos([dibujo])
         p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [-300 -300 300 300] "
-                  f"/Resources << /Pattern << /P {pat} 0 R >> >> /Contents {contents} >>")
+                  f"/Resources {recursos} /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page1} 0 R {page2} 0 R] /Count 2 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -1247,19 +1492,62 @@ ORACULO_PASO = ("2 copy dup mul exch dup mul add 4 lt {2 copy mul 2 mul 3 1 roll
                 "exch sub 4 index add exch 3 index add 3 -1 roll 1 add 3 1 roll} if\n")
 
 
+def oraculo_params(semilla, monstruo="oraculo"):
+    """El dibujo del oráculo (o del firmamento) en una ronda: la ventana (cuadrada), la orientación de la página, la
+    paleta y, en el firmamento, las trampas. Sin semilla, los de siempre. Cambia el dibujo, no el trabajo: la misma
+    función, con otros números. Lo usan igual generar.py, medir/referencia.py y la arena."""
+    firm = monstruo == "firmamento"
+    x0, x1, y0, y1 = FIRMAMENTO_DOM if firm else ORACULO_DOM
+    prm = dict(dominio=(x0, x1, y0, y1), giro=0, espejo=False, frec=40, fases=(0, 50, 110),
+               k=FIRMAMENTO_K, u=FIRMAMENTO_U, desde=FIRMAMENTO_DESDE)
+    if semilla is None:
+        return prm
+    r = azar_dibujo(semilla, monstruo)
+    w = round((x1 - x0) * r.randint(970, 1030) / 1000, 4)
+    cx = round((x0 + x1) / 2 + w * r.randint(-20, 20) / 1000, 4)
+    cy = round((y0 + y1) / 2 + w * r.randint(-20, 20) / 1000, 4)
+    x0, y0 = round(cx - w / 2, 6), round(cy - w / 2, 6)
+    prm["dominio"] = (x0, round(x0 + w, 6), y0, round(y0 + w, 6))
+    f0 = r.randrange(360)
+    prm.update(giro=r.choice((0, 90, 180, 270)), espejo=r.random() < 0.5, frec=r.randint(320, 480) / 10,
+               fases=(f0, f0 + r.randint(40, 70), f0 + r.randint(95, 130)))
+    if firm:
+        prm.update(k=r.randint(15000, 17000), u=r.randint(840, 860) / 1000, desde=r.randint(350, 450))
+    return prm
+
+
+def oraculo_matriz(prm):
+    """La /Matrix del sombreado: lleva la ventana a la página de 1000 x 1000, girada y reflejada según la ronda."""
+    x0, x1, y0, y1 = prm["dominio"]
+    e = 1000 / (x1 - x0)
+    return matriz_centrada(prm["giro"], prm["espejo"], 1000, (e, 0, 0, e, -x0 * e, -y0 * e))
+
+
+def oraculo_paleta(prm):
+    """El final de la función: del número de iteraciones al color (o negro si llega al tope)."""
+    if prm["frec"] == 40 and prm["fases"] == (0, 50, 110):
+        return "sqrt 40 mul dup sin 1 add 2 div exch dup 50 add sin 1 add 2 div exch 110 add sin 1 add 2 div"
+    f0, f1, f2 = prm["fases"]
+    return (f"sqrt {prm['frec']} mul dup {f0} add sin 1 add 2 div exch dup {f1} add sin 1 add 2 div "
+            f"exch {f2} add sin 1 add 2 div")
+
+
 def gen_oraculo(out, iteraciones=10_000, pluma=None):
     """
     Conjunto de Mandelbrot calculado por el propio PDF: un sombreado tipo 1 cuya función
     PostScript (tipo 4, un lenguaje sin bucles) lleva desenrolladas todas las iteraciones.
     """
-    size, raw, ops = mandelbrot_pdf(out, ORACULO_DOM, iteraciones, pluma)
+    prm = oraculo_params(pluma.semilla if pluma else None)
+    size, raw, ops = mandelbrot_pdf(out, prm["dominio"], iteraciones, pluma, prm=prm)
     print(f"  oraculo: función PostScript de {iteraciones:,} iteraciones y {ops:,} operadores "
           f"({human(raw)} sin comprimir) que se evalúa en cada píxel; fichero {human(size)}")
 
 
-def mandelbrot_pdf(out, dominio, iteraciones, pluma, trampa=None, desde=0):
+def mandelbrot_pdf(out, dominio, iteraciones, pluma, trampa=None, desde=0, prm=None):
     """Página de 1000 x 1000 con el sombreado de Mandelbrot. Con `trampa`, cada iteración desde la
-    número `desde` (contando desde 0) lleva además ese código detrás del paso."""
+    número `desde` (contando desde 0) lleva además ese código detrás del paso. `prm` (oraculo_params) da la
+    paleta y la orientación de la ronda."""
+    prm = prm or oraculo_params(None)
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     x0, x1, y0, y1 = dominio
@@ -1287,16 +1575,21 @@ def mandelbrot_pdf(out, dominio, iteraciones, pluma, trampa=None, desde=0):
             trozo = "".join(pluma.r.choices(formas, k=n)) if pluma else formas[0] * n
             ops += len(trozo.replace("{", " ").replace("}", " ").split())
             yield trozo
-        yield (f"pop pop 3 1 roll pop pop dup {iteraciones} ge {{pop 0 0 0}} "
-               "{sqrt 40 mul dup sin 1 add 2 div exch dup 50 add sin 1 add 2 div exch 110 add sin 1 add 2 div} ifelse }")
+        fin = f"pop pop 3 1 roll pop pop dup {iteraciones} ge {{pop 0 0 0}} {{{oraculo_paleta(prm)}}} ifelse }}"
+        yield p.ps(fin, 0.2) if pluma else fin
     raw, _ = p.stream(fn, f"/FunctionType 4 /Domain [{x0} {x1} {y0} {y1}] /Range [0 1 0 1 0 1]", codigo(), level=9)
     sh = p.alloc()
     e = 1000 / (x1 - x0)
+    if prm["giro"] or prm["espejo"]:
+        matriz = " ".join(f"{v:.10f}" for v in oraculo_matriz(prm))
+    else:
+        matriz = f"{e:.10f} 0 0 {e:.10f} {-x0 * e:.10f} {-y0 * e:.10f}"
     p.obj(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [{x0} {x1} {y0} {y1}] "
-              f"/Matrix [{e:.10f} 0 0 {e:.10f} {-x0 * e:.10f} {-y0 * e:.10f}] /Function {fn} 0 R >>")
-    contents, _ = p.contenidos([p.c("/Sh sh")])
+              f"/Matrix [{matriz}] /Function {fn} 0 R >>")
+    dibujo, recursos = p.envolver(p.cn("/Sh sh"), f"<< /Shading << /Sh {sh} 0 R >>{p.gs_neutro()} >>", "0 0 1000 1000")
+    contents, _ = p.contenidos([dibujo])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 1000 1000] "
-                f"/Resources << /Shading << /Sh {sh} 0 R >> >> /Contents {contents} >>")
+                f"/Resources {recursos} /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     return p.close(catalog), raw, ops
@@ -1317,15 +1610,21 @@ FIRMAMENTO_TRAMPA = (f"2 copy {FIRMAMENTO_K} mul sin exch {FIRMAMENTO_K} mul sin
                      "{exch pop 100 exch} if\n")
 
 
+def firmamento_trampa(k, u):
+    """El código de la trampa, con su retícula (k) y su umbral (u)."""
+    return f"2 copy {k} mul sin exch {k} mul sin mul {u} gt {{exch pop 100 exch}} if\n"
+
+
 def gen_firmamento(out, iteraciones=10_000, pluma=None):
     """
     El oráculo encuadrado en el cardioide, con una retícula de trampas que solo se activan después de
     FIRMAMENTO_DESDE iteraciones: un cielo de estrellas dentro del negro.
     """
-    size, raw, ops = mandelbrot_pdf(out, FIRMAMENTO_DOM, iteraciones, pluma,
-                                    FIRMAMENTO_TRAMPA, FIRMAMENTO_DESDE)
+    prm = oraculo_params(pluma.semilla if pluma else None, "firmamento")
+    size, raw, ops = mandelbrot_pdf(out, prm["dominio"], iteraciones, pluma,
+                                    firmamento_trampa(prm["k"], prm["u"]), prm["desde"], prm=prm)
     print(f"  firmamento: función PostScript de {iteraciones:,} iteraciones, con trampas desde la "
-          f"{FIRMAMENTO_DESDE}, y {ops:,} operadores ({human(raw)} sin comprimir); fichero {human(size)}")
+          f"{prm['desde']}, y {ops:,} operadores ({human(raw)} sin comprimir); fichero {human(size)}")
 
 
 # --------------------------------------------------------------------------
@@ -1334,9 +1633,94 @@ def gen_firmamento(out, iteraciones=10_000, pluma=None):
 GUIONES_FAMILIAS = [(0, "0 0.55 0.8"), (60, "0.85 0.1 0.45"), (120, "0.95 0.75 0")]
 
 
-def guiones_tinta(i, n, fam):
+def guiones_tinta(i, n, fam, prm=None):
     """Fracción pintada de la línea i de n: es el tono que debe verse en esa franja."""
-    return 0.5 + 0.45 * math.sin(2 * math.pi * (i / n) * (3 + 2 * fam))
+    if prm is None:
+        return 0.5 + 0.45 * math.sin(2 * math.pi * (i / n) * (3 + 2 * fam))
+    return 0.5 + 0.45 * math.sin(2 * math.pi * ((i / n) * prm["frec"][fam] + prm["fase"][fam]))
+
+
+# Testigo de los guiones (con semilla): en una esquina, un cuadro blanco de 100 px a 1000 px y encima tres bandas
+# de 20 px con guiones visibles, de 1 a 5 px, con su fase. Todo alineado con los píxeles (14,4 pt): cada columna
+# de la banda sale entera de tinta o entera de blanco. Quien pinte los guiones con un alfa igual a la proporción
+# de guion, sin mirar dónde caen, saca una banda lisa.
+GUIONES_TESTIGO = 1440
+GUIONES_TESTIGO_MARGEN = 144
+
+
+def guiones_params(semilla):
+    """El dibujo de los guiones en una ronda: las direcciones (las tres familias siguen a 60°), los colores, la
+    frecuencia y la fase de cada familia, y el testigo: esquina, color y (guiones, fase) de cada banda, en
+    píxeles. Sin semilla, el de siempre y sin testigo."""
+    if semilla is None:
+        return dict(familias=GUIONES_FAMILIAS, frec=(3, 5, 7), fase=(0, 0, 0), testigo=None)
+    r = azar_dibujo(semilla, "guiones")
+    base = r.uniform(0, 60)
+    h0 = r.random()
+    familias = [(round(base + 60 * k, 4), tono(h0 + k / 3 + r.uniform(-0.08, 0.08), r.uniform(0.75, 1.0)))
+                for k in range(3)]
+    r.shuffle(familias)
+    bandas = []
+    for b in range(3):
+        guiones = [r.randint(1, 5) for _ in range(2 if b != 1 else 4)]
+        bandas.append((guiones, r.randrange(sum(guiones))))
+    testigo = dict(esquina=r.randrange(4), color=" ".join(f"{r.uniform(0, 0.3):.3f}" for _ in range(3)),
+                   bandas=bandas)
+    return dict(familias=familias, frec=tuple(r.sample(range(2, 8), 3)), fase=tuple(round(r.random(), 4)
+                for _ in range(3)), testigo=testigo)
+
+
+def guiones_testigo_caja(esquina):
+    lejos = W_ABISMO - GUIONES_TESTIGO_MARGEN - GUIONES_TESTIGO
+    return ((GUIONES_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (GUIONES_TESTIGO_MARGEN, lejos)[esquina in (2, 3)])
+
+
+def guiones_bandas(prm):
+    """Las bandas del testigo: (y0, y1, x0, x1, guiones en px, fase en px), en píxeles de 14,4 pt desde la
+    esquina de abajo a la izquierda de la página."""
+    x0, y0 = guiones_testigo_caja(prm["testigo"]["esquina"])
+    px = W_ABISMO / 1000
+    cx, cy = round(x0 / px), round(y0 / px)
+    return [(cy + 5 + 30 * b, cy + 25 + 30 * b, cx + 10, cx + 90, gu, fa)
+            for b, (gu, fa) in enumerate(prm["testigo"]["bandas"])]
+
+
+def guiones_tinta_en(gu, fa, t):
+    """¿Hay guion a t px del principio de la línea, con el patrón gu y la fase fa (en px)?"""
+    w = (t + fa) % sum(gu)
+    for k, v in enumerate(gu):
+        if w < v:
+            return k % 2 == 0
+        w -= v
+    return False
+
+
+def guiones_reves(gu, fa, largo):
+    """El mismo trazo recorrido desde el otro extremo: el patrón reflejado (que empiece por un guion) y su fase."""
+    P = sum(gu)
+    m = list(gu[::-1])  # empieza por el último hueco
+    m = m[1:] + m[:1]   # ahora empieza por un guion: se desplaza lo que medía ese hueco
+    return m, (-largo - fa - gu[-1]) % P
+
+
+def guiones_testigo(prm, p):
+    """Los operadores del testigo, encima de todo."""
+    px = W_ABISMO / 1000
+    x0, y0 = guiones_testigo_caja(prm["testigo"]["esquina"])
+    ops = [f"q 1 1 1 rg {x0:g} {y0:g} {GUIONES_TESTIGO:g} {GUIONES_TESTIGO:g} re f",
+           f"{prm['testigo']['color']} RG {20 * px:g} w 0 J"]
+    for f0, f1, c0, c1, gu, fa in guiones_bandas(prm):
+        y = (f0 + f1) / 2 * px
+        arr = " ".join(f"{v * px:g}" for v in gu)
+        gu2, fa2, a, b = gu, fa, c0 * px, c1 * px
+        if p.si():  # recorrida al revés: el patrón reflejado, empezando por un guion, y otra fase
+            gu2, fa2 = guiones_reves(gu, fa, c1 - c0)
+            a, b = b, a
+        arr = " ".join(f"{v * px:g}" for v in gu2)
+        fase = fa2
+        ops.append(f"[{arr}] {fase * px:g} d {a:g} {y:g} m {b:g} {y:g} l S")
+    ops.append("Q")
+    return "\n".join(ops)
 
 
 def gen_guiones(out, lineas=1000, periodo=2e-6, pluma=None):
@@ -1347,9 +1731,10 @@ def gen_guiones(out, lineas=1000, periodo=2e-6, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     W, L = W_ABISMO, W_ABISMO * 1.5
+    prm = guiones_params(pluma.semilla if pluma else None)
     n = lineas // len(GUIONES_FAMILIAS)
     ops = ["0 J"]
-    for f, (ang, color) in enumerate(GUIONES_FAMILIAS):
+    for f, (ang, color) in enumerate(prm["familias"]):
         a = math.radians(ang)
         c, s = math.cos(a), math.sin(a)
         ancho = L / n
@@ -1357,12 +1742,23 @@ def gen_guiones(out, lineas=1000, periodo=2e-6, pluma=None):
         # Las líneas de una familia no se solapan y son del mismo color: su orden da igual.
         for i in (pluma.r.sample(range(n), n) if pluma else range(n)):
             y = -L / 2 + (i + 0.5) * ancho
-            on = periodo * guiones_tinta(i, n, f)
-            ops.append(f"[{on:.12f} {periodo - on:.12f}] 0 d {-L / 2:g} {y:.4f} m {L / 2:g} {y:.4f} l S")
+            on = periodo * guiones_tinta(i, n, f, None if pluma is None else prm)
+            if pluma and pluma.si(0.3):
+                # Dos guiones y dos huecos por periodo, con la misma proporción, y otra fase: a esta escala, lo
+                # mismo. Quien pinte la proporción de guion tiene que sumar todo el patrón.
+                a, b = pluma.r.uniform(0.2, 0.8), pluma.r.uniform(0.2, 0.8)
+                arr = f"{on * a:.12f} {(periodo - on) * b:.12f} {on * (1 - a):.12f} {(periodo - on) * (1 - b):.12f}"
+                fase = f"{pluma.r.uniform(0, periodo):.12f}"
+            else:
+                arr, fase = f"{on:.12f} {periodo - on:.12f}", "0"
+            ops.append(f"[{arr}] {fase} d {-L / 2:g} {y:.4f} m {L / 2:g} {y:.4f} l S")
         ops.append("Q")
-    contents, _ = p.contenidos([p.c("\n".join(ops))])
+    if prm["testigo"]:
+        ops.append(guiones_testigo(prm, pluma))
+    dibujo, recursos = p.envolver(p.cn("\n".join(ops), 0.1), f"<<{p.gs_neutro()} >>", f"0 0 {W:g} {W:g}")
+    contents, _ = p.contenidos([dibujo])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {W:g} {W:g}] "
-                f"/Resources << >> /Contents {contents} >>")
+                f"/Resources {recursos} /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -1378,12 +1774,12 @@ OVILLO_ANCHO = 0.06    # grosor de la base de cada aguja, en puntos, en una pág
 CURVAS_OVILLO = 0.1    # con la Pluma, fracción de lados del ovillo escritos como Bézier rectas
 
 
-def ovillo_agujas(n):
+def ovillo_agujas(n, mult=OVILLO_MULT, giro=0.0):
     """Vértices (n, 3, 2) de n triángulos finísimos que cruzan el círculo de lado a lado."""
     t = (np.arange(n) + 0.5) * 2 * math.pi / n
     R, C = W_ABISMO * 0.48, W_ABISMO / 2
-    a = np.stack([np.cos(t), np.sin(t)], 1) * R
-    b = np.stack([np.cos(OVILLO_MULT * t), np.sin(OVILLO_MULT * t)], 1) * R
+    a = np.stack([np.cos(t + giro), np.sin(t + giro)], 1) * R
+    b = np.stack([np.cos(mult * t + giro), np.sin(mult * t + giro)], 1) * R
     d = b - a
     largo = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
     normal = np.stack([-d[:, 1], d[:, 0]], 1) / largo * OVILLO_ANCHO / 2
@@ -1413,24 +1809,25 @@ def ovillo_puentes(v, pl, trozo=2000):
         k = r.randint(400, 1600)  # de 200 a 800 subpaths en total, en vez de uno por aguja
         inicios, ant = [], None
         for t in range(i, min(n, i + k)):
+            nv = len(vr[t])  # 3 en las agujas, 4 en las tiras de los testigos
             if ant is None:
-                g = r.randrange(3)  # vértice inicial: el sentido no cambia
+                g = r.randrange(nv)  # vértice inicial: el sentido no cambia
             else:
                 # El puente va al vértice más cercano de la aguja siguiente, que está casi al lado: una
                 # arista corta. Con uno al azar cruzaría media página y costaría tanto como una aguja.
                 g = int(np.argmin(((vr[t] - ant) ** 2).sum(axis=1)))
-            P = [s[t][(g + q) % 3] for q in range(3)]
+            P = [s[t][(g + q) % nv] for q in range(nv)]
             ant = vr[t][g]
             if inicios:
                 sal.append(f"{P[0][0]} {P[0][1]} l")  # el puente, también con l a la vuelta: se anulan
             else:
                 sal.append(f"{P[0][0]} {P[0][1]} m")
             inicios.append(P[0])
-            for q in range(3):
+            for q in range(nv):
                 if r.random() < CURVAS_OVILLO:
-                    sal.append(pl.lado(*P[q], *P[(q + 1) % 3]))
+                    sal.append(pl.lado(*P[q], *P[(q + 1) % nv]))
                 else:
-                    sal.append(f"{P[(q + 1) % 3][0]} {P[(q + 1) % 3][1]} l")
+                    sal.append(f"{P[(q + 1) % nv][0]} {P[(q + 1) % nv][1]} l")
             if len(sal) >= 6 * trozo:
                 yield "\n".join(sal) + "\n"
                 sal = []
@@ -1440,26 +1837,86 @@ def ovillo_puentes(v, pl, trozo=2000):
     yield "\n".join(sal) + "\n"
 
 
+# Testigos del ovillo (con semilla): dos cuadros de 80 px en dos esquinas de la página, fuera del círculo, alineados
+# con los píxeles a 1000 px (14,4 pt). En el macizo, 80 tiras de un píxel de ancho, una al lado de otra: cada píxel
+# cae entero dentro de una, así que tiene que salir macizo con cualquier rasterizador. En el rayado, 40 tiras de un
+# píxel, una columna sí y otra no: la mitad. Quien estime la cobertura con el modelo de la referencia, 1 - exp(-área),
+# sin mirar dónde están las agujas, saca 0,63 y 0,32. (Con tiras finísimas, de 0,03 px, también separaba ese modelo,
+# pero el rasterizador de pdf.js suma la cobertura de tiras vecinas como si fueran independientes y daba lo mismo.)
+OVILLO_TESTIGO = 1152       # lado de cada cuadro, en puntos (80 px)
+OVILLO_TESTIGO_MARGEN = 144  # de la esquina de la página al cuadro (10 px)
+OVILLO_TESTIGO_RAYADO = 0.5
+
+
+def ovillo_params(semilla):
+    """El dibujo del ovillo en una ronda: el múltiplo (la epicicloide), el giro, el color y en qué esquinas van los
+    cuadros testigo (0: abajo a la izquierda, 1: abajo a la derecha, 2: arriba a la derecha, 3: arriba a la
+    izquierda; el primero es el macizo). Sin semilla, el de siempre y sin testigos."""
+    if semilla is None:
+        return dict(mult=OVILLO_MULT, giro=0.0, color="0.1 0.1 0.35", testigos=())
+    r = azar_dibujo(semilla, "ovillo")
+    col = [r.uniform(0.04, 0.35) for _ in range(3)]
+    col[r.randrange(3)] = r.uniform(0.35, 0.6)
+    return dict(mult=r.choice((5, 6, 7, 8, 9)), giro=round(r.uniform(0, 2 * math.pi), 6),
+                color=" ".join(f"{c:.3f}" for c in col), testigos=tuple(r.sample(range(4), 2)))
+
+
+def ovillo_testigo_caja(esquina):
+    """(x0, y0) del cuadro testigo de esa esquina, en puntos."""
+    lejos = W_ABISMO - OVILLO_TESTIGO_MARGEN - OVILLO_TESTIGO
+    return ((OVILLO_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (OVILLO_TESTIGO_MARGEN, lejos)[esquina in (2, 3)])
+
+
+def ovillo_testigos(prm):
+    """Las tiras (n, 4, 2) de los cuadros testigo, en sentido antihorario como las agujas: primero las 80 del macizo,
+    luego las 40 del rayado."""
+    tiras = []
+    px = W_ABISMO / 1000
+    for k, esquina in enumerate(prm["testigos"]):
+        x0, y0 = ovillo_testigo_caja(esquina)
+        y1 = y0 + OVILLO_TESTIGO
+        xa = x0 + np.arange(0, 80, 1 if k == 0 else 2) * px
+        xb = xa + px
+        y0s, y1s = np.full(len(xa), y0, float), np.full(len(xa), y1, float)
+        tiras.append(np.stack([np.stack([xa, y0s], 1), np.stack([xb, y0s], 1), np.stack([xb, y1s], 1),
+                               np.stack([xa, y1s], 1)], 1))
+    return np.concatenate(tiras) if tiras else np.zeros((0, 4, 2))
+
+
+def ovillo_base(agujas, prm):
+    """Cuántas agujas del ovillo quedan con los testigos: cada tira cuenta como dos triángulos, y el total no cambia."""
+    return agujas - 2 * len(ovillo_testigos(prm))
+
+
 def gen_ovillo(out, agujas=333_334, pluma=None):
     """Un único path relleno con un millón de aristas que cruzan la página y se cortan entre sí."""
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
-    v = ovillo_agujas(agujas)
+    prm = ovillo_params(pluma.semilla if pluma else None)
+    testigos = ovillo_testigos(prm)
+    v = ovillo_agujas(ovillo_base(agujas, prm), prm["mult"], prm["giro"])
     fmt = "{0:.4f} {1:.4f} m {2:.4f} {3:.4f} l {4:.4f} {5:.4f} l h\n"
     paso = 20_000
     if pluma:
+        # Las agujas van en sentido antihorario (a - normal, b, a + normal), como los testigos.
         # Otra aguja y otro vértice inicial, y quizá el otro sentido, pero el mismo en todas: si no,
         # con la regla de relleno no nula unas agujas borrarían a otras.
         v = np.roll(v, pluma.r.randrange(agujas), axis=0)
         if pluma.si():
             v = v[::-1]
-        if pluma.si():
-            v = v[:, ::-1]
+        if pluma.si():  # todos al revés, testigos incluidos: la regla no nula sigue sumando lo mismo
+            v, testigos = v[:, ::-1], testigos[:, ::-1]
 
     def trozos():
-        yield (pluma.contenido("0.1 0.1 0.35 rg", True) if pluma else "0.1 0.1 0.35 rg") + "\n"
+        color = f"{prm['color']} rg"
+        yield (pluma.contenido(color, True) if pluma else color) + "\n"
         if pluma:
             yield from ovillo_puentes(v, pluma)
+            if len(testigos):
+                orden = pluma.r.sample(range(2), 2)  # los dos cuadros, en cualquier orden
+                partes = [testigos[:80], testigos[80:]]  # el macizo y el rayado
+                for k in orden:
+                    yield from ovillo_puentes(partes[k], pluma)
         else:
             for i in range(0, agujas, paso):
                 yield "".join([fmt.format(*r) for r in v[i:i + paso].reshape(-1, 6).tolist()])
@@ -1489,10 +1946,31 @@ ENIGMA_MARCA = "77777"  # hueco para la clave en las plantillas de la ronda
 ENIGMA_RONDA = f"dup dup mul {ENIGMA_MARCA} add 3 -1 roll add {ENIGMA_P} mod\n"
 
 
+ENIGMA_MARCA_C = "88888"  # hueco para el coeficiente de las rondas lineales
+# Primos con los que todo sigue por debajo de 2^24: (p - 1) + (p - 1)² + (p - 1) < 2^24 si p <= 4093.
+ENIGMA_PRIMOS = [n for n in range(3001, 4094) if all(n % d for d in range(2, int(n ** 0.5) + 1))]
+
+
 def enigma_claves(rondas):
-    """Las claves de cada ronda. No dependen de la semilla: el dibujo tiene que ser siempre el mismo."""
+    """Las claves de cada ronda sin semilla (la forma original)."""
     r = random.Random("enigma")
     return [r.randrange(ENIGMA_P) for _ in range(rondas)]
+
+
+def enigma_params(semilla, rondas=ENIGMA_RONDAS):
+    """El dibujo del enigma en una ronda. Sin semilla, el de siempre. Con ella: otro primo p, otras claves, y en cada
+    ronda, al azar, la función de siempre, y² + k, o una lineal, c·y + k (coefs[i] = c, o 0 para la cuadrática): sigue
+    siendo una red de Feistel, una biyección, exacta en float32, con el mismo número de operadores, pero ya no es una
+    fórmula fija que se pueda reconocer. Además, otra orientación de la página y otro orden de los canales."""
+    if semilla is None:
+        return dict(p=ENIGMA_P, claves=enigma_claves(rondas), coefs=[0] * rondas, giro=0, espejo=False,
+                    canales=(0, 1, 2))
+    r = azar_dibujo(semilla, "enigma")
+    p = r.choice(ENIGMA_PRIMOS)
+    claves = [r.randrange(p) for _ in range(rondas)]
+    coefs = [r.randrange(2, p) if r.random() < 0.5 else 0 for _ in range(rondas)]
+    return dict(p=p, claves=claves, coefs=coefs, giro=r.choice((0, 90, 180, 270)), espejo=r.random() < 0.5,
+                canales=tuple(r.sample(range(3), 3)))
 
 
 def gen_enigma(out, rondas=ENIGMA_RONDAS, pluma=None):
@@ -1500,28 +1978,45 @@ def gen_enigma(out, rondas=ENIGMA_RONDAS, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     fn = p.alloc()
-    formas = [p.ps(ENIGMA_RONDA, 0.1) + "\n" for _ in range(8)] if pluma else [ENIGMA_RONDA]
-    assert all(f.count(ENIGMA_MARCA) == 1 for f in formas)
-    claves = enigma_claves(rondas)
+    prm = enigma_params(pluma.semilla if pluma else None, rondas)
+    P = prm["p"]
+    cuad = ENIGMA_RONDA.replace(str(ENIGMA_P), str(P))
+    lineal = f"dup {ENIGMA_MARCA_C} mul {ENIGMA_MARCA} add 3 -1 roll add {P} mod\n"
+    formas = [p.ps(cuad, 0.1) + "\n" for _ in range(8)] if pluma else [cuad]
+    formas_l = [p.ps(lineal, 0.1) + "\n" for _ in range(8)] if pluma else [lineal]
+    assert all(f.count(ENIGMA_MARCA) == 1 for f in formas + formas_l)
+    assert all(f.count(ENIGMA_MARCA_C) == 1 for f in formas_l)
+    claves, coefs = prm["claves"], prm["coefs"]
     ops = 0
 
     def codigo():
         nonlocal ops
         yield "{ " + p.ps("cvi exch cvi exch") + "\n"
         for i in range(0, rondas, 1000):
-            ks = claves[i:i + 1000]
-            elegidas = pluma.r.choices(formas, k=len(ks)) if pluma else formas * len(ks)
-            trozo = "".join(f.replace(ENIGMA_MARCA, str(k)) for f, k in zip(elegidas, ks))
+            ks, cs = claves[i:i + 1000], coefs[i:i + 1000]
+            if pluma:
+                trozo = "".join((pluma.r.choice(formas_l).replace(ENIGMA_MARCA_C, str(c)) if c else
+                                 pluma.r.choice(formas)).replace(ENIGMA_MARCA, str(k)) for k, c in zip(ks, cs))
+            else:
+                trozo = "".join(formas[0].replace(ENIGMA_MARCA, str(k)) for k in ks)
             ops += len(trozo.split())
             yield trozo
-        m = ENIGMA_P - 1
-        yield p.ps(f"exch {m} div exch {m} div 1 2 index sub") + " }"
+        m = P - 1
+        fin = f"exch {m} div exch {m} div 1 2 index sub"
+        if prm["canales"] != (0, 1, 2):
+            c0, c1, c2 = prm["canales"]
+            fin += f" {2 - c0} index {3 - c1} index {4 - c2} index 6 3 roll pop pop pop"
+        yield p.ps(fin) + " }"
     raw, _ = p.stream(fn, "/FunctionType 4 /Domain [0 1000 0 1000] /Range [0 1 0 1 0 1]", codigo(), level=9)
     sh = p.alloc()
-    p.obj(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1000 0 1000] /Function {fn} 0 R >>")
-    contents, _ = p.contenidos([p.c("/Sh sh")])
+    matriz = ""
+    if prm["giro"] or prm["espejo"]:
+        matriz = " /Matrix [" + " ".join(f"{v:g}" for v in matriz_centrada(prm["giro"], prm["espejo"], 1000)) + "]"
+    p.obj(sh, f"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1000 0 1000]{matriz} /Function {fn} 0 R >>")
+    dibujo, recursos = p.envolver(p.cn("/Sh sh"), f"<< /Shading << /Sh {sh} 0 R >>{p.gs_neutro()} >>", "0 0 1000 1000")
+    contents, _ = p.contenidos([dibujo])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 1000 1000] "
-                f"/Resources << /Shading << /Sh {sh} 0 R >> >> /Contents {contents} >>")
+                f"/Resources {recursos} /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -1539,37 +2034,72 @@ def gen_enigma(out, rondas=ENIGMA_RONDAS, pluma=None):
 CEBOLLA_VUELTAS, CEBOLLA_PASOS = 50, 2000
 
 
-def cebolla_vueltas(vueltas=CEBOLLA_VUELTAS):
+CEBOLLA_FORMA = dict(amp=(30, 30), frec=(0.25, 0.17), fase=(0.0, 0.5 * math.pi), r=(470, 420, 0.85), rho=(16, 8),
+                     giro=2.399963229728653, tono=(0.0, 0.9), ondas=3)
+
+
+def cebolla_params(semilla):
+    """La forma de la cebolla en una ronda: cómo se desplaza el centro, cómo encogen los radios, el giro entre
+    vueltas y los colores. Sin semilla, los de siempre (CEBOLLA_FORMA). El trabajo es el mismo: los mismos
+    recortes, con radios del mismo orden."""
+    if semilla is None:
+        return CEBOLLA_FORMA
+    r = azar_dibujo(semilla, "cebolla")
+    return dict(amp=(r.randint(15, 45), r.randint(15, 45)), frec=(round(r.uniform(0.1, 0.35), 4), round(r.uniform(0.1, 0.35), 4)),
+                fase=(round(r.uniform(0, 2 * math.pi), 4), round(r.uniform(0, 2 * math.pi), 4)),
+                r=(r.randint(440, 480), r.randint(380, 430), round(r.uniform(0.7, 1.0), 3)),
+                rho=(r.randint(12, 20), r.randint(5, 10)), giro=round(r.uniform(1.0, 5.3), 6),
+                tono=(round(r.random(), 4), round(r.uniform(0.6, 1.2), 4) * r.choice((1, -1))), ondas=r.randint(2, 5))
+
+
+def cebolla_vueltas(vueltas=CEBOLLA_VUELTAS, prm=CEBOLLA_FORMA):
     """Por vuelta: centro del giro (ox, oy), radio r de los círculos, radio rho del giro y ángulo inicial."""
     t = np.arange(vueltas, dtype=float)
     f = t / max(vueltas - 1, 1)
-    ox = 500 + 30 * np.sin(0.25 * t)
-    oy = 500 + 30 * np.cos(0.17 * t)
-    r = 470 - 420 * f ** 0.85
-    rho = 16 - 8 * f
-    theta0 = t * 2.399963229728653  # ángulo áureo
+    if prm is CEBOLLA_FORMA:  # la forma original, tal cual (byte a byte)
+        ox = 500 + 30 * np.sin(0.25 * t)
+        oy = 500 + 30 * np.cos(0.17 * t)
+        r = 470 - 420 * f ** 0.85
+        rho = 16 - 8 * f
+        theta0 = t * 2.399963229728653  # ángulo áureo
+        return ox, oy, r, rho, theta0
+    ox = 500 + prm["amp"][0] * np.sin(prm["frec"][0] * t + prm["fase"][0])
+    oy = 500 + prm["amp"][1] * np.sin(prm["frec"][1] * t + prm["fase"][1])
+    r = prm["r"][0] - prm["r"][1] * f ** prm["r"][2]
+    rho = prm["rho"][0] - prm["rho"][1] * f
+    theta0 = t * prm["giro"]
     return ox, oy, r, rho, theta0
 
 
-def cebolla_colores(vueltas=CEBOLLA_VUELTAS, pasos=CEBOLLA_PASOS):
+def cebolla_colores(vueltas=CEBOLLA_VUELTAS, pasos=CEBOLLA_PASOS, prm=CEBOLLA_FORMA):
     """Color de cada nivel: el tono cambia de vuelta en vuelta, y el brillo ondula dentro de cada una."""
     t, k = np.divmod(np.arange(vueltas * pasos), pasos)
-    h = 0.9 * t / vueltas
-    v = 0.72 + 0.28 * np.cos(2 * np.pi * 3 * k / pasos)
+    h = prm["tono"][0] + prm["tono"][1] * t / vueltas
+    v = 0.72 + 0.28 * np.cos(2 * np.pi * prm["ondas"] * k / pasos)
     return np.round(np.stack([v * (0.5 + 0.5 * np.cos(2 * np.pi * (h - c / 3))) for c in range(3)], 1), 3)
 
 
 def gen_cebolla(out, vueltas=CEBOLLA_VUELTAS, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
-    ox, oy, r, rho, theta0 = cebolla_vueltas(vueltas)
-    colores = cebolla_colores(vueltas)
+    prm = cebolla_params(pluma.semilla if pluma else None)
+    ox, oy, r, rho, theta0 = cebolla_vueltas(vueltas, prm)
+    colores = cebolla_colores(vueltas, prm=prm)
     h = 4 / 3 * math.tan(math.pi / 16)  # Bézier de un octavo de círculo
-    fmt = ("{0:.3f} {1:.3f} m " + "".join(f"{{{2 + 6 * i}:.3f}} {{{3 + 6 * i}:.3f}} {{{4 + 6 * i}:.3f}} "
-                                          f"{{{5 + 6 * i}:.3f}} {{{6 + 6 * i}:.3f}} {{{7 + 6 * i}:.3f}} c "
-                                          for i in range(8))
-           + "W n {50:.3f} {51:.3f} {52:.3f} rg 0 0 1000 1000 re f\n")
-    fmts = pluma.plantillas(60, lambda: pluma.contenido(fmt, True) + "\n") if pluma else [fmt]
+    arcos_fmt = ("{0:.3f} {1:.3f} m " + "".join(f"{{{2 + 6 * i}:.3f}} {{{3 + 6 * i}:.3f}} {{{4 + 6 * i}:.3f}} "
+                                                f"{{{5 + 6 * i}:.3f}} {{{6 + 6 * i}:.3f}} {{{7 + 6 * i}:.3f}} c "
+                                                for i in range(8)))
+    fmt = arcos_fmt + "W n {50:.3f} {51:.3f} {52:.3f} rg 0 0 1000 1000 re f\n"
+    # Con la Pluma, la página se pinta de varias formas que la cubren igual (lo que cae fuera del recorte no
+    # pinta), y a veces el recorte va con la regla par-impar (un círculo solo: lo mismo).
+    PINTAR = ("0 0 1000 1000 re f", "-20 -20 1040 1040 re f", "0 1000 1000 -1000 re f",
+              "0 0 m 1000 0 l 1000 1000 l 0 1000 l h f", "-500 -500 2000 2000 re f*")
+
+    def plantilla():
+        recorte = "W*" if pluma.si(0.3) else "W"
+        return pluma.contenido(arcos_fmt + recorte + " n {50:.3f} {51:.3f} {52:.3f} rg " + pluma.r.choice(PINTAR),
+                               True, neutros=0.3, gs=False) + "\n"
+    fmts = pluma.plantillas(60, plantilla) if pluma else [fmt]
 
     def trozos():
         for t in range(vueltas):
@@ -1617,7 +2147,7 @@ PERGAMINO_W, PERGAMINO_H = 842, 1191   # página grande pero normal (A3 vertical
 def pergamino_cenefa(p):
     """Form XObject compartido por TODAS las páginas: una cenefa densa de rosetas en el borde.
     Repetirla en cada página castiga a quien no cachea los recursos (scroll a trompicones)."""
-    rng = np.random.default_rng(77)
+    rng = np.random.default_rng(77 if p.pluma is None else azar_dibujo(p.pluma.semilla, "cenefa").randrange(2**63))
     borde = [(float(x), y) for x in np.linspace(60, 940, 11) for y in (58.0, 942.0)]
     borde += [(x, float(y)) for y in np.linspace(180, 820, 6) for x in (58.0, 942.0)]
     ops = []
@@ -1631,10 +2161,11 @@ def pergamino_cenefa(p):
 
 
 def pergamino_pagina(idx, pl):
-    """Contenido de una página: rosetas de colores en posiciones sembradas por la página (no por la
-    semilla de la Pluma: el dibujo es el mismo), la cenefa compartida y el número de página."""
+    """Contenido de una página: rosetas de colores en posiciones sembradas por la página (y, con Pluma, por
+    la semilla de la ronda), la cenefa compartida y el número de página."""
     W, H = PERGAMINO_W, PERGAMINO_H
-    rng = np.random.default_rng(10_000 + idx)
+    rng = np.random.default_rng(10_000 + idx if pl is None else
+                                azar_dibujo(pl.semilla, f"pergamino:{idx}").randrange(2**63))
     ops = [f"0.970 0.960 0.930 rg 0 0 {W} {H} re f",
            f"q {W / 1000:.5f} 0 0 {H / 1000:.5f} 0 0 cm /Fr Do Q"]
     for _ in range(PERGAMINO_ROS):
@@ -1713,10 +2244,48 @@ HELIPUERTO_ZONAS = [
 ]
 
 
-def helipuerto_dentro(zona, x, y):
+def helipuerto_params(semilla):
+    """El plano del helipuerto en una ronda: dónde está, los colores, la servidumbre, el polígono, la «H» (quizá
+    tumbada) y las dos trampas que no pintan. Sin semilla, el original. Las zonas miden lo mismo más o menos:
+    los mismos millones de puntos."""
+    if semilla is None:
+        return dict(centro=HELIPUERTO_CENTRO, zonas=HELIPUERTO_ZONAS)
+    r = azar_dibujo(semilla, "helipuerto")
+
+    def claro():
+        return " ".join(f"{r.uniform(0.55, 0.97):.3f}" for _ in range(3))
+
+    def oscuro():
+        c = [r.uniform(0, 0.25) for _ in range(3)]
+        c[r.randrange(3)] = r.uniform(0.45, 0.8)
+        return " ".join(f"{v:.3f}" for v in c)
+    centro = (64000 + r.randint(-3000, 3000), 60000 + r.randint(-3000, 3000))
+    a0 = r.randint(0, 40)
+    sector = (22000 + r.randint(-1000, 1000), 42000 + r.randint(-1500, 1500), a0, a0 + r.randint(130, 150))
+    while True:
+        pol = tuple((x + r.randint(-3000, 3000), y + r.randint(-3000, 3000))
+                    for x, y in ((70000, 52000), (118000, 20000), (121000, 34000), (74000, 60000)))
+        convexo = all((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0
+                      for a, b, c in zip(pol, pol[1:] + pol[:1], pol[2:] + pol[:2]))
+        if convexo:
+            break
+    k = r.uniform(0.9, 1.1)
+    hache = [tuple(round(v * k) for v in q) for q in ((-5500, -7000, -2500, 7000), (2500, -7000, 5500, 7000),
+                                                      (-2500, -1300, 2500, 1300))]
+    if r.random() < 0.5:  # tumbada
+        hache = [(y0, x0, y1, x1) for x0, y0, x1, y1 in hache]
+    blanco = claro()
+    trampas = [(oscuro(), 2, "disco", (17000, 18500)), (oscuro(), 0, "disco", (19000, 20000))]
+    r.shuffle(trampas)
+    zonas = [(claro(), 1, "sector", sector), (claro(), 1, "poligono", pol), (oscuro(), 1, "disco", (0, 14000)),
+             (blanco, 1, "disco", (11500, 12300)), (blanco, 1, "rects", tuple(hache))] + trampas
+    return dict(centro=centro, zonas=zonas)
+
+
+def helipuerto_dentro(zona, x, y, centro=HELIPUERTO_CENTRO):
     """Si los nudos (x, y) de la rejilla, en unidades, son de la zona."""
     _, _, forma, par = zona
-    cx, cy = HELIPUERTO_CENTRO
+    cx, cy = centro
     dx, dy = x - cx, y - cy
     if forma == "disco":
         r0, r1 = par
@@ -1740,10 +2309,10 @@ def helipuerto_dentro(zona, x, y):
     raise ValueError(forma)
 
 
-def helipuerto_caja(zona):
+def helipuerto_caja(zona, centro=HELIPUERTO_CENTRO):
     """Caja de la zona, en unidades."""
     _, _, forma, par = zona
-    cx, cy = HELIPUERTO_CENTRO
+    cx, cy = centro
     if forma in ("disco", "sector"):
         r = par[1]
         return cx - r, cy - r, cx + r, cy + r
@@ -1754,13 +2323,13 @@ def helipuerto_caja(zona):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def helipuerto_filas(zona, paso):
+def helipuerto_filas(zona, paso, centro=HELIPUERTO_CENTRO):
     """Por fila de la rejilla: (y, x de sus nudos dentro de la zona)."""
-    x0, y0, x1, y1 = helipuerto_caja(zona)
+    x0, y0, x1, y1 = helipuerto_caja(zona, centro)
     xs = np.arange(math.ceil(x0 / paso), math.floor(x1 / paso) + 1) * paso
     for j in range(math.ceil(y0 / paso), math.floor(y1 / paso) + 1):
         y = j * paso
-        sel = xs[helipuerto_dentro(zona, xs, y)]
+        sel = xs[helipuerto_dentro(zona, xs, y, centro)]
         if len(sel):
             yield y, sel
 
@@ -1768,6 +2337,7 @@ def helipuerto_filas(zona, paso):
 def gen_helipuerto(out, paso=HELIPUERTO_PASO, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
+    prm = helipuerto_params(pluma.semilla if pluma else None)
     w = HELIPUERTO_GROSOR * paso // HELIPUERTO_PASO
     vx0, vy0, vx1, vy1 = HELIPUERTO_VISTA
     punto = "{0} {1} m {0} {1} l S\n"
@@ -1786,11 +2356,11 @@ def gen_helipuerto(out, paso=HELIPUERTO_PASO, pluma=None):
 
     def trozos():
         yield c(f"{HELIPUERTO_ESCALA} 0 0 {HELIPUERTO_ESCALA} 0 {offy:g} cm") + "\n"
-        for zona in HELIPUERTO_ZONAS:
+        for zona in prm["zonas"]:
             color, cap = zona[0], zona[1]
             yield c(f"q {vx0} {vy0} m {vx1} {vy0} l {vx1} {vy1} l {vx0} {vy1} l h W n "
                       f"{color} RG {color} rg {w} w {cap} J 1 j") + "\n"
-            fs = list(helipuerto_filas(zona, paso))
+            fs = list(helipuerto_filas(zona, paso, prm["centro"]))
             if pluma:  # mismo color: el orden de los puntos de una zona no cambia el dibujo
                 pluma.r.shuffle(fs)
             for y, xs in fs:

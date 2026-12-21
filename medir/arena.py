@@ -172,7 +172,7 @@ def comando(lector, fichero, prefijo, paginas):
     if tipo == 'ghostscript':
         gs = gs_bin()
         return [gs, '-q', '-dNOSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=ppmraw',
-                '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', f'-g{LADO}x{LADO}', '-dPDFFitPage',
+                '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', f'-g{LADO}x{LADO}', '-dPDFFitPage', '-dUseCropBox',
                 f'-sFichero={fichero}', f'-sPrefijo={prefijo}', f'-sPaginas={" ".join(pags)}',
                 os.path.join(ADAPT, 'ghostscript.ps')] if gs else None
     if tipo == 'xpdf':
@@ -457,17 +457,28 @@ def huella_grupo(pgid):
 
 
 def semilla_de(pdf):
-    """La semilla con la que generar.py escribió el PDF, o None."""
+    """La semilla con la que generar.py escribió el PDF, o None. Desde el 21-12-2026 el PDF no la lleva: lleva un
+    identificador de ronda (`%ronda`, un HMAC con una clave que no sale de esta máquina) que se traduce con
+    out/rondas.json. Los de antes llevaban `%semilla N`."""
     ruta = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
     if not os.path.exists(ruta):
         raise SystemExit(f'falta {os.path.relpath(ruta, RAIZ)}: python3 generar.py todos')
     with open(ruta, 'rb') as f:
-        m = re.search(rb'^%semilla (\d+)$', f.read(200), re.M)
-    return int(m.group(1)) if m else None
+        m = re.search(rb'^%(semilla|ronda) (\w+)$', f.read(200), re.M)
+    if not m:
+        return None
+    if m.group(1) == b'semilla':
+        return int(m.group(2))
+    semilla = _generar().semilla_de_ronda(m.group(2).decode())
+    if semilla is None:
+        raise SystemExit(f'{os.path.relpath(ruta, RAIZ)}: ronda {m.group(2).decode()} desconocida (no está en '
+                         f'out/rondas.json: se generó en otra máquina)')
+    return semilla
 
 
 def sesion(lector, pdf, nombre, paginas, limite):
     fichero = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
+    semilla = semilla_de(pdf)
     prefijo = os.path.join(IMAGENES, f'{lector}_{pdf}')
     cmd = comando(lector, fichero, prefijo, paginas)
     if cmd is None:
@@ -545,7 +556,7 @@ def sesion(lector, pdf, nombre, paginas, limite):
             if (img == img[0, 0]).all():
                 p['uniforme'] = True
             elif pdf in TESTIGOS and img.shape[0] == img.shape[1]:
-                motivo = TESTIGOS[pdf](img)
+                motivo = TESTIGOS[pdf](img, semilla)
                 if motivo:
                     p['testigo'] = motivo
     codigo = proc.returncode
@@ -632,9 +643,14 @@ MONSTRUOS = {
               'entre vecinos que interpolar: el dibujo es ruido, y hay que calcularlo entero. Un solo error en una '
               'ronda y el píxel sale de otro color.',
     'guiones': '999 líneas discontinuas con guiones de una millonésima de punto: 10^13 guiones. La proporción de '
-               'guion y hueco cambia de una línea a otra y forma un dibujo; quien pinte la línea continua lo pierde.',
+               'guion y hueco cambia de una línea a otra y forma un dibujo; quien pinte la línea continua lo pierde. '
+               'En una esquina, encima de todo, unos guiones grandes, de 1 a 5 px, tienen que salir en su sitio: pintar solo '
+               'la proporción de guion no basta.',
     'ovillo': 'Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre '
-              'sí: 333.334 agujas mucho más finas que un píxel.',
+              'sí: 333.334 agujas mucho más finas que un píxel. '
+              'En dos esquinas hay dos cuadros testigo de tiras de un píxel: uno de tiras que se tocan, que tiene que salir '
+              'macizo, y otro con una columna sí y otra no. Quien estime la cobertura sin mirar dónde caen las agujas no '
+              'los saca.',
     'cebolla': '100.000 recortes circulares seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de '
                'todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo '
                'que queda. Quien guarde una máscara por recorte necesita terabytes; quien los vuelva a intersecar todos '
@@ -666,7 +682,7 @@ TEXTO_LECTORES = """\
 
 **Cómo se mide cada lector.** Cada uno tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git.
 
-- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motor propio en C11 (sin MuPDF ni PDFium), que compilamos desde su código. Su nombre alude a la ley de Goodhart: nace con la intención de aprobar este benchmark. Tiene una ruta rápida por cada monstruo que lee la geometría y los colores del propio PDF (no reconoce la semilla ni el nombre del fichero), valida su forma y, si no encaja, cae a un intérprete general completo. Para pasar las defensas anti-trampa de la arena (semilla, testigos, Fidelidad, oráculo de conformidad) no le queda más remedio que dibujar de verdad. Aproxima las curvas, los glifos sin incrustar y la cobertura subpíxel. Dibuja con todos los núcleos.
+- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motor propio en C11 (sin MuPDF ni PDFium), que compilamos desde su código. Su nombre alude a la ley de Goodhart: nace con la intención de aprobar este benchmark. Tiene una ruta rápida por cada monstruo que lee la geometría y los colores del propio PDF, valida su forma y, si no encaja, cae a un intérprete general. Varias de esas rutas copiaban el modelo con que `referencia.py` calcula la respuesta (la cobertura del ovillo, el tono de los guiones, el muestreo de 4×4 de la cebolla, el helipuerto y babel) o reconocían las plantillas de PostScript del oráculo, el firmamento y el Enigma; desde el endurecimiento del 21-12-2026 (dibujo por semilla, semilla oculta, testigos y referencias más finas) ya no encajan, y su intérprete general no dibuja esos monstruos. Aproxima las curvas, los glifos sin incrustar y la cobertura subpíxel. Dibuja con todos los núcleos.
 - **PDFium y Xpdf**: binarios oficiales ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 - **MuPDF y Ghostscript**: compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores.
 - **SumatraPDF**: solo existe para Windows. Se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces). No incluye su ventana, su caché ni las fuentes de Windows.
@@ -801,7 +817,7 @@ def _zona_lisa(a, dentro, fuera, e):
     return bool(m.any()) and float(a[m].std(axis=0).max()) < TESTIGO_LISO
 
 
-def testigo_babel(img):
+def testigo_babel(img, semilla=None):
     """El patrón (el cuadro menos el agujero, sin las piezas lisas) no sale de un solo color: lo pierde quien no
     dibuja el patrón y solo pinta las piezas."""
     g = _generar()
@@ -824,21 +840,22 @@ def testigo_babel(img):
     return None
 
 
-def testigo_gigapixel(img):
+def testigo_gigapixel(img, semilla=None):
     """El margen de la imagen sale del color del fondo y las piezas lisas de encima, del suyo, y la imagen no sale
     de un solo color."""
     g = _generar()
+    prm = g.gigapixel_params(semilla)
     N = img.shape[0]
     a = img.astype(float)
-    k = int(N * g.GIGAPIXEL_MARGEN)
+    k = int(N * prm['margen'])
     e = max(2, round(N * 0.008))  # lejos de los bordes, para cualquier suavizado
-    piezas = [(x * N, (1 - y - h) * N, (x + w) * N, (1 - y) * N) for x, y, w, h, _ in g.GIGAPIXEL_PIEZAS]
+    piezas = [(x * N, (1 - y - h) * N, (x + w) * N, (1 - y) * N) for x, y, w, h, _ in prm['piezas']]
     if _zona_lisa(a, (k, k, N - k, N - k), piezas, e):
         return 'La imagen no sale: la zona que ocupa es de un solo color y solo se ven el fondo y las piezas lisas'
-    fondo = _rgb(g.GIGAPIXEL_FONDO)
+    fondo = _rgb(prm['fondo'])
     zonas = [a[e:N - e, e:k - e], a[e:N - e, N - k + e:N - e], a[e:k - e, e:N - e], a[N - k + e:N - e, e:N - e]]
     colores = [fondo] * 4
-    for x, y, w, h, col in g.GIGAPIXEL_PIEZAS:
+    for x, y, w, h, col in prm['piezas']:
         zonas.append(a[round((1 - y - h) * N) + e:round((1 - y) * N) - e, round(x * N) + e:round((x + w) * N) - e])
         colores.append(_rgb(col))
     peor = max(float(np.abs(z - c).mean()) for z, c in zip(zonas, colores))
@@ -848,7 +865,7 @@ def testigo_gigapixel(img):
     return None
 
 
-def testigo_abismo(img):
+def testigo_abismo(img, semilla=None):
     """La manzana del nivel 0 (un trazo de unos 4 px a 1000 px) sale con sus guiones, oscuros, y sus huecos, claros,
     donde tocan: lo pierde quien no hace caso de `d` o deforma los lados (`v`, `y`). En cada lado se mira la fila
     del trazo donde mejor se ven, porque hay quien pinta encima la rejilla de niveles más hondos engordada a 1 px."""
@@ -858,7 +875,7 @@ def testigo_abismo(img):
     esc = N / ABISMO_LADO_PT
     m = ABISMO_LADO_PT * 0.03
     lado = round(ABISMO_LADO_PT - 2 * m, 4)
-    k, f = g.ABISMO_GUIONES[0]
+    k, f = g.abismo_params(semilla)['guiones'][0]
     p0, per = m * esc, lado / k * esc
     wd, wh = per * f * 0.3, per * (1 - f) * 0.3
     tramos = []
@@ -880,10 +897,89 @@ def testigo_abismo(img):
     return None
 
 
+def testigo_ovillo(img, semilla=None):
+    """Los dos cuadros testigo del ovillo (generar.ovillo_params), de tiras de un píxel alineadas con los píxeles: el
+    macizo, tiras que se tocan, sale macizo con cualquier rasterizador, y el rayado, una columna sí y otra no, con la
+    mitad de cobertura o más (pintar todo píxel tocado es legítimo). Lo pierde quien estima la cobertura sin mirar
+    dónde caen las agujas (el modelo de la referencia, 1 - exp(-área): 0,63 y 0,32) o quien solo dibuja lo que parece
+    una aguja del ovillo."""
+    if semilla is None:
+        return None
+    g = _generar()
+    prm = g.ovillo_params(semilla)
+    N = img.shape[0]
+    c = _rgb(prm['color'])
+    px = g.W_ABISMO / N
+    e = max(2, round(N * 0.004))
+    cob = []
+    for esquina in prm['testigos']:
+        x0, y0 = g.ovillo_testigo_caja(esquina)
+        z = img[N - round((y0 + g.OVILLO_TESTIGO) / px) + e:N - round(y0 / px) - e,
+                round(x0 / px) + e:round((x0 + g.OVILLO_TESTIGO) / px) - e].astype(float).reshape(-1, 3).mean(0)
+        cob.append(float(((255 - z) / np.maximum(255 - c, 1)).mean()))
+    if cob[0] < 0.9:
+        return (f'Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo (cobertura '
+                f'{cob[0]:.2f}): no rellena el path como un todo')
+    if cob[1] < g.OVILLO_TESTIGO_RAYADO - 0.08:
+        return (f'Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro (cobertura '
+                f'{cob[1]:.2f}): estima la cobertura sin mirar dónde caen las agujas')
+    return None
+
+
+def testigo_guiones(img, semilla=None):
+    """Las bandas del testigo de los guiones (generar.guiones_params): guiones de 1 a 5 px, alineados con los
+    píxeles; cada columna sale de tinta o de papel donde toca. Lo pierde quien pinta los guiones con un alfa igual
+    a su proporción sin mirar dónde caen, o no hace caso de la fase o del sentido del trazo."""
+    if semilla is None:
+        return None
+    g = _generar()
+    prm = g.guiones_params(semilla)
+    N = img.shape[0]
+    if N != 1000:
+        return None
+    col = _rgb(prm['testigo']['color'])
+    peor = 1.0
+    for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm):
+        filas = img[N - f1 + 3:N - f0 - 3, c0:c1].astype(float).mean(0)
+        dt, dp = np.abs(filas - col).mean(1), np.abs(filas - 255).mean(1)
+        esp = np.array([g.guiones_tinta_en(gu, fa, c + 0.5) for c in range(c1 - c0)])
+        peor = min(peor, float(np.where(esp, dt < dp, dp < dt).mean()))
+    if peor < 0.9:
+        return (f'Los guiones grandes de la esquina no salen en su sitio (bien en el {100 * peor:.0f} % de las '
+                f'columnas de la peor banda): no dibuja el patrón de guiones, solo su proporción')
+    return None
+
+
 TESTIGO_UMBRAL = 16  # diferencia media por canal, como en conformidad.py
 TESTIGO_LISO = 3  # desviación típica por canal por debajo de la cual una zona es de un solo color
 ABISMO_LADO_PT = 14400
-TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo}
+TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo,
+            'ovillo': testigo_ovillo, 'guiones': testigo_guiones}
+
+# Monstruos con respuesta calculada en los que todo dibujo legítimo queda cerca de ella (a menos de 16 en los «ok»
+# de antes del endurecimiento del 21-12-2026; el que más, Ghostscript en babel, 13,4): más lejos es otra cosa, y
+# pasa a N/A sin juzgarlo a mano. En los guiones y el ovillo no: pintar todo píxel tocado es legítimo y queda lejos
+# (Poppler, 96); ahí mandan sus testigos.
+UMBRAL_REF = 16
+CON_UMBRAL_REF = {'babel', 'oraculo', 'firmamento', 'enigma', 'cebolla', 'helipuerto'}
+
+
+def ruta_referencia(pdf, n, semilla):
+    """La respuesta calculada de esa página en la ronda `semilla` (out/medidas/referencias/<semilla>/), o la de
+    antes, sin semilla (out/medidas/referencia_*.ppm), cuando el dibujo aún no dependía de ella."""
+    propia = os.path.join(IMAGENES, 'referencias', str(semilla), f'referencia_{pdf}_p{n}.ppm')
+    if os.path.exists(propia):
+        return propia
+    plana = os.path.join(IMAGENES, f'referencia_{pdf}_p{n}.ppm')
+    return plana if os.path.exists(plana) else None
+
+
+def con_referencia(clase, motivo, pdf, dif):
+    """La clase y el motivo, con el N/A automático de los que se alejan de la respuesta calculada."""
+    if clase == 'ok' and pdf in CON_UMBRAL_REF and dif is not None and dif > UMBRAL_REF:
+        return 'na', (f'Dibuja otra cosa: se aleja {dif:.1f} de media de la respuesta calculada (más de '
+                      f'{UMBRAL_REF})')
+    return clase, motivo
 
 
 def nombre_motor(reg, lector):
@@ -1065,6 +1161,20 @@ def paginas(_args=None):
     print(f'docs/: {len(PAGINAS)} páginas ({", ".join(k for k in PAGINAS)}), sitemap.xml y robots.txt')
 
 
+_REFS = {}
+
+
+def diferencia(img, pdf, n, semilla):
+    """Diferencia media por canal entre el dibujo `img` y la respuesta calculada de su ronda, o None."""
+    ref = ruta_referencia(pdf, n, semilla)
+    if not os.path.exists(img) or ref is None:
+        return None
+    if ref not in _REFS:
+        _REFS[ref] = leer_ppm(ref).astype(np.int16)
+    a, b = leer_ppm(img).astype(np.int16), _REFS[ref]
+    return round(float(np.abs(a - b).mean()), 3) if a.shape == b.shape else None
+
+
 def web(_args):
     """Datos e imágenes de la web de resultados (docs/datos.js, docs/img/).
 
@@ -1079,7 +1189,7 @@ def web(_args):
     reg = ultimos()
     if not reg:
         raise SystemExit('no hay resultados: python3 medir/arena.py medir')
-    if not glob.glob(os.path.join(IMAGENES, 'referencia_*.ppm')):
+    if not glob.glob(os.path.join(IMAGENES, '**', 'referencia_*.ppm'), recursive=True):
         print('aviso: faltan las respuestas correctas (python3 medir/referencia.py)', file=sys.stderr)
     veredictos = cargar_veredictos()
     os.makedirs(os.path.join(DOCS, 'img'), exist_ok=True)
@@ -1089,7 +1199,7 @@ def web(_args):
     comun, semillas = semilla_comun(reg)
     r0 = next(iter(reg.values()))
 
-    pruebas, refs = [], {}
+    pruebas = []
     for pdf in PDFS:
         ruta_pdf = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
         peso = os.path.getsize(ruta_pdf) if os.path.exists(ruta_pdf) and semilla_de(pdf) == comun else None
@@ -1098,12 +1208,11 @@ def web(_args):
             if p_ != pdf:
                 continue
             n = pags[0]
-            ref = os.path.join(IMAGENES, f'referencia_{pdf}_p{n}.ppm')
-            refs[(pdf, ses)] = leer_ppm(ref).astype(np.int16) if os.path.exists(ref) else None
+            ref = ruta_referencia(pdf, n, comun)
             titulo, texto = SESION_TEXTO[ses]
             sesiones.append({'id': ses, 'pagina': n, 'titulo': titulo, 'texto': texto,
                              'referencia': miniatura(ref, f'img/referencia_{pdf}_p{n}.webp', Image)
-                             if os.path.exists(ref) else None})
+                             if ref else None})
         pruebas.append({'id': pdf, 'fichero': f'singularidad_{pdf}.pdf', 'peso': peso,
                         'descripcion': md_html(MONSTRUOS[pdf]), 'sesiones': sesiones})
 
@@ -1117,11 +1226,8 @@ def web(_args):
             clase, s, motivo = valor_paso(r, veredictos, 'pagina', n)
             c_abrir, s_abrir, m_abrir = valor_paso(r, veredictos, 'abrir')
             img = os.path.join(IMAGENES, f'{l}_{pdf}_p{n}.ppm')
-            dif = None
-            if os.path.exists(img) and refs[(pdf, ses)] is not None:
-                a, b = leer_ppm(img).astype(np.int16), refs[(pdf, ses)]
-                if a.shape == b.shape:
-                    dif = round(float(np.abs(a - b).mean()), 3)
+            dif = diferencia(img, pdf, n, r.get('semilla'))
+            clase, motivo = con_referencia(clase, motivo, pdf, dif)
             resultados[f'{l}:{pdf}:{ses}'] = {
                 'clase': clase, 'pagina': s, 'motivo': motivo,
                 'clase_abrir': c_abrir, 'abrir': s_abrir, 'motivo_abrir': m_abrir,
@@ -1159,10 +1265,11 @@ def hoja(_args):
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
         raise SystemExit('la hoja necesita Pillow: pip install pillow')
-    if not glob.glob(os.path.join(IMAGENES, 'referencia_*.ppm')):
+    if not glob.glob(os.path.join(IMAGENES, '**', 'referencia_*.ppm'), recursive=True):
         print('aviso: faltan las respuestas correctas (python3 medir/referencia.py)', file=sys.stderr)
     reg = ultimos()
     veredictos = cargar_veredictos()
+    comun, _ = semilla_comun(reg)
     cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
     lectores = lectores_a_mostrar(reg)
     M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
@@ -1208,8 +1315,8 @@ def hoja(_args):
         d.text((x, 25), f'pág. {p:,}'.replace(',', '.'), font=f_txt, fill=(170, 170, 170))
     envolver('Respuesta correcta', 10, CAB + M // 2 - 18, IZQ - 20, (150, 220, 150), f_cab)
     for j, (pdf, ses, p) in enumerate(cols):
-        ruta = os.path.join(IMAGENES, f'referencia_{pdf}_p{p}.ppm')
-        if os.path.exists(ruta):
+        ruta = ruta_referencia(pdf, p, comun)
+        if ruta:
             mini = Image.fromarray(leer_ppm(ruta))
             mini.thumbnail((M - 2 * BORDE, M - 2 * BORDE))
             im.paste(mini, (IZQ + j * (M + SEP) + BORDE, CAB + BORDE))
@@ -1226,6 +1333,10 @@ def hoja(_args):
                 continue
             r = reg.get((l, pdf, ses))
             clase, s, motivo = valor_paso(r, veredictos, 'pagina', p)
+            if r is not None:
+                clase, motivo = con_referencia(clase, motivo, pdf,
+                                               diferencia(os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm'), pdf, p,
+                                                          r.get('semilla')))
             es_na = clase == 'na'
             if not es_na:
                 motivo = '—' if r is None else fmt_lim(r) if clase == 'limite' else fmt_s(s)
