@@ -30,6 +30,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -4392,11 +4393,11 @@ static void bucle_hasta(Interprete *it, size_t fin) {
 // Se usan pthreads directamente (y no hilos.c) para que contenido.c siga
 // enlazándose solo: las pruebas enlazan test_contenido con contenido.o.
 
-// Bytes que reparte cada tramo de una ola: 4 MiB por carril. Así una ola con
-// pocos núcleos no desborda la memoria de las órdenes (CMDS_MAX) ni el trabajo
-// de un tramo se vuelve tan largo que un solo fallo cueste demasiado.
-#define OLA_TRAMO_BYTES ((size_t)4 << 20)
+// Bytes que reparte cada tramo de una ola: 1,5 MiB con robo de trabajo
+// dinámico (varios tramos por hilo) para ocultar la cola de núcleos lentos.
+#define OLA_TRAMO_BYTES ((size_t)1536 << 10)
 #define MAX_TRABAJADORES 12
+#define MAX_TRAMOS_OLA 36
 // Tope de órdenes por tramo: acota la memoria de los vectores (40 B cada una).
 #define CMDS_MAX ((size_t)1 << 20)
 
@@ -5311,6 +5312,7 @@ struct ContPool {
     int iniciado;       // mutex y condiciones listos
     Bloque *bs;         // tramos de la ola en curso
     int real;
+    atomic_int siguiente;  // índice de tramo para robo de trabajo dinámico
 };
 
 static void *trabaja_pool(void *arg) {
@@ -5330,15 +5332,14 @@ static void *trabaja_pool(void *arg) {
         int real = p->real;
         Bloque *bs = p->bs;
         int activo = t->id < p->activos;
-        int paso = p->n_trab + 1;
         pthread_mutex_unlock(&p->mutex);
         if (activo) {
-            // Si hay más tramos que trabajadores, cada uno hace los suyos:
-            // bs[0] es del carril 0 del hilo principal, así que este empieza
-            // en id + 1.
-            for (int k = t->id + 1; k < real; k += paso)
+            for (;;) {
+                int k = atomic_fetch_add_explicit(&p->siguiente, 1, memory_order_relaxed);
+                if (k >= real) break;
                 if (analiza_tramo(bs[k].datos, &bs[k], bs[k].snap) != 0)
                     bs[k].fallback = 1;
+            }
             pthread_mutex_lock(&p->mutex);
             p->terminados++;
             pthread_cond_signal(&p->cv_fin);
@@ -5353,7 +5354,10 @@ static void *trabaja_pool(void *arg) {
 
 static void pool_inicia(ContPool *p, int nt) {
     memset(p, 0, sizeof *p);
+    atomic_init(&p->siguiente, 0);
     if (nt > MAX_TRABAJADORES) nt = MAX_TRABAJADORES;
+    int crear = nt > 1 ? nt - 1 : 0;  // el hilo principal hace de trabajador 0
+    if (crear == 0) return;
     if (pthread_mutex_init(&p->mutex, NULL) != 0) return;
     if (pthread_cond_init(&p->cv_ini, NULL) != 0) {
         pthread_mutex_destroy(&p->mutex);
@@ -5365,7 +5369,7 @@ static void pool_inicia(ContPool *p, int nt) {
         return;
     }
     p->iniciado = 1;
-    for (int k = 0; k < nt; k++) {
+    for (int k = 0; k < crear; k++) {
         p->args[k].pool = p;
         p->args[k].id = k;
         if (pthread_create(&p->hilos[k], NULL, trabaja_pool, &p->args[k]) != 0) break;
@@ -5671,10 +5675,10 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     s.hay_camino = it->camino.n > 0;
     s.ctm_esc = fmax(hypot(s.ctm.a, s.ctm.b), hypot(s.ctm.c, s.ctm.d)) * s.escala_disp;
 
-    int n_tram = pool->n_trab;
-    if (n_tram < 1) n_tram = 1;
-    if (n_tram > MAX_TRABAJADORES) n_tram = MAX_TRABAJADORES;
-    Bloque bs[MAX_TRABAJADORES];
+    int n_hilos = pool->n_trab + 1;
+    int n_tram = n_hilos > 1 ? n_hilos * 3 : 1;
+    if (n_tram > MAX_TRAMOS_OLA) n_tram = MAX_TRAMOS_OLA;
+    Bloque bs[MAX_TRAMOS_OLA];
     memset(bs, 0, sizeof bs);
     int real = 0;
     size_t pos = ola_ini;
@@ -5712,14 +5716,16 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
         pool->real = real;
         pool->activos = activos;
         pool->terminados = 0;
+        atomic_store_explicit(&pool->siguiente, 0, memory_order_relaxed);
         pool->gen++;
         pthread_cond_broadcast(&pool->cv_ini);
         pthread_mutex_unlock(&pool->mutex);
-        // Este hilo hace el carril 0 (bs[0], bs[paso], ...) mientras los
-        // trabajadores hacen los carriles id+1: entre todos, cada tramo una vez.
-        int paso_carril = pool->n_trab + 1;
-        for (int k = 0; k < real; k += paso_carril)
+        // El hilo principal roba tramos junto a los trabajadores hasta vaciar la ola.
+        for (;;) {
+            int k = atomic_fetch_add_explicit(&pool->siguiente, 1, memory_order_relaxed);
+            if (k >= real) break;
             if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
+        }
         pthread_mutex_lock(&pool->mutex);
         while (pool->terminados < pool->activos)
             pthread_cond_wait(&pool->cv_fin, &pool->mutex);

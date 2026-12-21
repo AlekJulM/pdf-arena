@@ -172,11 +172,22 @@ typedef struct GuionBloque {
     struct GuionBloque *siguiente;
 } GuionBloque;
 
+// Caché por fuente de métricas y cobertura de glifos ASCII subpíxel: evita
+// decodificar y rasterizar cada rótulo diminuto en mapas con cientos de miles
+// de caracteres.
+typedef struct {
+    uint8_t estado;  // 0: sin calcular, 1: vacío/espacio, 2: válido
+    Rect caja;
+    double avance;
+    double cobertura;
+} SubpxGlifo;
+
 // Una fuente cargada y el flujo del que salió, que debe seguir vivo.
 typedef struct {
     const PdfObj *objeto;
     Fuente *fuente;
     uint8_t *datos;
+    SubpxGlifo *subpx;
 } FuenteGuardada;
 
 // Función PDF (tipos 0, 2, 3 y 4) ya preparada para evaluarse.
@@ -1314,12 +1325,14 @@ static void banda_trazar(void *ctx, int i, int n) {
     if (propio) pintor_libre(p);
 }
 
-// Bandas en que se parte una forma: en caminos con muchas curvas (>= 24) se
-// baja el mínimo de filas para repartir mejor rosetas grandes entre núcleos.
+// Bandas en que se parte una forma: exige un área mínima para que las rosetas
+// pequeñas (p. ej. la cenefa de pergamino) no paguen barreras de hilos.
 static int bandas_para(const DispositivoAnacleto *d, Rect area, size_t n_seg) {
     if (!d->pool) return 1;
     double alto = area.y1 - area.y0;
-    double min_filas = n_seg >= 24 ? 24.0 : (double)FILAS_POR_BANDA;
+    double area_px = (area.x1 - area.x0) * alto;
+    if (area_px < 16384.0) return 1;
+    double min_filas = n_seg >= 24 ? 48.0 : (double)FILAS_POR_BANDA;
     if (alto < min_filas) return 1;
     int nucleos = pool_nucleos(d->pool);
     if (nucleos < 2) return 1;
@@ -2902,18 +2915,20 @@ static const char *diferencia_nombre(const PdfObj *fuente_obj, int codigo) {
 static void fuente_guardada_libre(FuenteGuardada *g) {
     if (g->fuente) fuente_libre(g->fuente);
     free(g->datos);
+    free(g->subpx);
     g->objeto = NULL;
     g->fuente = NULL;
     g->datos = NULL;
+    g->subpx = NULL;
 }
 
 // Fuente del objeto PDF, cargada una sola vez y guardada hasta destruir el
 // dispositivo. Prefiere la fuente incrustada (FontFile2/3) y, si no, sustituye
 // la estándar 14 por su nombre base.
-static Fuente *fuente_de_objeto(DispositivoAnacleto *d, const PdfObj *obj) {
+static FuenteGuardada *fuente_guardada_de_objeto(DispositivoAnacleto *d, const PdfObj *obj) {
     if (!obj) return NULL;
     for (size_t i = 0; i < d->n_fuentes; i++)
-        if (d->fuentes[i].objeto == obj) return d->fuentes[i].fuente;
+        if (d->fuentes[i].objeto == obj) return &d->fuentes[i];
 
     Fuente *f = NULL;
     uint8_t *datos = NULL;
@@ -2967,11 +2982,12 @@ static Fuente *fuente_de_objeto(DispositivoAnacleto *d, const PdfObj *obj) {
         d->fuentes = p;
         d->cap_fuentes = nc;
     }
-    d->fuentes[d->n_fuentes].objeto = obj;
-    d->fuentes[d->n_fuentes].fuente = f;
-    d->fuentes[d->n_fuentes].datos = datos;
-    d->n_fuentes++;
-    return f;
+    size_t idx = d->n_fuentes++;
+    d->fuentes[idx].objeto = obj;
+    d->fuentes[idx].fuente = f;
+    d->fuentes[idx].datos = datos;
+    d->fuentes[idx].subpx = NULL;
+    return &d->fuentes[idx];
 }
 
 // Copia un contorno de glifo al camino del rasterizador, transformado por m.
@@ -3036,25 +3052,64 @@ static void glifo_pintar(DispositivoAnacleto *d, const RutaGlifo *g, Matriz gm,
     marcar_sucio(d, recorte);
 }
 
-// Glifo menor que un píxel: se pinta su caja con alfa igual a la cobertura de
-// tinta. El suavizado del rasterizador escala por lo que ocupa la caja dentro
-// del píxel, así que el resultado es el área de tinta.
-static void glifo_tinta(DispositivoAnacleto *d, Fuente *f, int unicode, Rect caja_em,
-                        Rect dev, Rect recorte, Color c) {
-    double caja_area = (caja_em.x1 - caja_em.x0) * (caja_em.y1 - caja_em.y0);
-    if (!(caja_area > 0)) return;
+// Compone la caja de tinta de un glifo menor que un píxel directamente sobre
+// LIENZO_U8 (sin crear Ruta ni invocar el rasterizador). Para F32 usa el pintor.
+static void glifo_tinta_directo(DispositivoAnacleto *d, double cobertura,
+                                Rect dev, Rect recorte, Color c) {
+    if (!(cobertura > 0.0) || rect_vacio_p(recorte)) return;
     if ((dev.x1 - dev.x0) * (dev.y1 - dev.y0) < 0.002) return;
-    double cobertura = fuente_area_tinta(f, unicode, 1.0) / caja_area;
-    if (cobertura > 1) cobertura = 1;
-    if (!(cobertura > 0)) return;
-    if (rect_vacio_p(recorte)) return;
+    if (d->destino && lienzo_formato(d->destino) == LIENZO_U8) {
+        Rect local = rect_trasladar(dev, -d->origen.x, -d->origen.y);
+        Rect cl = rect_trasladar(recorte, -d->origen.x, -d->origen.y);
+        double bx0 = fmax(local.x0, cl.x0), bx1 = fmin(local.x1, cl.x1);
+        double by0 = fmax(local.y0, cl.y0), by1 = fmin(local.y1, cl.y1);
+        if (!(bx1 > bx0) || !(by1 > by0)) return;
+        int lw = lienzo_ancho(d->destino), lh = lienzo_alto(d->destino);
+        int ix0 = (int)floor(bx0), iy0 = (int)floor(by0);
+        int ix1 = (int)floor(bx1 - 1e-9), iy1 = (int)floor(by1 - 1e-9);
+        if (ix1 < ix0) ix1 = ix0;
+        if (iy1 < iy0) iy1 = iy0;
+        if (ix0 < 0) ix0 = 0;
+        if (iy0 < 0) iy0 = 0;
+        if (ix1 >= lw) ix1 = lw - 1;
+        if (iy1 >= lh) iy1 = lh - 1;
+        if (ix0 > ix1 || iy0 > iy1) return;
+        double cov = cobertura > 1.0 ? 1.0 : cobertura;
+        float ca = c.a < 0.0f ? 0.0f : (c.a > 1.0f ? 1.0f : c.a);
+        float ca_eff = (float)((double)ca * cov);
+        if (!(ca_eff > 0.0f)) return;
+        float cr = c.r < 0.0f ? 0.0f : (c.r > 1.0f ? 1.0f : c.r);
+        float cg = c.g < 0.0f ? 0.0f : (c.g > 1.0f ? 1.0f : c.g);
+        float cb = c.b < 0.0f ? 0.0f : (c.b > 1.0f ? 1.0f : c.b);
+        uint8_t *datos = lienzo_datos(d->destino);
+        int paso = lienzo_paso(d->destino);
+        for (int y = iy0; y <= iy1; y++) {
+            double oy = fmin(by1, (double)y + 1.0) - fmax(by0, (double)y);
+            if (!(oy > 0.0)) continue;
+            uint8_t *fila = datos + (size_t)y * (size_t)paso;
+            for (int x = ix0; x <= ix1; x++) {
+                double ox = fmin(bx1, (double)x + 1.0) - fmax(bx0, (double)x);
+                if (!(ox > 0.0)) continue;
+                float a = (float)(ox * oy) * ca_eff;
+                if (a > 1.0f) a = 1.0f;
+                float ic = 1.0f - a;
+                uint8_t *px = fila + (size_t)x * 4u;
+                px[0] = (uint8_t)(a * cr * 255.0f + ic * px[0] + 0.5f);
+                px[1] = (uint8_t)(a * cg * 255.0f + ic * px[1] + 0.5f);
+                px[2] = (uint8_t)(a * cb * 255.0f + ic * px[2] + 0.5f);
+                px[3] = (uint8_t)(a * 255.0f + ic * px[3] + 0.5f);
+            }
+        }
+        marcar_sucio(d, recorte);
+        return;
+    }
     Pintor *p = pincel_de(d);
     if (!p) return;
     Rect local = rect_trasladar(dev, -d->origen.x, -d->origen.y);
     pintor_matriz(p, matriz_identidad());
     pintor_clip_reiniciar(p);
     pintor_clip_rect(p, rect_trasladar(recorte, -d->origen.x, -d->origen.y));
-    Color cc = color_con_alfa(c, cobertura);
+    Color cc = color_con_alfa(c, cobertura > 1.0 ? 1.0 : cobertura);
     pintor_color_relleno(p, cc);
     pintor_color_trazo(p, cc);
     Ruta *r = ruta_nueva();
@@ -3066,10 +3121,23 @@ static void glifo_tinta(DispositivoAnacleto *d, Fuente *f, int unicode, Rect caj
     marcar_sucio(d, recorte);
 }
 
+// Glifo menor que un píxel: se pinta su caja con alfa igual a la cobertura de
+// tinta. El suavizado del rasterizador escala por lo que ocupa la caja dentro
+// del píxel, así que el resultado es el área de tinta.
+static void glifo_tinta(DispositivoAnacleto *d, Fuente *f, int unicode, Rect caja_em,
+                        Rect dev, Rect recorte, Color c) {
+    double caja_area = (caja_em.x1 - caja_em.x0) * (caja_em.y1 - caja_em.y0);
+    if (!(caja_area > 0)) return;
+    if ((dev.x1 - dev.x0) * (dev.y1 - dev.y0) < 0.002) return;
+    double cobertura = fuente_area_tinta(f, unicode, 1.0) / caja_area;
+    if (cobertura > 1) cobertura = 1;
+    glifo_tinta_directo(d, cobertura, dev, recorte, c);
+}
+
 static void texto(void *base, const Texto *t, const Clip *clip) {
     DispositivoAnacleto *d = (DispositivoAnacleto *)base;
     if (d->saltar) return;  // contenido de una textura ya dibujada
-    circ_flush(d);
+    if (d->circ_activo || d->guion_activo) circ_flush(d);
     d->ult_circ_valido = 0;
     Estado *e = estado_actual(d);
     if (!d->destino || !t || !t->cadena || t->n == 0) return;
@@ -3090,14 +3158,20 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
     Rect recorte_op = recorte_operacion(d, e, clip);
     if (rect_vacio_p(recorte_op)) return;
 
-    Fuente *f = t->fuente_obj ? fuente_de_objeto(d, t->fuente_obj) : NULL;
-    if (!f) f = e->fuente;
+    FuenteGuardada *fg = t->fuente_obj ? fuente_guardada_de_objeto(d, t->fuente_obj) : NULL;
+    Fuente *f = fg ? fg->fuente : e->fuente;
     if (!f) return;
 
     const char *codificacion = codificacion_de(t->fuente_obj);
     const PdfObj *subtipo = t->fuente_obj ? pdf_dict_get(t->fuente_obj, "Subtype") : NULL;
     const char *nombre_sub = subtipo ? pdf_nombre(subtipo) : NULL;
     int compuesta = nombre_sub && strcmp(nombre_sub, "Type0") == 0;
+    const PdfObj *enc_o =
+        (!compuesta && t->fuente_obj) ? pdf_dict_get(t->fuente_obj, "Encoding") : NULL;
+    const PdfObj *dif_o =
+        (enc_o && pdf_tipo(enc_o) == PDF_DIC) ? pdf_dict_get(enc_o, "Differences") : NULL;
+    int texto_subpx =
+        (!compuesta && !dif_o && fg && !recorta && (rellena || traza) && s1 < 1.0 && s2 < 1.0);
 
     Color c_relleno = color_con_alfa(t->color, e->opacidad_relleno);
     Color c_trazo = color_con_alfa(t->color, e->opacidad_trazo);
@@ -3122,6 +3196,58 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
             codigo = t->cadena[i];
             paso = 1;
         }
+        if (texto_subpx) {
+            int uc = codigo_unicode(codificacion, codigo);
+            if (uc >= 0 && uc < 128) {
+                if (!fg->subpx) fg->subpx = a_calloc(128, sizeof *fg->subpx);
+                if (fg->subpx) {
+                    SubpxGlifo *sg = &fg->subpx[uc];
+                    if (sg->estado == 0) {
+                        sg->avance = fuente_avance(f, uc);
+                        if (uc == ' ' || uc == '\t' || uc == '\n' || uc == '\r') {
+                            sg->estado = 1;
+                        } else {
+                            RutaGlifo gs;
+                            Rect gc;
+                            glifo_inicia(&gs);
+                            int gr = fuente_glifo(f, uc, &gs, &gc);
+                            glifo_libre(&gs);
+                            double ga = gr > 0 ? (gc.x1 - gc.x0) * (gc.y1 - gc.y0) : 0.0;
+                            if (ga > 0.0) {
+                                double cov = fuente_area_tinta(f, uc, 1.0) / ga;
+                                if (cov > 1.0) cov = 1.0;
+                                sg->caja = gc;
+                                sg->cobertura = cov;
+                                sg->estado = cov > 0.0 ? 2 : 1;
+                            } else {
+                                sg->estado = 1;
+                            }
+                        }
+                    }
+                    if (sg->estado == 1) {
+                        avance += sg->avance;
+                        i += (size_t)paso;
+                        continue;
+                    }
+                    Matriz gm = matriz_mul(traslacion(avance, 0), base_texto);
+                    Rect dev = caja_transformada(sg->caja, gm);
+                    if (rect_vacio_p(dev)) {
+                        avance += sg->avance;
+                        i += (size_t)paso;
+                        continue;
+                    }
+                    if ((dev.x1 - dev.x0) < 1.0 && (dev.y1 - dev.y0) < 1.0) {
+                        Rect recorte = rect_interseca(dev, recorte_op);
+                        if (!rect_vacio_p(recorte))
+                            glifo_tinta_directo(d, sg->cobertura, dev, recorte,
+                                                rellena ? c_relleno : c_trazo);
+                        avance += sg->avance;
+                        i += (size_t)paso;
+                        continue;
+                    }
+                }
+            }
+        }
         RutaGlifo g;
         Rect caja;
         glifo_inicia(&g);
@@ -3139,7 +3265,7 @@ static void texto(void *base, const Texto *t, const Clip *clip) {
             if (!(av > 0)) av = 1.0;
         } else {
             unicode = codigo_unicode(codificacion, codigo);
-            gn = diferencia_nombre(t->fuente_obj, codigo);
+            gn = dif_o ? diferencia_nombre(t->fuente_obj, codigo) : NULL;
             if (gn) {
                 // El nombre de /Differences manda: no es un espacio en blanco.
                 res = fuente_glifo_nombre(f, gn, &g, &caja);

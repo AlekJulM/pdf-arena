@@ -11,12 +11,26 @@
 // de fuente (CFF2). Type 1 (FontFile) y CFF suelto sí se cargan: hacen falta
 // para FontFile / FontFile3 y para buscar glifos por nombre.
 
+#if defined(__APPLE__)
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#else
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
+
 #include "fuente.h"
 
+#include <fcntl.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // Topes de seguridad de una carga de glifo. Un compuesto que se expande en
 // exponencial, una subrutina CFF que se llama en cascada o una curva aplanada
@@ -341,6 +355,7 @@ struct Fuente {
     int estilo;  // 0 normal, 1 negrita, 2 cursiva, 3 ambas
     Fuente *sustituta;
     uint8_t *datos_sustituta;  // solo si no hubo hueco para compartirla
+    size_t datos_sustituta_tam;
     SustitutaCompartida *compartida;
 
     // caché de glifos aplanados por (código, tamaño): tabla hash abierta; el
@@ -2299,35 +2314,20 @@ static int t1_contorno(Fuente *f, int gid, RutaGlifo *r) {
 
 // ------------------------------------------------------------------ 14 estándar
 
-static uint8_t *leer_fichero(const char *ruta, size_t *n) {
-    FILE *f = fopen(ruta, "rb");
-    if (!f) return NULL;
-    if (fseek(f, 0, SEEK_END) != 0) {
-        fclose(f);
+static uint8_t *mapear_fichero(const char *ruta, size_t *n) {
+    int fd = open(ruta, O_RDONLY);
+    if (fd < 0) return NULL;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > 64L * 1024 * 1024) {
+        close(fd);
         return NULL;
     }
-    long tam = ftell(f);
-    if (tam <= 0 || tam > 512L * 1024 * 1024) {
-        fclose(f);
-        return NULL;
-    }
-    if (fseek(f, 0, SEEK_SET) != 0) {
-        fclose(f);
-        return NULL;
-    }
-    uint8_t *datos = (uint8_t *)malloc((size_t)tam);
-    if (!datos) {
-        fclose(f);
-        return NULL;
-    }
-    if (fread(datos, 1, (size_t)tam, f) != (size_t)tam) {
-        free(datos);
-        fclose(f);
-        return NULL;
-    }
-    fclose(f);
-    *n = (size_t)tam;
-    return datos;
+    size_t tam = (size_t)st.st_size;
+    void *p = mmap(NULL, tam, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (p == MAP_FAILED) return NULL;
+    *n = tam;
+    return (uint8_t *)p;
 }
 
 // Primera candidata de macOS según familia y estilo (0 normal, 1 negrita,
@@ -2370,6 +2370,7 @@ struct SustitutaCompartida {
     int usos;
     Fuente *fuente;
     uint8_t *datos;
+    size_t datos_tam;
 };
 
 #define SUSTITUTAS_COMPARTIDAS 20  // 5 familias × 4 estilos
@@ -2423,11 +2424,11 @@ static void carga_sustituta(Fuente *f) {
     candidatas[k] = NULL;
     for (int i = 0; candidatas[i]; i++) {
         size_t n = 0;
-        uint8_t *datos = leer_fichero(candidatas[i], &n);
+        uint8_t *datos = mapear_fichero(candidatas[i], &n);
         if (!datos) continue;
         Fuente *s = fuente_ttf(datos, n);
         if (!s) {
-            free(datos);
+            munmap(datos, n);
             continue;
         }
         f->sustituta = s;
@@ -2439,10 +2440,12 @@ static void carga_sustituta(Fuente *f) {
             c->usos = 1;
             c->fuente = s;
             c->datos = datos;
+            c->datos_tam = n;
             f->compartida = c;
             return;
         }
         f->datos_sustituta = datos;  // sin hueco (no debería pasar): en privado
+        f->datos_sustituta_tam = n;
         return;
     }
 }
@@ -2457,9 +2460,10 @@ static void suelta_sustituta(Fuente *f) {
         if (c->usos > 0) c->usos--;
         if (c->usos == 0) {
             fuente_libre(c->fuente);
-            free(c->datos);
+            if (c->datos && c->datos_tam) munmap(c->datos, c->datos_tam);
             c->fuente = NULL;
             c->datos = NULL;
+            c->datos_tam = 0;
             c->familia = -1;
             c->estilo = -1;
         }
@@ -2467,8 +2471,10 @@ static void suelta_sustituta(Fuente *f) {
     }
     if (f->sustituta) fuente_libre(f->sustituta);
     f->sustituta = NULL;
-    free(f->datos_sustituta);
+    if (f->datos_sustituta && f->datos_sustituta_tam)
+        munmap(f->datos_sustituta, f->datos_sustituta_tam);
     f->datos_sustituta = NULL;
+    f->datos_sustituta_tam = 0;
 }
 
 static void metricas_estandar(int familia, int *asc, int *desc, int *hueco) {
