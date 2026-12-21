@@ -192,6 +192,7 @@
       guiones: '虚线',
       ovillo: '线团',
       cebolla: '洋葱',
+      helipuerto: '直升机场',
     },
 
     monstruos: {
@@ -207,6 +208,7 @@
       guiones: '999 条虚线，每段只有百万分之一个点长：一共 10^13 段。每条线的虚实比例都不一样，合起来就是一幅画；谁要是偷懒画成实线，画就没了。',
       ovillo: '一个填充 path，1,000,002 条边从页面一侧横穿到另一侧，彼此纠缠交叉：333,334 根比像素细得多的针。',
       cebolla: '100,000 个连续的圆形裁剪，中间既没有 `q` 也没有 `Q`：裁剪区是之前所有裁剪的交集。每裁一次，就把整页涂成另一种颜色，只落在剩下的那一小块里。为每次裁剪存一张蒙版的，得备好几 TB；每次填充都把全部交集重算一遍的，要做 10^10 次测试。',
+      helipuerto: '源自一张用 AutoCAD 导出的真实直升机场平面图：填充区域被画成 2200 万个孤立的点，每个点都是一段零长度的描边（`x y m x y l S`）配圆形端帽，按规范应当画出一个圆盘。谁要是跳过零长度描边，整页就是一片空白；剩下的，就是在不累垮的前提下光栅化数百万个小点。',
     },
 
     sesiones: {
@@ -285,6 +287,9 @@
     },
 
     motivos: {
+      'Pinta de más: dibuja también los trazos de longitud cero con remate cuadrado y plano (las dos circunferencias de trampa negras), que según ISO 32000 §8.4.3.3 no deben pintar nada por tener la orientación del remate indeterminada; sale un anillo negro de más alrededor del disco rojo': '画多了：它把方形和平头端帽的零长度描边（两圈黑色陷阱）也画了出来，而按 ISO 32000 §8.4.3.3，这些描边因端帽朝向不确定本不应画出任何东西；于是红色圆盘外多出一圈黑环',
+      'Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector': '画到一半就停：它的引擎一旦超过安全预算（约 50 万次调用）就不再绘制，而这张平面图有约 2250 万条描边；它只画出了扇形的开头',
+      'Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco. El plano del helipuerto, casi todo papel en blanco, sale sobre negro; el dibujo en sí (sector, disco rojo con la H, polígono) es correcto': '黑色背景：适配器（tinta --arena）带 alpha 通道绘制，写 PPM 时又把它丢掉，于是页面没画到的地方出来是黑色而不是白色。直升机场平面图几乎全是白纸，于是压在黑底上；图形本身（扇形、带 H 的红色圆盘、多边形）是对的',
       'Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella': 'ASCII 艺术：用 80 × 40 个彩色字符（8 × 8 字形放大到 1000 px）来“画”页面，交上来的不是页面的图像',
       'Bogus memory allocation size': '内存分配大小离谱（Bogus memory allocation size）',
       'Casi en blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)': '几乎空白：一页超出安全预算（800 万个单位，大致每段一个，或 500,000 次调用），它的引擎就停笔不画了',

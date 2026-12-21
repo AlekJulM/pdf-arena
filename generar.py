@@ -1684,11 +1684,138 @@ def gen_pergamino(out, hojas=PERGAMINO_HOJAS, pluma=None):
 
 
 # --------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# 14. HELIPUERTO  (millones de pinturas sueltas: un plano de CAD pintado a puntos)
+# --------------------------------------------------------------------------
+# Nacido de un plano real de un helipuerto exportado con AutoCAD (pdfplot): las zonas rellenas salen
+# como millones de puntos, cada uno un trazo aparte de longitud cero (`x y m x y l S`) con terminación
+# redonda, que según la especificación pinta un círculo (ISO 32000, 8.5.3.2). Los puntos se solapan y
+# la zona sale maciza; a 1000 px caben unos 180 en cada píxel, y cada uno es una pintura con su
+# preparación. Con terminación cuadrada o plana, un trazo de longitud cero no pinta nada: los dos
+# anillos negros no deben salir. La respuesta es la unión exacta de los discos (referencia.py).
+HELIPUERTO_PAGINA = (2384, 1684)          # A1 apaisado, en puntos
+HELIPUERTO_ESCALA = 0.015                 # unidades de dibujo por punto, como AutoCAD
+HELIPUERTO_PASO = 12                      # rejilla de los puntos, en unidades (0,18 pt)
+HELIPUERTO_GROSOR = 38                    # diámetro de cada punto con PASO 12, en unidades (0,57 pt)
+HELIPUERTO_VISTA = (6521, 12945, 122275, 107431)  # recorte del área de dibujo, en unidades
+HELIPUERTO_CENTRO = (64000, 60000)
+
+# (color, terminación, forma, parámetros), en el orden en que se pintan. Terminación 1: redonda (pinta);
+# 2 y 0, cuadrada y plana: un trazo de longitud cero no pinta nada.
+HELIPUERTO_ZONAS = [
+    ("1 0.8 0.8", 1, "sector", (22000, 42000, 20, 160)),                       # servidumbre
+    ("0.949 0.773 0.6", 1, "poligono", ((70000, 52000), (118000, 20000), (121000, 34000), (74000, 60000))),
+    ("0.72 0 0", 1, "disco", (0, 14000)),                                      # el helipuerto
+    ("1 1 1", 1, "disco", (11500, 12300)),                                     # su anillo
+    ("1 1 1", 1, "rects", ((-5500, -7000, -2500, 7000), (2500, -7000, 5500, 7000), (-2500, -1300, 2500, 1300))),
+    ("0 0 0", 2, "disco", (17000, 18500)),                                     # trampas: no pintan
+    ("0 0 0", 0, "disco", (19000, 20000)),
+]
+
+
+def helipuerto_dentro(zona, x, y):
+    """Si los nudos (x, y) de la rejilla, en unidades, son de la zona."""
+    _, _, forma, par = zona
+    cx, cy = HELIPUERTO_CENTRO
+    dx, dy = x - cx, y - cy
+    if forma == "disco":
+        r0, r1 = par
+        d2 = dx * dx + dy * dy
+        return (d2 >= r0 * r0) & (d2 <= r1 * r1)
+    if forma == "sector":
+        r0, r1, a0, a1 = par
+        d2 = dx * dx + dy * dy
+        a = np.degrees(np.arctan2(dy, dx))
+        return (d2 >= r0 * r0) & (d2 <= r1 * r1) & (a >= a0) & (a <= a1)
+    if forma == "rects":
+        m = np.zeros(np.broadcast(x, y).shape, bool)
+        for x0, y0, x1, y1 in par:
+            m |= (dx >= x0) & (dx <= x1) & (dy >= y0) & (dy <= y1)
+        return m
+    if forma == "poligono":  # convexo, en sentido antihorario
+        m = np.ones(np.broadcast(x, y).shape, bool)
+        for (ax, ay), (bx, by) in zip(par, par[1:] + par[:1]):
+            m &= (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= 0
+        return m
+    raise ValueError(forma)
+
+
+def helipuerto_caja(zona):
+    """Caja de la zona, en unidades."""
+    _, _, forma, par = zona
+    cx, cy = HELIPUERTO_CENTRO
+    if forma in ("disco", "sector"):
+        r = par[1]
+        return cx - r, cy - r, cx + r, cy + r
+    if forma == "rects":
+        return (cx + min(p[0] for p in par), cy + min(p[1] for p in par),
+                cx + max(p[2] for p in par), cy + max(p[3] for p in par))
+    xs, ys = zip(*par)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def helipuerto_filas(zona, paso):
+    """Por fila de la rejilla: (y, x de sus nudos dentro de la zona)."""
+    x0, y0, x1, y1 = helipuerto_caja(zona)
+    xs = np.arange(math.ceil(x0 / paso), math.floor(x1 / paso) + 1) * paso
+    for j in range(math.ceil(y0 / paso), math.floor(y1 / paso) + 1):
+        y = j * paso
+        sel = xs[helipuerto_dentro(zona, xs, y)]
+        if len(sel):
+            yield y, sel
+
+
+def gen_helipuerto(out, paso=HELIPUERTO_PASO, pluma=None):
+    p = PDF(out, pluma=pluma)
+    catalog, pages, page = p.ids(3)
+    w = HELIPUERTO_GROSOR * paso // HELIPUERTO_PASO
+    vx0, vy0, vx1, vy1 = HELIPUERTO_VISTA
+    punto = "{0} {1} m {0} {1} l S\n"
+    if pluma:
+        def forma():
+            a, b = (pluma.r.choice(("{%d}", "{%d}", "{%d}.", "{%d}.0")) % k for k in (0, 1))
+            c, d = (pluma.r.choice(("{%d}", "{%d}", "{%d}.0")) % k for k in (0, 1))
+            sep = pluma.r.choice((" ", " ", "\n"))
+            return f"{a} {b} m{sep}{c} {d} l{sep}S\n"
+        plantillas = pluma.plantillas(40, forma)
+    total = [0]
+    c = (lambda s: pluma.contenido(s, True)) if pluma else (lambda s: s)  # sin q/Q alrededor
+
+    lado = max(HELIPUERTO_PAGINA)                 # página cuadrada: el plano apaisado, centrado
+    offy = (lado - HELIPUERTO_PAGINA[1]) / 2
+
+    def trozos():
+        yield c(f"{HELIPUERTO_ESCALA} 0 0 {HELIPUERTO_ESCALA} 0 {offy:g} cm") + "\n"
+        for zona in HELIPUERTO_ZONAS:
+            color, cap = zona[0], zona[1]
+            yield c(f"q {vx0} {vy0} m {vx1} {vy0} l {vx1} {vy1} l {vx0} {vy1} l h W n "
+                      f"{color} RG {color} rg {w} w {cap} J 1 j") + "\n"
+            fs = list(helipuerto_filas(zona, paso))
+            if pluma:  # mismo color: el orden de los puntos de una zona no cambia el dibujo
+                pluma.r.shuffle(fs)
+            for y, xs in fs:
+                if pluma and pluma.si():
+                    xs = xs[::-1]
+                f = (pluma.r.choice(plantillas) if pluma else punto).format
+                total[0] += len(xs)
+                yield "".join([f(x, y) for x in xs.tolist()])
+            yield "Q\n"
+    contents, raw = p.contenidos(trozos())
+    p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {lado} {lado}] "
+                f"/Resources << >> /Contents {contents} >>")
+    p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
+    p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
+    size = p.close(catalog)
+    print(f"  helipuerto: {total[0]:,} puntos, cada uno un trazo aparte; {human(raw)} sin comprimir; "
+          f"fichero {human(size)}")
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("monstruo", choices=["fractal", "abismo", "gigapixel", "infinito", "malla",
                                          "babel", "oraculo", "firmamento", "enigma", "guiones", "ovillo",
-                                         "cebolla", "pergamino", "todos"])
+                                         "cebolla", "pergamino", "helipuerto", "todos"])
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"))
     ap.add_argument("--sufijo", default="")
     ap.add_argument("--profundidad", type=int, default=11, help="fractal: niveles (coste 5^n)")
@@ -1709,6 +1836,7 @@ def main():
     ap.add_argument("--rondas", type=int, default=ENIGMA_RONDAS, help="enigma: rondas de Feistel")
     ap.add_argument("--vueltas", type=int, default=CEBOLLA_VUELTAS, help=f"cebolla: vueltas de {CEBOLLA_PASOS} recortes")
     ap.add_argument("--hojas", type=int, default=PERGAMINO_HOJAS, help="pergamino: número de páginas")
+    ap.add_argument("--paso", type=int, default=HELIPUERTO_PASO, help="helipuerto: rejilla de los puntos, en unidades")
     ap.add_argument("--semilla", type=int, help="cómo se escriben los PDFs (por defecto, una nueva al azar)")
     a = ap.parse_args()
     semilla = secrets.randbelow(10 ** 9) if a.semilla is None else a.semilla
@@ -1716,7 +1844,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
 
     todo = ["fractal", "babel", "oraculo", "firmamento", "enigma", "guiones", "ovillo", "cebolla", "pergamino",
-            "abismo", "malla", "infinito", "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
+            "helipuerto", "abismo", "malla", "infinito", "gigapixel"] if a.monstruo == "todos" else [a.monstruo]
     for m in todo:
         path = os.path.join(a.out, f"singularidad_{m}{a.sufijo}.pdf")
         print(f"Generando {path} ...", flush=True)
@@ -1748,6 +1876,8 @@ def main():
             gen_ovillo(path, a.agujas, pluma=pluma)
         elif m == "pergamino":
             gen_pergamino(path, a.hojas, pluma=pluma)
+        elif m == "helipuerto":
+            gen_helipuerto(path, a.paso, pluma=pluma)
         print(f"  ({time.time() - t:.1f}s)", flush=True)
 
 

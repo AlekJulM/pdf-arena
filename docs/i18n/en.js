@@ -194,6 +194,7 @@
       guiones: 'dashes',
       ovillo: 'tangle',
       cebolla: 'onion',
+      helipuerto: 'heliport',
     },
 
     monstruos: {
@@ -209,6 +210,7 @@
       guiones: "999 dashed lines with dashes one millionth of a point long: 10^13 dashes. The dash-to-gap ratio changes from line to line and forms a picture; paint the lines solid and the picture is gone.",
       ovillo: "A single filled path with 1,000,002 edges that cross the page from side to side and slice through each other: 333,334 needles far thinner than a pixel.",
       cebolla: "100,000 circular clips in a row, with no `q` or `Q` between them: the clip is the intersection of all the previous ones. After each one the whole page is painted another color, which only lands on what's left. Keep one mask per clip and you need terabytes; re-intersect them all for every fill and that's 10^10 tests. Bring tissues.",
+      helipuerto: "Born from a real heliport plan exported from AutoCAD: the filled areas are drawn as 22 million loose points, each a zero-length stroke (`x y m x y l S`) with a round cap, which by the spec paints a disc. Anyone who skips the zero-length stroke leaves the page blank; the rest is rasterizing millions of tiny dots without dying in the attempt.",
     },
 
     sesiones: {
@@ -280,6 +282,9 @@
     },
 
     motivos: {
+      "Pinta de más: dibuja también los trazos de longitud cero con remate cuadrado y plano (las dos circunferencias de trampa negras), que según ISO 32000 §8.4.3.3 no deben pintar nada por tener la orientación del remate indeterminada; sale un anillo negro de más alrededor del disco rojo": "Over-paints: it also draws the zero-length strokes with square and butt caps (the two black trap circles), which per ISO 32000 §8.4.3.3 must paint nothing because the cap orientation is indeterminate; a spurious black ring appears around the red disc",
+      "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector": "Truncated drawing: its engine stops drawing once it goes over its safety budget (about 500,000 calls), and the plan is ~22.5 M strokes; it only paints the start of the sector",
+      "Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco. El plano del helipuerto, casi todo papel en blanco, sale sobre negro; el dibujo en sí (sector, disco rojo con la H, polígono) es correcto": "Black background: the adapter (tinta --arena) draws with an alpha channel and drops it when writing the PPM, so whatever the page doesn't paint comes out black instead of white. The heliport plan, almost all white paper, comes out on black; the drawing itself (sector, red disc with the H, polygon) is correct",
       "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella": "ASCII art: it draws the page as 80 × 40 colored characters (8 × 8 glyphs blown up to 1000 px), not an image of it",
       "Bogus memory allocation size": "Bogus memory allocation size",
       "Casi en blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)": "Almost blank: its engine stops drawing a page once it goes over its safety budget (8 million units, roughly one per segment, or 500,000 calls)",

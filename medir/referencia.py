@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Respuestas correctas de babel, oraculo, firmamento, enigma, guiones, ovillo y cebolla, calculadas con numpy sin ningún lector de PDF.
+"""Respuestas correctas de babel, oraculo, firmamento, enigma, guiones, ovillo, cebolla y helipuerto, calculadas con numpy sin ningún lector de PDF.
 
     python3 medir/referencia.py      # escribe out/medidas/referencia_*.ppm
     python3 medir/referencia.py enigma cebolla   # solo esas
@@ -243,6 +243,49 @@ def ref_ovillo():
     cob = 1 - np.exp(-area / (g.W_ABISMO / N) ** 2)
     return (1 + cob[:, None] * (rgb("0.1 0.1 0.35") - 1)).reshape(N, N, 3)
 
+def ref_helipuerto(lado=N, paso=g.HELIPUERTO_PASO, ss=4):
+    """El dibujo exacto, con ss×ss muestras por píxel: cada muestra toma el color de la última zona
+    que tiene un nudo a menos de medio grosor. Las de terminación cuadrada o plana no pintan."""
+    W, H = g.HELIPUERTO_PAGINA
+    side = max(W, H)                      # página cuadrada: el plano apaisado, centrado (igual que gen_helipuerto)
+    offy = (side - H) / 2
+    esc = lado / side
+    nx = ny = lado
+    r = g.HELIPUERTO_GROSOR * paso / g.HELIPUERTO_PASO / 2
+    vx0, vy0, vx1, vy1 = g.HELIPUERTO_VISTA
+    img = np.zeros((ny, nx, 3))
+    k = (np.arange(ss) + 0.5) / ss
+    for fy in range(ny):
+        # muestras de la fila, en unidades (y hacia arriba); offy centra el plano en la página cuadrada
+        sx = ((np.arange(nx)[:, None] + k[None, :]).ravel() / esc) / g.HELIPUERTO_ESCALA
+        sy = (((ny - (fy + k)) / esc - offy) / g.HELIPUERTO_ESCALA)
+        X = np.repeat(sx[None, :], ss, 0).ravel()
+        Y = np.repeat(sy[:, None], len(sx), 1).ravel()
+        col = np.ones((len(X), 3))
+        for zona in g.HELIPUERTO_ZONAS:
+            if zona[1] != 1:
+                continue
+            x0, y0, x1, y1 = g.helipuerto_caja(zona)
+            cerca = (X >= x0 - r) & (X <= x1 + r) & (Y >= y0 - r) & (Y <= y1 + r)
+            if not cerca.any():
+                continue
+            xs, ys = X[cerca], Y[cerca]
+            cub = np.zeros(len(xs), bool)
+            for di in range(-2, 3):
+                gx = (np.floor(xs / paso) + di) * paso
+                for dj in range(-2, 3):
+                    gy = (np.floor(ys / paso) + dj) * paso
+                    ok = ((xs - gx) ** 2 + (ys - gy) ** 2 <= r * r) & (gx >= vx0) & (gx <= vx1) & (gy >= vy0) & (gy <= vy1)
+                    ok[ok] = g.helipuerto_dentro(zona, gx[ok], gy[ok])
+                    cub |= ok
+            # además, el recorte de la vista corta los puntos
+            cub &= (xs >= vx0) & (xs <= vx1) & (ys >= vy0) & (ys <= vy1)
+            idx = np.flatnonzero(cerca)[cub]
+            col[idx] = [float(c) for c in zona[0].split()]
+        img[fy] = col.reshape(ss, nx, ss, 3).mean((0, 2))
+    return img
+
+
 
 def main():
     out = os.path.join(RAIZ, 'out', 'medidas')
@@ -250,12 +293,12 @@ def main():
     for nombre, f in [('babel_p1', lambda: ref_babel(False, True)), ('babel_p2', lambda: ref_babel(True, True)),
                       ('oraculo_p1', ref_oraculo), ('firmamento_p1', ref_firmamento),
                       ('enigma_p1', ref_enigma), ('guiones_p1', ref_guiones), ('ovillo_p1', ref_ovillo),
-                      ('cebolla_p1', ref_cebolla)]:
+                      ('cebolla_p1', ref_cebolla), ('helipuerto_p1', ref_helipuerto)]:
         if sys.argv[1:] and nombre.rsplit('_', 1)[0] not in sys.argv[1:]:
             continue
         im = (np.clip(f(), 0, 1) * 255 + 0.5).astype(np.uint8)
         with open(os.path.join(out, f'referencia_{nombre}.ppm'), 'wb') as fich:
-            fich.write(b'P6\n%d %d\n255\n' % (N, N) + im.tobytes())
+            fich.write(b'P6\n%d %d\n255\n' % (im.shape[1], im.shape[0]) + im.tobytes())
         print(nombre, flush=True)
 
 

@@ -481,6 +481,21 @@ window.ARENA = {
      "referencia": "img/referencia_cebolla_p1.webp"
     }
    ]
+  },
+  {
+   "id": "helipuerto",
+   "fichero": "singularidad_helipuerto.pdf",
+   "peso": 117531452,
+   "descripcion": "Nacido de un plano real de un helipuerto exportado con AutoCAD: las zonas rellenas se dibujan como 22 millones de puntos sueltos, cada uno un trazo de longitud cero (<code>x y m x y l S</code>) con remate redondo, que según la especificación pinta un disco. Quien no dibuje el trazo de longitud cero deja la página en blanco; lo demás es rasterizar millones de puntos diminutos sin morir en el intento.",
+   "sesiones": [
+    {
+     "id": "portada",
+     "pagina": 1,
+     "titulo": "Página 1",
+     "texto": "Abrir el documento y dibujar la página 1.",
+     "referencia": "img/referencia_helipuerto_p1.webp"
+    }
+   ]
   }
  ],
  "resultados": {
@@ -663,6 +678,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "pdfium:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 34.099667,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.000124,
+   "motivo_abrir": null,
+   "cpu": 35.586,
+   "rss_mb": 7617.6,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 4.197,
+   "imagen": "img/pdfium_helipuerto_p1.webp"
   },
   "pdfium:infinito:aleatoria": {
    "clase": "na",
@@ -889,6 +919,21 @@ window.ARENA = {
    "dif": null,
    "imagen": null
   },
+  "mupdf:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 12.24744,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002601,
+   "motivo_abrir": null,
+   "cpu": 12.236,
+   "rss_mb": 7.1,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.392,
+   "imagen": "img/mupdf_helipuerto_p1.webp"
+  },
   "mupdf:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 207.736963,
@@ -1113,6 +1158,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "asscii:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 9.648033,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.002114,
+   "motivo_abrir": null,
+   "cpu": 9.633,
+   "rss_mb": 7.2,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/asscii_helipuerto_p1.webp"
   },
   "asscii:infinito:aleatoria": {
    "clase": "na",
@@ -1339,6 +1399,21 @@ window.ARENA = {
    "dif": null,
    "imagen": null
   },
+  "sumatrapdf:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 20.498295,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002267,
+   "motivo_abrir": null,
+   "cpu": 20.493,
+   "rss_mb": 8.0,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.392,
+   "imagen": "img/sumatrapdf_helipuerto_p1.webp"
+  },
   "sumatrapdf:infinito:aleatoria": {
    "clase": "na",
    "pagina": null,
@@ -1558,6 +1633,21 @@ window.ARENA = {
    "motivo_abrir": null,
    "cpu": 299.138,
    "rss_mb": 910.3,
+   "cortado": true,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": null,
+   "imagen": null
+  },
+  "pdfjs:helipuerto:portada": {
+   "clase": "na",
+   "pagina": null,
+   "motivo": "Pasa de 24 GB de memoria y se corta",
+   "clase_abrir": "ok",
+   "abrir": 0.04526100000000002,
+   "motivo_abrir": null,
+   "cpu": 205.609,
+   "rss_mb": 7697.9,
    "cortado": true,
    "limite": 300,
    "fecha": "2026-12-21",
@@ -1789,6 +1879,21 @@ window.ARENA = {
    "dif": 2.78,
    "imagen": "img/pdfkit_cebolla_p1.webp"
   },
+  "pdfkit:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 14.88399445824325,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.06340166740119457,
+   "motivo_abrir": null,
+   "cpu": 14.866,
+   "rss_mb": 141.0,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 2.274,
+   "imagen": "img/pdfkit_helipuerto_p1.webp"
+  },
   "pdfkit:infinito:aleatoria": {
    "clase": "na",
    "pagina": null,
@@ -2013,6 +2118,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "poppler:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 41.913812,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.003918,
+   "motivo_abrir": null,
+   "cpu": 41.817,
+   "rss_mb": 17.3,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.302,
+   "imagen": "img/poppler_helipuerto_p1.webp"
   },
   "poppler:infinito:aleatoria": {
    "clase": "limite",
@@ -2239,6 +2359,21 @@ window.ARENA = {
    "dif": 3.149,
    "imagen": "img/ghostscript_cebolla_p1.webp"
   },
+  "ghostscript:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 58.282,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.003,
+   "motivo_abrir": null,
+   "cpu": 58.119,
+   "rss_mb": 23.7,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.229,
+   "imagen": "img/ghostscript_helipuerto_p1.webp"
+  },
   "ghostscript:infinito:aleatoria": {
    "clase": "na",
    "pagina": null,
@@ -2463,6 +2598,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "xpdf:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 30.93229362461716,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.00557362474501133,
+   "motivo_abrir": null,
+   "cpu": 30.896,
+   "rss_mb": 15.9,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.328,
+   "imagen": "img/xpdf_helipuerto_p1.webp"
   },
   "xpdf:infinito:aleatoria": {
    "clase": "limite",
@@ -2689,6 +2839,21 @@ window.ARENA = {
    "dif": null,
    "imagen": null
   },
+  "puntillista:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 12.056193,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.001456,
+   "motivo_abrir": null,
+   "cpu": 12.024,
+   "rss_mb": 6.8,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.392,
+   "imagen": "img/puntillista_helipuerto_p1.webp"
+  },
   "puntillista:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 210.721081,
@@ -2913,6 +3078,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 3.389,
    "imagen": "img/laminapdf_cebolla_p1.webp"
+  },
+  "laminapdf:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 7.837832,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002098,
+   "motivo_abrir": null,
+   "cpu": 12.943,
+   "rss_mb": 1344.3,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 2.327,
+   "imagen": "img/laminapdf_helipuerto_p1.webp"
   },
   "laminapdf:infinito:aleatoria": {
    "clase": "ok",
@@ -3139,6 +3319,21 @@ window.ARENA = {
    "dif": 1.162,
    "imagen": "img/kret-pdf-engine_cebolla_p1.webp"
   },
+  "kret-pdf-engine:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 2.989269,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.000727,
+   "motivo_abrir": null,
+   "cpu": 4.821,
+   "rss_mb": 179.0,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 2.406,
+   "imagen": "img/kret-pdf-engine_helipuerto_p1.webp"
+  },
   "kret-pdf-engine:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 0.13724,
@@ -3363,6 +3558,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 0.058,
    "imagen": "img/boquitapdf_cebolla_p1.webp"
+  },
+  "boquitapdf:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 2.076641,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.000667,
+   "motivo_abrir": null,
+   "cpu": 2.797,
+   "rss_mb": 216.0,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/boquitapdf_helipuerto_p1.webp"
   },
   "boquitapdf:infinito:aleatoria": {
    "clase": "ok",
@@ -3589,6 +3799,21 @@ window.ARENA = {
    "dif": 0.527,
    "imagen": "img/kriptapdf_cebolla_p1.webp"
   },
+  "kriptapdf:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 2.165653,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.001008,
+   "motivo_abrir": null,
+   "cpu": 9.082,
+   "rss_mb": 271.6,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 2.266,
+   "imagen": "img/kriptapdf_helipuerto_p1.webp"
+  },
   "kriptapdf:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 0.007375,
@@ -3813,6 +4038,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "quijote:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 19.388742,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.000245,
+   "motivo_abrir": null,
+   "cpu": 19.371,
+   "rss_mb": 284.4,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.392,
+   "imagen": "img/quijote_helipuerto_p1.webp"
   },
   "quijote:infinito:aleatoria": {
    "clase": "ok",
@@ -4039,6 +4279,21 @@ window.ARENA = {
    "dif": null,
    "imagen": null
   },
+  "sioyek:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 35.154596,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002424,
+   "motivo_abrir": null,
+   "cpu": 53.669,
+   "rss_mb": 8.4,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.392,
+   "imagen": "img/sioyek_helipuerto_p1.webp"
+  },
   "sioyek:infinito:aleatoria": {
    "clase": "na",
    "pagina": null,
@@ -4263,6 +4518,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": null,
    "imagen": null
+  },
+  "churro:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 40.694791208,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002170125,
+   "motivo_abrir": null,
+   "cpu": 40.175,
+   "rss_mb": 104.0,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 1.961,
+   "imagen": "img/churro_helipuerto_p1.webp"
   },
   "churro:infinito:aleatoria": {
    "clase": "ok",
@@ -4489,6 +4759,21 @@ window.ARENA = {
    "dif": 0.109,
    "imagen": "img/anacleto_cebolla_p1.webp"
   },
+  "anacleto:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 184.256144,
+   "motivo": "Pinta de más: dibuja también los trazos de longitud cero con remate cuadrado y plano (las dos circunferencias de trampa negras), que según ISO 32000 §8.4.3.3 no deben pintar nada por tener la orientación del remate indeterminada; sale un anillo negro de más alrededor del disco rojo",
+   "clase_abrir": "ok",
+   "abrir": 0.000698,
+   "motivo_abrir": null,
+   "cpu": 186.032,
+   "rss_mb": 1606.6,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 9.115,
+   "imagen": "img/anacleto_helipuerto_p1.webp"
+  },
   "anacleto:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 1.38454,
@@ -4713,6 +4998,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 0.31,
    "imagen": "img/pdfinitivo_cebolla_p1.webp"
+  },
+  "pdfinitivo:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 8.899933,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.001164,
+   "motivo_abrir": null,
+   "cpu": 12.439,
+   "rss_mb": 6549.4,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 1.946,
+   "imagen": "img/pdfinitivo_helipuerto_p1.webp"
   },
   "pdfinitivo:infinito:aleatoria": {
    "clase": "ok",
@@ -4939,6 +5239,21 @@ window.ARENA = {
    "dif": 2.946,
    "imagen": "img/darkline_cebolla_p1.webp"
   },
+  "darkline:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 0.812503,
+   "motivo": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector",
+   "clase_abrir": "ok",
+   "abrir": 0.003338,
+   "motivo_abrir": null,
+   "cpu": 0.964,
+   "rss_mb": 937.2,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 5.619,
+   "imagen": "img/darkline_helipuerto_p1.webp"
+  },
   "darkline:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 2.32382,
@@ -5163,6 +5478,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 2.526,
    "imagen": "img/onlyoffice_cebolla_p1.webp"
+  },
+  "onlyoffice:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 22.99229,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.004449,
+   "motivo_abrir": null,
+   "cpu": 23.211,
+   "rss_mb": 92.4,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/onlyoffice_helipuerto_p1.webp"
   },
   "onlyoffice:infinito:aleatoria": {
    "clase": "limite",
@@ -5389,6 +5719,21 @@ window.ARENA = {
    "dif": 2.324,
    "imagen": "img/galgo_cebolla_p1.webp"
   },
+  "galgo:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 0.594145,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.000883,
+   "motivo_abrir": null,
+   "cpu": 3.515,
+   "rss_mb": 241.2,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/galgo_helipuerto_p1.webp"
+  },
   "galgo:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 0.150109,
@@ -5613,6 +5958,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 0.023,
    "imagen": "img/centollo_cebolla_p1.webp"
+  },
+  "centollo:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 11.996611417,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.002483167,
+   "motivo_abrir": null,
+   "cpu": 12.458,
+   "rss_mb": 35.3,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.252,
+   "imagen": "img/centollo_helipuerto_p1.webp"
   },
   "centollo:infinito:aleatoria": {
    "clase": "ok",
@@ -5839,6 +6199,21 @@ window.ARENA = {
    "dif": null,
    "imagen": null
   },
+  "tinta:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 13.495921,
+   "motivo": "Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco. El plano del helipuerto, casi todo papel en blanco, sale sobre negro; el dibujo en sí (sector, disco rojo con la H, polígono) es correcto",
+   "clase_abrir": "ok",
+   "abrir": 0.005102,
+   "motivo_abrir": null,
+   "cpu": 13.426,
+   "rss_mb": 19.1,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 232.402,
+   "imagen": "img/tinta_helipuerto_p1.webp"
+  },
   "tinta:infinito:aleatoria": {
    "clase": "na",
    "pagina": null,
@@ -6063,6 +6438,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 0.093,
    "imagen": "img/teseo_cebolla_p1.webp"
+  },
+  "teseo:helipuerto:portada": {
+   "clase": "ok",
+   "pagina": 9.063109,
+   "motivo": null,
+   "clase_abrir": "ok",
+   "abrir": 0.001397,
+   "motivo_abrir": null,
+   "cpu": 52.101,
+   "rss_mb": 4300.5,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 0.137,
+   "imagen": "img/teseo_helipuerto_p1.webp"
   },
   "teseo:infinito:aleatoria": {
    "clase": "ok",
@@ -6289,6 +6679,21 @@ window.ARENA = {
    "dif": 0.561,
    "imagen": "img/gopdf_cebolla_p1.webp"
   },
+  "gopdf:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 2.724301792,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.000197167,
+   "motivo_abrir": null,
+   "cpu": 5.26,
+   "rss_mb": 3262.1,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/gopdf_helipuerto_p1.webp"
+  },
   "gopdf:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 0.286113125,
@@ -6513,6 +6918,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 2.944,
    "imagen": "img/reader-core_cebolla_p1.webp"
+  },
+  "reader-core:helipuerto:portada": {
+   "clase": "na",
+   "pagina": null,
+   "motivo": "could not read PDF: compressed stream exceeds safe decompressed size limit",
+   "clase_abrir": "ok",
+   "abrir": 0.206563,
+   "motivo_abrir": null,
+   "cpu": 0.708,
+   "rss_mb": 719.6,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": null,
+   "imagen": null
   },
   "reader-core:infinito:aleatoria": {
    "clase": "ok",
@@ -6739,6 +7159,21 @@ window.ARENA = {
    "dif": 2.315,
    "imagen": "img/cotapdf_cebolla_p1.webp"
   },
+  "cotapdf:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 0.125373,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.000944,
+   "motivo_abrir": null,
+   "cpu": 0.83,
+   "rss_mb": 703.8,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/cotapdf_helipuerto_p1.webp"
+  },
   "cotapdf:infinito:aleatoria": {
    "clase": "ok",
    "pagina": 0.388165,
@@ -6963,6 +7398,21 @@ window.ARENA = {
    "fecha": "2026-12-21",
    "dif": 0.045,
    "imagen": "img/parrocha_cebolla_p1.webp"
+  },
+  "parrocha:helipuerto:portada": {
+   "clase": "na",
+   "pagina": 7.292504,
+   "motivo": "Página en blanco",
+   "clase_abrir": "ok",
+   "abrir": 0.001072,
+   "motivo_abrir": null,
+   "cpu": 10.409,
+   "rss_mb": 946.2,
+   "cortado": false,
+   "limite": 300,
+   "fecha": "2026-12-21",
+   "dif": 6.943,
+   "imagen": "img/parrocha_helipuerto_p1.webp"
   },
   "parrocha:infinito:aleatoria": {
    "clase": "ok",

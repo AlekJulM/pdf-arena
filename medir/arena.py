@@ -55,7 +55,7 @@ LADO = 1000
 MEMORIA_GB = 24  # si un lector pasa de aquí se corta, para no tumbar la máquina
 
 PDFS = ['fractal', 'gigapixel', 'abismo', 'malla', 'infinito', 'babel', 'oraculo', 'firmamento', 'enigma', 'guiones',
-        'ovillo', 'cebolla']
+        'ovillo', 'cebolla', 'helipuerto']
 # Una página "aleatoria" del infinito, fija para que las mediciones se puedan repetir.
 PAGINA_ALEATORIA = random.Random('pdf-arena').randrange(2, 1_000_000)
 PAGINA_HONDA = 999_999
@@ -709,6 +709,10 @@ MONSTRUOS = {
                'todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo '
                'que queda. Quien guarde una máscara por recorte necesita terabytes; quien los vuelva a intersecar todos '
                'para cada relleno, 10^10 pruebas.',
+    'helipuerto': 'Nacido de un plano real de un helipuerto exportado con AutoCAD: las zonas rellenas se dibujan como '
+                  '22 millones de puntos sueltos, cada uno un trazo de longitud cero (`x y m x y l S`) con remate '
+                  'redondo, que según la especificación pinta un disco. Quien no dibuje el trazo de longitud cero deja '
+                  'la página en blanco; lo demás es rasterizar millones de puntos diminutos sin morir en el intento.',
 }
 
 SESION_TEXTO = {
