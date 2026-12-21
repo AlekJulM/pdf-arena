@@ -1118,6 +1118,8 @@ static void prueba_rondas_lote_grande(void) {
     for (size_t ri = 0; ri < sizeof RONDAS / sizeof *RONDAS; ri++)
         probar_lote_pm16(4093, 260, RONDAS[ri], "lote PM16 P=4093");
     probar_lote_pm16(4093, 1000, 200, "lote PM16 fila exacta 1000 px");
+    probar_lote_pm16(4093, 173, 200, "lote PM16 P=4093 resto 173");
+    probar_lote_pm16(4093, 999, 200, "lote PM16 P=4093 resto 999");
     probar_lote_pm16(8191, 137, 129, "lote PM16 P=8191 sin tablas");
     probar_lote_pm16(1021, 137, 129, "lote PM16 P=1021 con tablas");
 }

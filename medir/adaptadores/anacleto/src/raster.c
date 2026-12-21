@@ -595,6 +595,7 @@ static inline int curva_toca_banda(Punto p0, Punto p1, Punto p2, Punto p3, const
         if (ys[i] < ymin) ymin = ys[i];
         if (ys[i] > ymax) ymax = ys[i];
     }
+    if (b->margen == 0.0) return !(ymax <= b->y0 || ymin >= b->y1);
     return !(ymax < b->y0 - b->margen || ymin > b->y1 + b->margen);
 }
 
@@ -737,7 +738,16 @@ static void aplanar_ruta(const Ruta *r, Matriz m, double tol, const Receptor *re
             }                                                                        \
             return;                                                                  \
         }                                                                            \
-        if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;  \
+        if (banda) {                                                                 \
+            if (banda->margen == 0.0) {                                              \
+                if (!curva_toca_banda(p0, p1, p2, p3, banda)) {                      \
+                    LINEA(u, p3);                                                    \
+                    return;                                                          \
+                }                                                                    \
+            } else if (nivel == 0 && !curva_toca_banda(p0, p1, p2, p3, banda)) {     \
+                return;                                                              \
+            }                                                                        \
+        }                                                                            \
         if (curva_plana(p0, p1, p2, p3, tol)) {                                      \
             if (presupuesto_gasta(pr)) {                                              \
                 LINEA(u, p3);                                                        \

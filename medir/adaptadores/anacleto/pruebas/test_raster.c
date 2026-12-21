@@ -1769,6 +1769,48 @@ static void prueba_diag(void) {
     }
 }
 
+static void prueba_bandas_roseta(void) {
+    Ruta *r = ruta_nueva();
+    const int n = 80;
+    const double tau = 6.28318530717958647692;
+    for (int i = 0; i < n; i++) {
+        double t0 = tau * (double)i / (double)n;
+        double t1 = tau * (double)(i + 1) / (double)n;
+        double tm = 0.5 * (t0 + t1);
+        double r0 = 70.0 + 22.0 * sin(5.0 * t0);
+        double r1 = 70.0 + 22.0 * sin(5.0 * t1);
+        double rm = 70.0 + 26.0 * sin(5.0 * tm + 0.3);
+        double x0 = 100.0 + r0 * cos(t0), y0 = 100.0 + r0 * sin(t0);
+        double x1 = 100.0 + r1 * cos(t1), y1 = 100.0 + r1 * sin(t1);
+        double cx1 = 100.0 + rm * cos(t0 + (t1 - t0) * 0.33);
+        double cy1 = 100.0 + rm * sin(t0 + (t1 - t0) * 0.33);
+        double cx2 = 100.0 + rm * cos(t0 + (t1 - t0) * 0.67);
+        double cy2 = 100.0 + rm * sin(t0 + (t1 - t0) * 0.67);
+        if (i == 0) ruta_mover(r, x0, y0);
+        ruta_curva(r, cx1, cy1, cx2, cy2, x1, y1);
+    }
+    ruta_cerrar(r);
+
+    Lienzo *completo = lienzo_nuevo(200, 200);
+    Pintor *pc = pintor_nuevo(completo);
+    pintor_color_relleno(pc, (Color){0.2f, 0.5f, 0.7f, 1.0f});
+    pintor_rellenar(pc, r, REGLA_NO_NULA);
+
+    Lienzo *bandas = lienzo_nuevo(200, 200);
+    Pintor *pb = pintor_nuevo(bandas);
+    pintor_color_relleno(pb, (Color){0.2f, 0.5f, 0.7f, 1.0f});
+    for (int b = 0; b < 8; b++)
+        pintor_rellenar_rango(pb, r, REGLA_NO_NULA, b * 25, (b + 1) * 25);
+
+    comprueba(lienzos_iguales(completo, bandas),
+              "bandas roseta: 8 bandas con recorte en Y coinciden bit a bit con el completo");
+    pintor_libre(pc);
+    pintor_libre(pb);
+    lienzo_libre(completo);
+    lienzo_libre(bandas);
+    ruta_libre(r);
+}
+
 int main(void) {
     prueba_diag();
     prueba_nulos();
@@ -1809,6 +1851,7 @@ int main(void) {
     prueba_a_rgb();
     prueba_a_rgb_ancho();
     prueba_bandas();
+    prueba_bandas_roseta();
     prueba_bandas_signos();
     prueba_bandas_camino_grande();
     prueba_memoria_reutilizada();
