@@ -1,0 +1,23 @@
+# Reduce los conflictos al mezclar PRs de lectores distintos. Ver CLAUDE.md (sección docs/ y el flujo de PRs).
+
+# Logs que solo crecen por el final (una línea por sesión/lector/caso; el cargador se queda con la
+# última de cada uno). Fusión por unión: conserva las líneas de ambas ramas en vez de dar conflicto.
+medir/resultados.jsonl      merge=union
+medir/estabilidad.jsonl     merge=union
+medir/conformidad.jsonl     merge=union
+medir/interactividad.jsonl  merge=union
+
+# Ficheros generados: no se fusionan, se regeneran. En un conflicto se conserva el nuestro (merge=ours)
+# y luego se rehace con `arena.py web` / `tabla` / `hoja` (y los arneses `*.py web`).
+# Necesita, una vez por clon: git config merge.ours.driver true   (fijado en el .git/config de esta máquina)
+docs/datos.js          merge=ours
+docs/estabilidad.js    merge=ours
+docs/conformidad.js    merge=ours
+docs/interactividad.js merge=ours
+docs/sitemap.xml       merge=ours
+docs/index.html        merge=ours
+docs/*/index.html      merge=ours
+
+# Imágenes y miniaturas generadas (binarias): sin diff textual, se conservan las nuestras y se regeneran.
+docs/img/*.webp  -diff merge=ours
+medir/hoja.png   -diff merge=ours

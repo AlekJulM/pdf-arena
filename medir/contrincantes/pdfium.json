@@ -1,0 +1,7 @@
+{
+  "id": "pdfium",
+  "orden": 1,
+  "nota": "Chrome, Edge",
+  "repo": "https://pdfium.googlesource.com/pdfium/",
+  "comando": "estandar"
+}

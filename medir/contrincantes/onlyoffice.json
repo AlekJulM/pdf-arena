@@ -1,0 +1,7 @@
+{
+  "id": "onlyoffice",
+  "orden": 22,
+  "nota": "Desktop Editors y Docs",
+  "repo": "https://github.com/ONLYOFFICE/core",
+  "comando": "estandar"
+}

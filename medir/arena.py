@@ -118,98 +118,27 @@ def xpdf_dir():
 
 
 # Orden de las filas en las tablas, con dónde se usa cada motor.
-LECTORES = {
-    'pdfium': 'Chrome, Edge',
-    'mupdf': 'zathura',
-    'asscii': 'MuPDF con dispositivo ASCII ANSI 256, hasta 80 × 40',
-    'sumatrapdf': 'su motor, compilado en macOS',
-    'pdfjs': 'Firefox; medido en Node',
-    'pdfkit': 'Vista Previa, Safari',
-    'poppler': 'Evince, Okular',
-    'ghostscript': '',
-    'xpdf': 'un proceso nuevo por paso',
-    'puntillista': 'hecho a medida para la arena',
-    'laminapdf': '',
-    'kret-pdf-engine': '',
-    'boquitapdf': '',
-    'kriptapdf': 'derivado de kret-pdf-engine',
-    'quijote': 'MuPDF más motores propios contra los molinos de viento',
-    'sioyek': 'su motor, MuPDF 1.20.0, con sus pasos',
-    'churro': 'PHP puro: ni una extensión de dibujo, solo zlib',
-    'anacleto': 'motor propio, desde cero',
-    'vibepdf': 'el mejor peor lector de PDFs del mundo',
-    'pdfinitivo': 'motor propio en Rust',
-    'darkline': 'su motor, hayro, en Rust',
-    'onlyoffice': 'Desktop Editors y Docs',
-    'galgo': 'motor propio en Rust, sin dependencias',
-    'centollo': 'motor propio en Rust, rasterizado en CPU',
-    'tinta': 'visor minimalista en Rust, motor propio y MuPDF',
-    'teseo': 'motor propio en Rust, sin dependencias',
-    'gopdf': 'motor propio en Go puro, sin cgo',
-    'reader-core': 'motor en Rust puro sobre Hayro y Vello CPU',
-    'cotapdf': 'motor propio en Rust, sin MuPDF ni PDFium',
-    'parrocha': 'motor propio en C++23, sin dependencias',
-}
+# Cada contrincante (lector) se describe en su propio fichero, medir/contrincantes/<id>.json, que recoge este
+# cargador con un glob. Añadir un lector es crear su fichero: no toca líneas compartidas, así que dos PRs que
+# añaden lectores distintos ya no chocan. Campos: id, orden (posición en las tablas), nota, autor (usuario de
+# GitHub, o @cuenta de X), repo (URL o ruta en este repositorio), comando (cómo se arma la línea del adaptador:
+# estandar | tinta | churro | pdfjs | ghostscript | xpdf), emoji (tapa sus celdas) y sin_medir (nombre con el
+# que se enseña sin medirlo). Los opcionales se omiten si no aplican.
+CONTRINCANTES = sorted(
+    (json.load(open(f, encoding='utf-8')) for f in glob.glob(os.path.join(MEDIR, 'contrincantes', '*.json'))),
+    key=lambda r: (r.get('orden', 1 << 30), r['id']))
 
-
-# Usuario de GitHub de quien aportó el lector a la arena (la web lo enlaza junto al nombre); con '@'
-# delante, su cuenta de X, para quien prefiere no dar su GitHub.
-AUTORES = {
-    'puntillista': 'felipebasurto',
-    'laminapdf': 'NachE',
-    'quijote': 'DVerdeV',
-    'churro': 'williamgds',
-    'kret-pdf-engine': 'no0bie',
-    'anacleto': 'vgb95',
-    'boquitapdf': 'AlekJulM',
-    'kriptapdf': 'Kripta-Studios',
-    'vibepdf': 'vgb95',
-    'pdfinitivo': 'WinixRunFun',
-    'galgo': 's-counago',
-    'centollo': 'kudedev',
-    'asscii': '@LarryWalters_',
-    'tinta': 'ivanheral',
-    'teseo': 'aintoniodev',
-    'gopdf': 'antooro',
-    'reader-core': 'caviri',
-    'cotapdf': 'robexe7',
-    'parrocha': 'jesus-seijas-sp',
-}
-
-# De dónde sale el motor de cada lector: la web enlaza su nombre ahí. Los que viven en este repositorio, a su carpeta;
-# PDFKit y Xpdf no tienen repositorio público, así que van a su documentación o a su web.
-REPOS = {
-    'pdfium': 'https://pdfium.googlesource.com/pdfium/',
-    'mupdf': 'https://github.com/ArtifexSoftware/mupdf',
-    'asscii': 'medir/adaptadores/asscii',
-    'sumatrapdf': 'https://github.com/sumatrapdfreader/sumatrapdf',
-    'pdfjs': 'https://github.com/mozilla/pdf.js',
-    'pdfkit': 'https://developer.apple.com/documentation/pdfkit',
-    'poppler': 'https://gitlab.freedesktop.org/poppler/poppler',
-    'ghostscript': 'https://github.com/ArtifexSoftware/ghostpdl',
-    'xpdf': 'https://www.xpdfreader.com/',
-    'puntillista': 'medir/adaptadores/puntillista',
-    'laminapdf': 'https://github.com/SecureCMD/laminapdf',
-    'kret-pdf-engine': 'https://github.com/no0bie/kret-pdf-engine',
-    'boquitapdf': 'https://github.com/AlekJulM/BoquitaPDF',
-    'quijote': 'https://github.com/DVerdeV/quijote',
-    'sioyek': 'https://github.com/ahrm/sioyek',
-    'churro': 'medir/adaptadores/churro',
-    'anacleto': 'medir/adaptadores/anacleto',
-    'vibepdf': 'medir/adaptadores/vibepdf',
-    'pdfinitivo': 'https://github.com/WinixRunFun/PDFinitivo',
-    'darkline': 'https://github.com/anomalyco/darkline',
-    'onlyoffice': 'https://github.com/ONLYOFFICE/core',
-    'galgo': 'https://github.com/s-counago/galgo',
-    'centollo': 'https://github.com/kudedev/centollo-pdf',
-    'tinta': 'https://github.com/ivanheral/tinta',
-    'teseo': 'https://github.com/aintoniodev/teseo',
-    'gopdf': 'https://github.com/antooro/goPDF',
-    'reader-core': 'https://github.com/caviri/reader-core',
-    'kriptapdf': 'https://github.com/Kripta-Studios/KriptaPDF',
-    'cotapdf': 'https://github.com/robexe7/cotapdf',
-    'parrocha': 'https://github.com/jesus-seijas-sp/parrocha',
-}
+LECTORES = {r['id']: r.get('nota', '') for r in CONTRINCANTES}
+# Usuario de GitHub de quien aportó el lector (con '@' delante, su cuenta de X); la web lo enlaza junto al nombre.
+AUTORES = {r['id']: r['autor'] for r in CONTRINCANTES if r.get('autor')}
+# De dónde sale el motor: la web enlaza su nombre ahí (una URL, o una ruta de este repositorio).
+REPOS = {r['id']: r['repo'] for r in CONTRINCANTES if r.get('repo')}
+# Cómo se arma la línea de comandos del adaptador (ver comando()).
+COMANDO = {r['id']: r.get('comando', 'estandar') for r in CONTRINCANTES}
+# Lectores cuyas celdas de resultados se tapan con un emoji en la web y en la hoja (el valor sigue en el título).
+EMOJI = {r['id']: r['emoji'] for r in CONTRINCANTES if r.get('emoji')}
+# Lectores que no se miden porque el resultado se sabe de antemano: `ronda` los salta y se enseñan con este nombre.
+SIN_MEDIR = {r['id']: r['sin_medir'] for r in CONTRINCANTES if r.get('sin_medir')}
 
 
 def url_repo(lector):
@@ -219,48 +148,37 @@ def url_repo(lector):
         r = f'{REPO}/tree/main/{r}'
     return r
 
-# Lectores cuyas celdas de resultados se tapan con un emoji en la web y en la hoja (decisión del
-# mantenedor). Los valores medidos siguen en resultados.jsonl y en el título de cada celda de la web.
-EMOJI = {
-    'vibepdf': '\N{PILE OF POO}',
-}
-
-# Lectores que no se miden porque el resultado se sabe de antemano (y medirlos ocupa la máquina una
-# hora): `ronda` se los salta, y la web y la hoja los enseñan igual, con este nombre.
-SIN_MEDIR = {
-    'vibepdf': 'vibe-pdf 1.0',
-}
 
 def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
-    if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
-                  'kret-pdf-engine', 'boquitapdf', 'kriptapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo',
-                  'darkline', 'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf', 'reader-core', 'cotapdf', 'parrocha'):
+    # El tipo de comando sale del campo `comando` del fichero del lector (por defecto, estándar).
+    tipo = COMANDO.get(lector, 'estandar')
+    if tipo == 'estandar':  # un binario en lectores/bin con el protocolo normal (la mayoría)
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
-    if lector == 'tinta':
+    if tipo == 'tinta':
         exe = os.path.join(BIN, 'tinta')
         return [exe, '--arena', fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
-    if lector == 'churro':
+    if tipo == 'churro':
         php = php_bin()
         return [php, '-d', 'memory_limit=-1', '-d', 'opcache.enable_cli=1', '-d', 'opcache.jit=tracing',
                 '-d', 'opcache.jit_buffer_size=128M', os.path.join(ADAPT, 'churro', 'churro.php'),
                 fichero, str(LADO), prefijo, *pags] if php else None
-    if lector == 'pdfjs':
+    if tipo == 'pdfjs':
         ok = os.path.exists(os.path.join(MEDIR, 'node_modules', 'pdfjs-dist')) and shutil.which('node')
         return ['node', '--max-old-space-size=16000', os.path.join(ADAPT, 'pdfjs.mjs'),
                 fichero, str(LADO), prefijo, *pags] if ok else None
-    if lector == 'ghostscript':
+    if tipo == 'ghostscript':
         gs = gs_bin()
         return [gs, '-q', '-dNOSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=ppmraw',
                 '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', f'-g{LADO}x{LADO}', '-dPDFFitPage',
                 f'-sFichero={fichero}', f'-sPrefijo={prefijo}', f'-sPaginas={" ".join(pags)}',
                 os.path.join(ADAPT, 'ghostscript.ps')] if gs else None
-    if lector == 'xpdf':
+    if tipo == 'xpdf':
         d = xpdf_dir()
         return [sys.executable, '-I', os.path.join(ADAPT, 'xpdf.py'), d, fichero, str(LADO), prefijo, *pags] if d else None
-    raise SystemExit(f'lector desconocido: {lector}')
+    raise SystemExit(f'lector o tipo de comando desconocido: {lector} ({tipo})')
 
 
 # --------------------------------------------------------------------------------------------- compilar

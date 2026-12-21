@@ -1,0 +1,8 @@
+{
+  "id": "asscii",
+  "orden": 3,
+  "nota": "MuPDF con dispositivo ASCII ANSI 256, hasta 80 × 40",
+  "autor": "@LarryWalters_",
+  "repo": "medir/adaptadores/asscii",
+  "comando": "estandar"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "reader-core",
+  "orden": 28,
+  "nota": "motor en Rust puro sobre Hayro y Vello CPU",
+  "autor": "caviri",
+  "repo": "https://github.com/caviri/reader-core",
+  "comando": "estandar"
+}

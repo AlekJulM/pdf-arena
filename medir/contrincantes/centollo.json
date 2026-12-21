@@ -1,0 +1,8 @@
+{
+  "id": "centollo",
+  "orden": 24,
+  "nota": "motor propio en Rust, rasterizado en CPU",
+  "autor": "kudedev",
+  "repo": "https://github.com/kudedev/centollo-pdf",
+  "comando": "estandar"
+}

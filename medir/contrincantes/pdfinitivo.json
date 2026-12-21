@@ -1,0 +1,8 @@
+{
+  "id": "pdfinitivo",
+  "orden": 20,
+  "nota": "motor propio en Rust",
+  "autor": "WinixRunFun",
+  "repo": "https://github.com/WinixRunFun/PDFinitivo",
+  "comando": "estandar"
+}

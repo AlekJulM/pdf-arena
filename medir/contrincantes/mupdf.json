@@ -1,0 +1,7 @@
+{
+  "id": "mupdf",
+  "orden": 2,
+  "nota": "zathura",
+  "repo": "https://github.com/ArtifexSoftware/mupdf",
+  "comando": "estandar"
+}

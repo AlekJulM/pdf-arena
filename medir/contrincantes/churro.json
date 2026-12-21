@@ -1,0 +1,8 @@
+{
+  "id": "churro",
+  "orden": 17,
+  "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
+  "autor": "williamgds",
+  "repo": "medir/adaptadores/churro",
+  "comando": "churro"
+}

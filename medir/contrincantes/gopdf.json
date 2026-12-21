@@ -1,0 +1,8 @@
+{
+  "id": "gopdf",
+  "orden": 27,
+  "nota": "motor propio en Go puro, sin cgo",
+  "autor": "antooro",
+  "repo": "https://github.com/antooro/goPDF",
+  "comando": "estandar"
+}

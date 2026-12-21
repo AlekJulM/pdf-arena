@@ -1,0 +1,10 @@
+{
+  "id": "vibepdf",
+  "orden": 19,
+  "nota": "el mejor peor lector de PDFs del mundo",
+  "autor": "vgb95",
+  "repo": "medir/adaptadores/vibepdf",
+  "comando": "estandar",
+  "emoji": "💩",
+  "sin_medir": "vibe-pdf 1.0"
+}

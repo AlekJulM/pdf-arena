@@ -1,0 +1,8 @@
+{
+  "id": "kriptapdf",
+  "orden": 14,
+  "nota": "derivado de kret-pdf-engine",
+  "autor": "Kripta-Studios",
+  "repo": "https://github.com/Kripta-Studios/KriptaPDF",
+  "comando": "estandar"
+}

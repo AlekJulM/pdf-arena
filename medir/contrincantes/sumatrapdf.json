@@ -1,0 +1,7 @@
+{
+  "id": "sumatrapdf",
+  "orden": 4,
+  "nota": "su motor, compilado en macOS",
+  "repo": "https://github.com/sumatrapdfreader/sumatrapdf",
+  "comando": "estandar"
+}

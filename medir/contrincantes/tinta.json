@@ -1,0 +1,8 @@
+{
+  "id": "tinta",
+  "orden": 25,
+  "nota": "visor minimalista en Rust, motor propio y MuPDF",
+  "autor": "ivanheral",
+  "repo": "https://github.com/ivanheral/tinta",
+  "comando": "tinta"
+}

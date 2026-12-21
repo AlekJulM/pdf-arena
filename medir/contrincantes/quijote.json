@@ -1,0 +1,8 @@
+{
+  "id": "quijote",
+  "orden": 15,
+  "nota": "MuPDF más motores propios contra los molinos de viento",
+  "autor": "DVerdeV",
+  "repo": "https://github.com/DVerdeV/quijote",
+  "comando": "estandar"
+}

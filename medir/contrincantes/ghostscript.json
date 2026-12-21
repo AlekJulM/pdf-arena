@@ -1,0 +1,7 @@
+{
+  "id": "ghostscript",
+  "orden": 8,
+  "nota": "",
+  "repo": "https://github.com/ArtifexSoftware/ghostpdl",
+  "comando": "ghostscript"
+}

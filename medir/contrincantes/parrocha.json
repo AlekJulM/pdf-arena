@@ -1,0 +1,8 @@
+{
+  "id": "parrocha",
+  "orden": 30,
+  "nota": "motor propio en C++23, sin dependencias",
+  "autor": "jesus-seijas-sp",
+  "repo": "https://github.com/jesus-seijas-sp/parrocha",
+  "comando": "estandar"
+}
