@@ -286,13 +286,25 @@ static const uint8_t ES_ESPACIO[256] = {
     [0] = 1, [9] = 1, [10] = 1, [12] = 1, [13] = 1, [32] = 1,
 };
 
-static int es_espacio(unsigned char c) {
+// Delimitadores del PDF (ISO 32000 7.2.2): ( ) < > [ ] { } / %.
+static const uint8_t ES_DELIM[256] = {
+    ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1, ['['] = 1,
+    [']'] = 1, ['{'] = 1, ['}'] = 1, ['/'] = 1, ['%'] = 1,
+};
+
+// Blancos o delimitadores: un byte con ES_SEP[c] == 1 termina cualquier token.
+static const uint8_t ES_SEP[256] = {
+    [0] = 1, [9] = 1, [10] = 1, [12] = 1, [13] = 1, [32] = 1,
+    ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1, ['['] = 1,
+    [']'] = 1, ['{'] = 1, ['}'] = 1, ['/'] = 1, ['%'] = 1,
+};
+
+static inline int es_espacio(unsigned char c) {
     return ES_ESPACIO[c];
 }
 
-static int es_delimitador(unsigned char c) {
-    return c == '(' || c == ')' || c == '<' || c == '>' || c == '[' || c == ']' ||
-           c == '{' || c == '}' || c == '/' || c == '%';
+static inline int es_delimitador(unsigned char c) {
+    return ES_DELIM[c];
 }
 
 static void salta_blancos(Lexico *l) {
@@ -3429,7 +3441,7 @@ static inline int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, do
             q++;
         }
         if ((digitos > 0 || frac_f > 0) &&
-            (q >= len || ES_ESPACIO[datos[q]] || es_delimitador(datos[q]))) {
+            (q >= len || ES_SEP[datos[q]])) {
             double v = (double)m / POT10[frac_f];
             *out = neg ? -v : v;
             *pp = q;
@@ -3438,7 +3450,7 @@ static inline int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, do
         return 0;
     }
     if (digitos > 0 &&
-        (pos >= len || ES_ESPACIO[datos[pos]] || es_delimitador(datos[pos]))) {
+        (pos >= len || ES_SEP[datos[pos]])) {
         double v = (double)mant;
         *out = neg ? -v : v;
         *pp = pos;
@@ -3565,7 +3577,7 @@ static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const Entorno
         if (c == '/') {
             if (pendiente != 0) return 0;
             size_t r = q + 1;
-            while (r < len && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            while (r < len && !ES_SEP[datos[r]]) r++;
             nom_ini = q + 1;
             nom_fin = r;
             q = r;
@@ -3584,7 +3596,7 @@ static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const Entorno
         }
         // Operador: hasta el blanco o delimitador.
         size_t oi = q;
-        while (q < len && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        while (q < len && !ES_SEP[datos[q]]) q++;
         size_t on = q - oi;
         if (on == 0) return 0;
         const uint8_t *op = datos + oi;
@@ -3754,7 +3766,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             const uint8_t *stmt_ini = p;
             const uint8_t *nom = p + 1;
             const uint8_t *q = nom;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             size_t nlen = (size_t)(q - nom);
             const PdfObj *rec =
                 it->n_marcos > 0 ? it->marcos[it->n_marcos - 1].recursos : NULL;
@@ -3766,7 +3778,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
                 const uint8_t *r = q;
                 while (r < fin && ES_ESPACIO[*r]) r++;
                 const uint8_t *op2 = r;
-                while (r < fin && !ES_ESPACIO[*r] && !es_delimitador(*r)) r++;
+                while (r < fin && !ES_SEP[*r]) r++;
                 size_t oplen2 = (size_t)(r - op2);
                 int trazo = -1;
                 if (oplen2 == 2 && op2[0] == 'c' && op2[1] == 's') trazo = 0;
@@ -3806,7 +3818,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q = datos + off;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'f') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3843,7 +3855,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q++;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'j') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3876,7 +3888,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             }
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'j') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3934,7 +3946,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q++;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'J') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3960,7 +3972,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             return;
         }
         const uint8_t *op = p;
-        while (p < fin && !ES_ESPACIO[*p] && !es_delimitador(*p)) p++;
+        while (p < fin && !ES_SEP[*p]) p++;
         size_t oplen = (size_t)(p - op);
         // Bloque BT...ET de texto subpíxel: se salta entero (ver bt_rapido).
         // Si no es simple o algún rótulo se vería, se rehace con bucle().
@@ -4680,13 +4692,13 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         if (c == '/') {
             // Un nombre entero: sus bytes nunca son operadores.
             i++;
-            while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            while (i < fin && !ES_SEP[d[i]]) i++;
             continue;
         }
         // Inicio de los datos de una imagen inline: el token ID.
         if (i + 1 < fin && c == 'I' && d[i + 1] == 'D' &&
-            (i == desde || ES_ESPACIO[d[i - 1]] || es_delimitador(d[i - 1])) &&
-            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2]))) {
+            (i == desde || ES_SEP[d[i - 1]]) &&
+            (i + 2 >= fin || ES_SEP[d[i + 2]])) {
             binario = 1;
             i += 2;
             continue;
@@ -4715,7 +4727,7 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         // operador de fin de sentencia marca el corte. La comprobación del
         // byte anterior descarta tokens parciales (el objetivo cayó dentro).
         size_t tok_ini = i;
-        while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+        while (i < fin && !ES_SEP[d[i]]) i++;
         if (i >= objetivo && !en_bt && prof == 0 &&
             (tok_ini == desde || ES_ESPACIO[d[tok_ini - 1]] ||
              (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/'))) {
@@ -4738,6 +4750,9 @@ static size_t corte_local(const uint8_t *d, size_t objetivo, size_t tope,
     size_t lim = objetivo + 4096u;
     if (lim < objetivo || lim > tope) lim = tope;
     size_t lin_ini = objetivo;
+    // Seguimiento continuo para aceptar también BT..ET partidos en varias líneas.
+    int en_cad = 0, p_par = 0, esc = 0, en_hex = 0, p_cor = 0, en_com = 0;
+    int vio_bt = 0, ok_bt = 1;
     for (size_t i = objetivo; i < lim; i++) {
         if (d[i] != '\n') continue;
         size_t end = i;
@@ -4745,26 +4760,20 @@ static size_t corte_local(const uint8_t *d, size_t objetivo, size_t tope,
                (d[end - 1] == ' ' || d[end - 1] == '\t' || d[end - 1] == '\r'))
             end--;
         size_t tok_ini = end;
-        while (tok_ini > lin_ini && !ES_ESPACIO[d[tok_ini - 1]] &&
-               !es_delimitador(d[tok_ini - 1]))
-            tok_ini--;
-        if (end > tok_ini &&
-            (tok_ini > objetivo ||
-             (tok_ini == objetivo &&
-              (objetivo == 0 || ES_ESPACIO[d[objetivo - 1]] ||
-               (es_delimitador(d[objetivo - 1]) && d[objetivo - 1] != '/'))))) {
+        while (tok_ini > lin_ini && !ES_SEP[d[tok_ini - 1]]) tok_ini--;
+        int tok_ok = end > tok_ini &&
+                     (tok_ini > objetivo ||
+                      (tok_ini == objetivo &&
+                       (objetivo == 0 ||
+                        (ES_SEP[d[objetivo - 1]] && d[objetivo - 1] != '/'))));
+        if (tok_ok && !vio_bt && !en_cad && !en_hex && !en_com && p_cor == 0) {
             size_t len = end - tok_ini;
             const uint8_t *t = d + tok_ini;
-            int duro = 0;
-            int es_et = 0;
-            if (len == 1)
-                duro = (t[0] == 'f' || t[0] == 'F' || t[0] == 'S' ||
-                        t[0] == 's' || t[0] == 'n' || t[0] == 'Q' ||
-                        t[0] == 'h');
-            else if (len == 2) {
-                duro = (t[0] == 'f' && t[1] == '*');
-                es_et = (t[0] == 'E' && t[1] == 'T');
-            }
+            int duro = (len == 1 &&
+                        (t[0] == 'f' || t[0] == 'F' || t[0] == 'S' ||
+                         t[0] == 's' || t[0] == 'n' || t[0] == 'Q' ||
+                         t[0] == 'h')) ||
+                       (len == 2 && t[0] == 'f' && t[1] == '*');
             if (duro) {
                 int limpia = 1;
                 for (size_t j = lin_ini; j < tok_ini; j++) {
@@ -4780,49 +4789,48 @@ static size_t corte_local(const uint8_t *d, size_t objetivo, size_t tope,
                     if (out_op_end) *out_op_end = end;
                     return i + 1;
                 }
-            } else if (es_et) {
-                // Un cierre BT..ET aislado en su línea también es frontera segura
-                // si paréntesis/corchetes/hex están equilibrados y no hay '%'.
-                int p_par = 0, p_cor = 0, en_cad = 0, esc = 0, en_hex = 0, ok_et = 1;
-                size_t scan_ini = lin_ini;
-                int vio_bt = 0;
-                for (size_t j = scan_ini; j < tok_ini; j++) {
-                    unsigned char ch = d[j];
-                    if (en_cad) {
-                        if (esc) esc = 0;
-                        else if (ch == '\\') esc = 1;
-                        else if (ch == '(') p_par++;
-                        else if (ch == ')' && --p_par <= 0) en_cad = 0;
-                        continue;
-                    }
-                    if (en_hex) {
-                        if (ch == '>') en_hex = 0;
-                        continue;
-                    }
-                    if (ch == '%') { ok_et = 0; break; }
-                    if (ch == '(') { en_cad = 1; p_par = 1; continue; }
-                    if (ch == ')') { ok_et = 0; break; }
-                    if (ch == '<') {
-                        if (j + 1 < tok_ini && d[j + 1] == '<') { ok_et = 0; break; }
-                        en_hex = 1;
-                        continue;
-                    }
-                    if (ch == '>') { ok_et = 0; break; }
-                    if (ch == '[') { p_cor++; continue; }
-                    if (ch == ']') { if (--p_cor < 0) { ok_et = 0; break; } continue; }
-                    if (ch == 'B' && j + 1 < tok_ini && d[j + 1] == 'T' &&
-                        (j == scan_ini || ES_ESPACIO[d[j - 1]] ||
-                         es_delimitador(d[j - 1])) &&
-                        (j + 2 >= tok_ini || ES_ESPACIO[d[j + 2]] ||
-                         (es_delimitador(d[j + 2]) && d[j + 2] != '/')))
-                        vio_bt = 1;
-                }
-                if (ok_et && !en_cad && !en_hex && p_cor == 0 && vio_bt) {
-                    if (out_op_end) *out_op_end = end;
-                    return i + 1;
-                }
             }
         }
+        // Avanza el estado de la línea [lin_ini, i) buscando BT..ET limpio.
+        for (size_t j = lin_ini; j < i; j++) {
+            unsigned char ch = d[j];
+            if (en_com) continue;
+            if (en_cad) {
+                if (esc) esc = 0;
+                else if (ch == '\\') esc = 1;
+                else if (ch == '(') p_par++;
+                else if (ch == ')' && --p_par <= 0) en_cad = 0;
+                continue;
+            }
+            if (en_hex) {
+                if (ch == '>') en_hex = 0;
+                continue;
+            }
+            if (ch == '%') { en_com = 1; continue; }
+            if (ch == '(') { en_cad = 1; p_par = 1; continue; }
+            if (ch == ')') { ok_bt = 0; continue; }
+            if (ch == '<') {
+                if (j + 1 < i && d[j + 1] == '<') ok_bt = 0;
+                else en_hex = 1;
+                continue;
+            }
+            if (ch == '>') { ok_bt = 0; continue; }
+            if (ch == '[') { p_cor++; continue; }
+            if (ch == ']') { if (--p_cor < 0) ok_bt = 0; continue; }
+            if (ch == 'B' && j + 1 < i && d[j + 1] == 'T' &&
+                (j == lin_ini || ES_SEP[d[j - 1]]) &&
+                (j + 2 >= i || (ES_SEP[d[j + 2]] && d[j + 2] != '/'))) {
+                vio_bt = 1;
+                ok_bt = 1;
+            }
+        }
+        if (tok_ok && vio_bt && ok_bt && !en_cad && !en_hex && p_cor == 0 &&
+            end - tok_ini == 2 && d[tok_ini] == 'E' && d[tok_ini + 1] == 'T') {
+            if (out_op_end) *out_op_end = end;
+            return i + 1;
+        }
+        if (en_com) en_com = 0;
+        if (!ok_bt) { vio_bt = 0; ok_bt = 1; p_cor = 0; }
         lin_ini = i + 1;
     }
     return 0;
@@ -4867,19 +4875,19 @@ static size_t busca_fin_bt_simple(const uint8_t *d, size_t oi, size_t fin) {
         }
         if (c == '/') {
             i++;
-            while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            while (i < lim && !ES_SEP[d[i]]) i++;
             continue;
         }
         if (c == '[' || c == ']' || es_delimitador(c) || inicio_numero(c)) {
             if (es_delimitador(c) && c != '[' && c != ']') i++;
             else if (c == '[' || c == ']') i++;
             else {
-                while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+                while (i < lim && !ES_SEP[d[i]]) i++;
             }
             continue;
         }
         size_t ti = i;
-        while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+        while (i < lim && !ES_SEP[d[i]]) i++;
         size_t tn = i - ti;
         const uint8_t *t = d + ti;
         if (tn == 2 && t[0] == 'E' && t[1] == 'T') return i;
@@ -4896,7 +4904,13 @@ static size_t busca_fin_bt_simple(const uint8_t *d, size_t oi, size_t fin) {
                                    t[1] == 'w' || t[1] == 'L' || t[1] == 's' ||
                                    t[1] == 'j' || t[1] == 'J')) ||
                   (t[0] == 'r' && t[1] == 'g') ||
-                  (t[0] == 'R' && t[1] == 'G')))
+                  (t[0] == 'R' && t[1] == 'G') ||
+                  (t[0] == 's' && t[1] == 'c') ||
+                  (t[0] == 'S' && t[1] == 'C')))
+                return 0;
+        } else if (tn == 3) {
+            if (!((t[0] == 's' && t[1] == 'c' && t[2] == 'n') ||
+                  (t[0] == 'S' && t[1] == 'C' && t[2] == 'N')))
                 return 0;
         } else {
             return 0;
@@ -4905,16 +4919,19 @@ static size_t busca_fin_bt_simple(const uint8_t *d, size_t oi, size_t fin) {
     return 0;
 }
 
-static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
-    if (b->n_cmds == b->cap_cmds) {
-        if (b->cap_cmds >= CMDS_MAX) return 0;
-        size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 4096;
-        if (ncap > CMDS_MAX) ncap = CMDS_MAX;
-        CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
-        if (!nc) return 0;
-        b->cmds = nc;
-        b->cap_cmds = ncap;
-    }
+static int bloque_crecer(Bloque *b) {
+    if (b->cap_cmds >= CMDS_MAX) return 0;
+    size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 4096;
+    if (ncap > CMDS_MAX) ncap = CMDS_MAX;
+    CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
+    if (!nc) return 0;
+    b->cmds = nc;
+    b->cap_cmds = ncap;
+    return 1;
+}
+
+static inline int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
+    if (__builtin_expect(b->n_cmds == b->cap_cmds, 0) && !bloque_crecer(b)) return 0;
     CmdRapido *c = &b->cmds[b->n_cmds++];
     c->op = op;
     c->n_v = (uint8_t)n_v;
@@ -5102,7 +5119,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 }
             }
             size_t oi_d = q;
-            while (q < fin && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+            while (q < fin && !ES_SEP[datos[q]]) q++;
             if (q - oi_d != 1 || datos[oi_d] != 'd') return 1;
             uint16_t ops_d = (uint16_t)(nd + 4);
             if (!bloque_pon(b, CR_GUION, nd + 1, gv, ops_d)) return 1;
@@ -5112,7 +5129,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
         }
         if (c == '/') {
             size_t r = q + 1;
-            while (r < fin && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            while (r < fin && !ES_SEP[datos[r]]) r++;
             nom_ini = q + 1;
             nom_fin = r;
             pend_nombre = 1;
@@ -5128,7 +5145,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             continue;
         }
         size_t oi = q;
-        while (q < fin && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        while (q < fin && !ES_SEP[datos[q]]) q++;
         size_t on = q - oi;
         if (on == 0) return 1;
         const uint8_t *op = datos + oi;

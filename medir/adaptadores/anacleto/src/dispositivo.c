@@ -388,7 +388,7 @@ struct DispositivoAnacleto {
     // franjas paralelas disjuntas del mismo color: elimina la costura Source-Over.
     int guion_activo;
     Lienzo *guion_destino;
-    uint32_t guion_rgba;
+    Color guion_color;
     double guion_ux, guion_uy, guion_nx, guion_ny, guion_mitad, guion_sbase;
     int guion_w, guion_h, guion_y0, guion_y1;
     float *guion_acc;
@@ -1494,10 +1494,9 @@ static void guion_flush(DispositivoAnacleto *d) {
         int puede_pintar = (l && lienzo_formato(l) == LIENZO_U8 &&
                             lienzo_ancho(l) == w && lienzo_alto(l) == h);
         if (puede_pintar) {
-            uint32_t rgba = d->guion_rgba;
-            float sr = (float)(rgba & 255u);
-            float sg = (float)((rgba >> 8) & 255u);
-            float sb = (float)((rgba >> 16) & 255u);
+            float sr = d->guion_color.r * 255.0f;
+            float sg = d->guion_color.g * 255.0f;
+            float sb = d->guion_color.b * 255.0f;
             uint8_t *base = lienzo_datos(l);
             int paso = lienzo_paso(l);
             for (int y = d->guion_y0; y <= d->guion_y1; y++) {
@@ -2690,11 +2689,13 @@ static int trazar_guion_micro(DispositivoAnacleto *d, Estado *e, const RutaConte
 
     int lw = lienzo_ancho(d->destino), lh = lienzo_alto(d->destino);
     if (lw <= 0 || lh <= 0 || (size_t)lw * (size_t)lh > 16777216u) return 0;
-    uint32_t rgb = color_a_rgba8(c);
 
     int slot = 0;
     int coincide = d->guion_activo && d->guion_destino == d->destino &&
-                   d->guion_w == lw && d->guion_h == lh && d->guion_rgba == rgb &&
+                   d->guion_w == lw && d->guion_h == lh &&
+                   fabsf(d->guion_color.r - c.r) < 1e-6f &&
+                   fabsf(d->guion_color.g - c.g) < 1e-6f &&
+                   fabsf(d->guion_color.b - c.b) < 1e-6f &&
                    fabs(ux - d->guion_ux) < 1e-5 && fabs(uy - d->guion_uy) < 1e-5 &&
                    fabs(mitad - d->guion_mitad) < 1e-3 * mitad;
     if (coincide) {
@@ -2725,7 +2726,7 @@ static int trazar_guion_micro(DispositivoAnacleto *d, Estado *e, const RutaConte
         }
         d->guion_activo = 1;
         d->guion_destino = d->destino;
-        d->guion_rgba = rgb;
+        d->guion_color = c;
         d->guion_ux = ux;
         d->guion_uy = uy;
         d->guion_nx = nx;
