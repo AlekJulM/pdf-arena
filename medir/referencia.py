@@ -435,6 +435,171 @@ def ref_abismo_texto_grande(semilla, n=N, ss=8):
     return (X0, Y0, X1, Y1), 1 - cob * (1 - col)
 
 
+# ---------------------------------------------------------------- fractal (la página entera)
+
+# Los estados gráficos de cada copia (generar.fractal_forms): opacidad de relleno (ca), de trazo (CA), modo de fusión y
+# si lleva la máscara de luminancia radial del centro.
+FRACTAL_GS = {'G0': (0.75, 0.75, 'multiply', False), 'G1': (0.9, 1.0, 'screen', False),
+              'G2': (1.0, 1.0, 'difference', True), 'G3': (0.85, 1.0, 'luminosity', False)}
+
+
+def _lum(c):
+    return c[..., 0] * 0.3 + c[..., 1] * 0.59 + c[..., 2] * 0.11
+
+
+def _set_lum(c, l):
+    """SetLum de ISO 32000 §11.3.5.3, con su ClipColor (n y x, del color antes de recortar)."""
+    c = c + (l - _lum(c))[..., None]
+    l = _lum(c)[..., None]
+    n, x = c.min(-1, keepdims=True), c.max(-1, keepdims=True)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        c = np.where(n < 0, l + (c - l) * l / (l - n), c)
+        c = np.where(x > 1, l + (c - l) * (1 - l) / (x - l), c)
+    return c
+
+
+def _fusion(cb, cs, modo):
+    if modo == 'multiply':
+        return cb * cs
+    if modo == 'screen':
+        return cb + cs - cb * cs
+    if modo == 'difference':
+        return np.abs(cb - cs)
+    return _set_lum(cb, _lum(cs))                      # luminosity
+
+
+def _componer(cb, ab, cs, as_, modo):
+    """Composición general de ISO 32000 §11.3.6 (colores sin premultiplicar): devuelve (color, alfa)."""
+    ar = ab + as_ - ab * as_
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = np.where(ar > 0, as_ / ar, 0)[..., None]
+    cr = (1 - t) * cb + t * ((1 - ab)[..., None] * cs + ab[..., None] * _fusion(cb, cs, modo))
+    return cr, ar
+
+
+def _mips(pm, a):
+    """Pirámide de una textura premultiplicada (pm, a): cada nivel, la media de 2×2 del anterior."""
+    out = [(pm, a)]
+    while out[-1][1].shape[0] >= 2 and out[-1][1].shape[0] % 2 == 0:
+        p, q = out[-1]
+        h = q.shape[0] // 2
+        out.append((p.reshape(h, 2, h, 2, 3).mean(axis=(1, 3)), q.reshape(h, 2, h, 2).mean(axis=(1, 3))))
+    return out
+
+
+def _muestrear(mips, tam, X, Y):
+    """Bilineal de la textura (forma de 0..1000, fila 0 arriba) en los puntos (X, Y) de la forma, en el nivel de la
+    pirámide cuyo lado se acerca más por arriba a `tam` (el tamaño de la forma en texeles del destino); fuera de la
+    caja de la forma, transparente. Devuelve (premultiplicado, alfa)."""
+    m = 0
+    while m + 1 < len(mips) and mips[m + 1][1].shape[0] >= tam:
+        m += 1
+    pm, a = mips[m]
+    r = a.shape[0]
+    u = X * (r / 1000) - 0.5
+    v = (1000 - Y) * (r / 1000) - 0.5
+    u0, v0 = np.floor(u).astype(np.int32), np.floor(v).astype(np.int32)
+    fu, fv = (u - u0).astype(np.float32), (v - v0).astype(np.float32)
+    sp, sa = 0, 0
+    for di, dj, w in ((0, 0, (1 - fv) * (1 - fu)), (0, 1, (1 - fv) * fu), (1, 0, fv * (1 - fu)), (1, 1, fv * fu)):
+        ii, jj = v0 + di, u0 + dj
+        ok = (ii >= 0) & (ii < r) & (jj >= 0) & (jj < r)
+        w = np.where(ok, w, 0).astype(np.float32)
+        ii, jj = np.clip(ii, 0, r - 1), np.clip(jj, 0, r - 1)
+        sp = sp + pm[ii, jj] * w[..., None]
+        sa = sa + a[ii, jj] * w
+    return sp, sa
+
+
+def _fractal_hoja(prm, curvas, res, ss=8):
+    """Las dos capas de la hoja del fractal (no es un grupo: se funden por separado), premultiplicadas, en una
+    textura de res×res de su forma (0..1000): el sombreado de la ronda recortado por la roseta y su contorno de 0,8."""
+    A, B, C = [float(v) for v in re.findall(r'(-?\d*\.\d+|\d+) mul (?:sin|cos)', prm['ps'])][:3]
+    poli = _bezier_polilinea(g.rosette(curvas, petals=prm['petalos'], wob=prm['ondas']))
+    k = (np.arange(ss) + 0.5) / ss
+    pts = ((np.arange(res)[:, None] + k[None, :]).ravel()) * (1000 / res)
+    u, v = np.meshgrid(pts, 1000 - pts)                # x de la forma por columnas; y, de arriba abajo
+    dentro = _dentro_rejilla(np.stack([poli[:, 0], 1000 - poli[:, 1]], 1), pts, pts)
+    rr = (np.sin(np.radians(A * u * v)) + 1) / 2
+    gg = (np.sin(np.radians(B * v)) + np.cos(np.radians(C * u)) + 2) / 4
+    col = np.stack([rr, gg, 1 - gg], -1) * dentro[..., None]
+    a_sh = dentro.reshape(res, ss, res, ss).mean(axis=(1, 3)).astype(np.float32)
+    p_sh = col.reshape(res, ss, res, ss, 3).mean(axis=(1, 3)).astype(np.float32)
+    # El contorno: su largo dentro de cada texel por su grosor (mucho menos que un texel).
+    seg = np.diff(np.vstack([poli, poli[:1]]), axis=0)
+    largo = np.hypot(*seg.T)
+    trozos = np.ceil(largo / (1000 / res) / 0.05).astype(int).clip(1)
+    q = np.repeat(poli, trozos, axis=0) + np.repeat(seg, trozos, axis=0) * \
+        np.concatenate([(np.arange(t) + 0.5) / t for t in trozos])[:, None]
+    lt = np.repeat(largo / trozos, trozos)
+    ix = np.clip((q[:, 0] * res / 1000).astype(int), 0, res - 1)
+    iy = np.clip(((1000 - q[:, 1]) * res / 1000).astype(int), 0, res - 1)
+    a_st = np.zeros((res, res))
+    np.add.at(a_st, (iy, ix), lt * 0.8 / (1000 / res) ** 2)
+    a_st = np.clip(a_st, 0, 1).astype(np.float32)
+    p_st = (a_st[..., None] * np.array([0.12, 0.05, 0.25], np.float32)).astype(np.float32)
+    return (p_sh, a_sh), (p_st, a_st)
+
+
+def ref_fractal(semilla, profundidad=11, curvas=300, n=N, ss=4, hoja=128, minimo=64, trozo=512):
+    """La página del fractal (generar.gen_fractal): cada nivel, un grupo aislado de cinco copias del anterior con sus
+    modos de fusión, opacidades y la máscara de luminancia, compuesto de abajo arriba con las fórmulas de ISO 32000
+    §11.3 en una textura de su forma. Cada textura tiene al menos `ss` muestras por píxel de la página en su tamaño
+    final (y nunca menos de `minimo` de lado); las copias se colocan muestreando la del hijo con su matriz, en el
+    nivel de la pirámide de su tamaño. La página, sobre blanco y reducida a n×n; con semilla, con el cuadro testigo
+    encima (ref_fractal_testigo). Imagen 0..1."""
+    prm = g.fractal_params(semilla)
+    lado = n * ss
+    sh, st = _fractal_hoja(prm, curvas, hoja)
+    hijos = [(_mips(*sh), 0), (_mips(*st), 1)]         # (pirámide, 0 = relleno con ca, 1 = trazo con CA)
+    tam_hijo = hoja
+    for nivel in range(1, profundidad + 1):
+        r = lado if nivel == profundidad else max(minimo, 2 ** math.ceil(math.log2(lado * 0.5 ** (profundidad - nivel))))
+        col = np.zeros((r, r, 3), np.float32)
+        alfa = np.zeros((r, r), np.float32)
+        for gname, esc, grados, cx, cy in prm['colocacion']:
+            ca, CA, modo, mascara = FRACTAL_GS[gname]
+            c, s_, tx, ty = g.mat_valores(esc, grados, cx, cy)
+            esq = np.array([[0, 0], [1000, 0], [0, 1000], [1000, 1000]], float)
+            ex, ey = c * esq[:, 0] - s_ * esq[:, 1] + tx, s_ * esq[:, 0] + c * esq[:, 1] + ty
+            j0, j1 = max(0, int(ex.min() * r / 1000) - 1), min(r, int(np.ceil(ex.max() * r / 1000)) + 1)
+            i0, i1 = max(0, int((1000 - ey.max()) * r / 1000) - 1), min(r, int(np.ceil((1000 - ey.min()) * r / 1000)) + 1)
+            xs = ((np.arange(j0, j1) + 0.5) * (1000 / r)).astype(np.float32)
+            for a0 in range(i0, i1, trozo):
+                a1 = min(i1, a0 + trozo)
+                ys = (1000 - (np.arange(a0, a1) + 0.5) * (1000 / r)).astype(np.float32)
+                PX, PY = np.meshgrid(xs, ys)
+                det = c * c + s_ * s_
+                X = (c * (PX - tx) + s_ * (PY - ty)) / det
+                Y = (-s_ * (PX - tx) + c * (PY - ty)) / det
+                m = 1.0
+                if mascara:
+                    m = np.clip(1 - (np.hypot(PX - 500, PY - 500) / 520) ** 1.5, 0, 1)
+                cb, ab = col[a0:a1, j0:j1], alfa[a0:a1, j0:j1]
+                for mips, trazo in hijos:
+                    pm, a = _muestrear(mips, r * esc, X, Y)
+                    with np.errstate(divide='ignore', invalid='ignore'):
+                        cs = np.where(a[..., None] > 0, pm / a[..., None], 0)
+                    cb, ab = _componer(cb, ab, cs, a * (CA if trazo else ca) * m, modo)
+                col[a0:a1, j0:j1], alfa[a0:a1, j0:j1] = cb, ab
+        hijos = [(_mips(col * alfa[..., None], alfa) if nivel < profundidad else None, 0)]
+        tam_hijo = r
+    img = col * alfa[..., None] + (1 - alfa[..., None])
+    img = img.reshape(n, ss, n, ss, 3).mean(axis=(1, 3))
+    if semilla is not None:
+        (X0, Y0, X1, Y1), t = ref_fractal_testigo(semilla, curvas, n)
+        img[Y0:Y1, X0:X1] = t
+    return img
+
+
+def fractal_con_testigo(ruta):
+    """Si el PDF del fractal lleva el cuadro testigo (desde el 21-12-2026): el diccionario /XObject de la página tiene
+    dos entradas (la cadena y la hoja); los de los niveles, una. Los de rondas anteriores con semilla no lo llevan, y
+    su respuesta no se puede escribir con el cuadro."""
+    d = re.sub(rb'%[^\r\n]*', b'', open(ruta, 'rb').read())
+    return any(len(re.findall(rb'\d+\s+0\s+R', m)) == 2 for m in re.findall(rb'/XObject\s*<<(.*?)>>', d, re.S))
+
+
 def fractal_testigo_zona(semilla, n=N):
     """El cuadro del testigo del fractal en píxeles de la página: (x0, y0, x1, y1), con y desde arriba."""
     t = g.fractal_params(semilla)['testigo']
@@ -581,6 +746,8 @@ def main():
                       ('enigma_p1', lambda s: ref_enigma(semilla=s)), ('guiones_p1', lambda s: ref_guiones(s)),
                       ('ovillo_p1', lambda s: ref_ovillo(s)), ('cebolla_p1', lambda s: ref_cebolla(semilla=s)),
                       ('helipuerto_p1', lambda s: ref_helipuerto(semilla=s)),
+                      ('fractal_p1', lambda s: ref_fractal(s) if s is None or fractal_con_testigo(
+                          os.path.join(RAIZ, 'out', 'singularidad_fractal.pdf')) else None),
                       ('gigapixel_p1', lambda s: ref_gigapixel(s, lado_gigapixel(
                           os.path.join(RAIZ, 'out', 'singularidad_gigapixel.pdf'))) if s is not None else None)]:
         mon = nombre.rsplit('_', 1)[0]
@@ -589,7 +756,7 @@ def main():
         semilla = semilla_ronda(mon)
         out = base if semilla is None else os.path.join(base, 'referencias', str(semilla))
         res = f(semilla)
-        if res is None:                       # el gigapixel solo tiene respuesta con semilla
+        if res is None:  # el gigapixel solo tiene respuesta con semilla; el fractal de rondas anteriores, sin testigo, no
             continue
         os.makedirs(out, exist_ok=True)
         im = (np.clip(res, 0, 1) * 255 + 0.5).astype(np.uint8)

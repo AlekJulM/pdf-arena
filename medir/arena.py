@@ -613,7 +613,8 @@ MONSTRUOS = {
                '12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con '
                'función PostScript que se evalúa por píxel. En una esquina, la hoja del fractal va dibujada una vez en '
                'grande sobre un cuadro blanco: tiene que salir nítida, como la calculada; quien guarda cada forma en una '
-               'textura pequeña y la amplía la saca borrosa.',
+               'textura pequeña y la amplía la saca borrosa. La página entera tiene respuesta calculada (cada nivel '
+               'compuesto con las fórmulas de fusión del estándar), que cuenta para la Fidelidad.',
     'gigapixel': 'Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), '
                  '6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, '
                  'no basta con estirar la imagen. Dentro de la imagen hay una zona de ajedrez de un píxel, que reducida '

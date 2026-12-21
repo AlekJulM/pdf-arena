@@ -294,7 +294,7 @@ window.ARENA = {
    "id": "fractal",
    "fichero": "singularidad_fractal.pdf",
    "peso": null,
-   "descripcion": "11 niveles de Form XObjects anidados: 48,8 millones de rosetas, 29.000 millones de curvas Bézier y 12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con función PostScript que se evalúa por píxel. En una esquina, la hoja del fractal va dibujada una vez en grande sobre un cuadro blanco: tiene que salir nítida, como la calculada; quien guarda cada forma en una textura pequeña y la amplía la saca borrosa.",
+   "descripcion": "11 niveles de Form XObjects anidados: 48,8 millones de rosetas, 29.000 millones de curvas Bézier y 12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con función PostScript que se evalúa por píxel. En una esquina, la hoja del fractal va dibujada una vez en grande sobre un cuadro blanco: tiene que salir nítida, como la calculada; quien guarda cada forma en una textura pequeña y la amplía la saca borrosa. La página entera tiene respuesta calculada (cada nivel compuesto con las fórmulas de fusión del estándar), que cuenta para la Fidelidad.",
    "sesiones": [
     {
      "id": "portada",
