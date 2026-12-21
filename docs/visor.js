@@ -59,6 +59,12 @@ function motivoTr(m) {
   if ((r = /^Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo \(cobertura ([\d.]+)\): no rellena el path como un todo$/.exec(m))) return t('motivoTestigoOvilloMacizo', r[1]);
   if ((r = /^Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro \(cobertura ([\d.]+)\): estima la cobertura sin mirar dónde caen las agujas$/.exec(m))) return t('motivoTestigoOvilloRayado', r[1]);
   if ((r = /^Los guiones grandes de la esquina no salen en su sitio \(bien en el (\d+) % de las columnas de la peor banda\): no dibuja el patrón de guiones, solo su proporción$/.exec(m))) return t('motivoTestigoGuiones', r[1]);
+  if ((r = /^El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada \(se aleja ([\d.]+) de media\): no usa la fuente del PDF$/.exec(m))) return t('motivoTestigoTextoGlifo', r[1]);
+  if ((r = /^La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale \(densidad de tinta ([\d.]+) de la correcta\): no dibuja el texto pequeño$/.exec(m))) return t('motivoTestigoTextoClaro', r[1]);
+  if ((r = /^La letra diminuta del cuadro testigo de texto sale demasiado oscura \(densidad de tinta ([\d.]+) de la correcta\): pinta manchas o cajas en vez de los glifos$/.exec(m))) return t('motivoTestigoTextoOscuro', r[1]);
+  if ((r = /^La letra diminuta densa y la clara del cuadro testigo de texto salen casi del mismo tono \(contraste ([\d.]+); el correcto, ([\d.]+)\): cambia el texto pequeño por manchas grises$/.exec(m))) return t('motivoTestigoTextoContraste', r[1], r[2]);
+  if ((r = /^La hoja grande del cuadro testigo no sale como debe \(se aleja ([\d.]+) de media de la respuesta calculada\)$/.exec(m))) return t('motivoTestigoFractalLejos', r[1]);
+  if ((r = /^La hoja grande del cuadro testigo sale borrosa \(nitidez ([\d.]+) de la correcta\): reutiliza una textura pequeña de la forma y la amplía$/.exec(m))) return t('motivoTestigoFractalBorroso', r[1]);
   if ((r = /^Dibuja otra cosa: se aleja ([\d.]+) de media de la respuesta calculada \(más de (\d+)\)$/.exec(m))) return t('motivoLejosRef', r[1], r[2]);
   // Veredicto anotado + mensaje del lector (unir() en arena.py).
   const i = m.lastIndexOf('. ');

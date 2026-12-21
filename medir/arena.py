@@ -611,15 +611,20 @@ WEB = 'https://pdf-arena.com/'
 MONSTRUOS = {
     'fractal': '11 niveles de Form XObjects anidados: 48,8 millones de rosetas, 29.000 millones de curvas Bézier y '
                '12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con '
-               'función PostScript que se evalúa por píxel.',
+               'función PostScript que se evalúa por píxel. En una esquina, la hoja del fractal va dibujada una vez en '
+               'grande sobre un cuadro blanco: tiene que salir nítida, como la calculada; quien guarda cada forma en una '
+               'textura pequeña y la amplía la saca borrosa.',
     'gigapixel': 'Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), '
                  '6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, '
-                 'no basta con estirar la imagen.',
+                 'no basta con estirar la imagen. Dentro de la imagen hay una zona de ajedrez de un píxel, que reducida '
+                 'promediando sale lisa; la respuesta calculada (reducción con filtro de caja) cuenta para la Fidelidad.',
     'abismo': 'Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en '
               'quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón '
               'de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la '
               'precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas '
-              '(`v`, `y`) y las tres primeras capas van con guiones.',
+              '(`v`, `y`) y las tres primeras capas van con guiones. Los rótulos van en Noto Sans, incrustada en el '
+              'PDF, y encima hay un cuadro testigo de texto: un glifo grande que solo tiene esa fuente y celdas de '
+              'letra de 1,6 px cuyo tono exacto sale del área de sus glifos.',
     'malla': '36 millones de triángulos en dos sombreados de malla de Gouraud plegados sobre sí mismos; uno sirve '
              'además de máscara de luminancia del otro.',
     'infinito': '1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, '
@@ -894,6 +899,65 @@ def testigo_abismo(img, semilla=None):
     if bien < 0.8 * len(tramos):
         return (f'La manzana más grande no sale con sus guiones en su sitio (bien en {bien} de {len(tramos)} tramos): '
                 f'no hace caso del patrón de guiones o deforma los lados')
+    return testigo_abismo_texto(img, semilla) if semilla is not None else None
+
+
+_TESTIGO_ABISMO_TEXTO = {}
+TESTIGO_TEXTO_DENSIDAD = (0.5, 2.0)  # densidad de tinta de cada celda de letra diminuta, entre la exacta
+TESTIGO_TEXTO_CONTRASTE = 1.6        # la celda densa más clara, al menos así de oscura frente a la clara más oscura
+
+
+def testigo_abismo_texto(img, semilla):
+    """El cuadro testigo de texto del abismo (generar.abismo_texto_params, desde el 21-12-2026), con la fuente
+    incrustada (Noto Sans). El glifo grande, que Helvetica no tiene, escrito con Identity-H (el código es el número
+    de glifo), sale como el de la fuente (referencia.ref_abismo_texto_grande; diferencia media ≤ 16, con hasta 2 px
+    de desplazamiento, porque hay quien redondea el origen de cada glifo al píxel). Cada celda de letra diminuta (1,6
+    px de cuerpo) sale con su densidad de tinta exacta (área del glifo entre avance y paso de línea) dentro de
+    TESTIGO_TEXTO_DENSIDAD, y las densas, más oscuras que las claras (TESTIGO_TEXTO_CONTRASTE; el exacto, 3,3 o
+    más). Lo pierde quien no usa la fuente del PDF, quien se salta el texto pequeño y quien lo cambia por manchas o
+    cajas grises (los glifos claros llenan su caja, los densos solo la mitad). Los honrados, de 0,75 a 1,4 en cada
+    celda (PDFKit y PDFium, por encima, engordan lo fino; pdf.js, por debajo) y de 0,2 a 10 en el glifo grande."""
+    g = _generar()
+    t = g.abismo_params(semilla)['texto']
+    N = img.shape[0]
+    if (semilla, N) not in _TESTIGO_ABISMO_TEXTO:
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import referencia
+        _TESTIGO_ABISMO_TEXTO[(semilla, N)] = referencia.ref_abismo_texto_grande(semilla, N)
+    (x0, y0, x1, y1), r = _TESTIGO_ABISMO_TEXTO[(semilla, N)]
+    r = r * 255
+    a = img.astype(float)
+    h, w = y1 - y0, x1 - x0
+    dif = min(float(np.abs(a[y0 + dy:y0 + dy + h, x0 + dx:x0 + dx + w] - r).mean())
+              for dy in range(-2, 3) for dx in range(-2, 3))
+    if dif > TESTIGO_UMBRAL:
+        return (f'El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja '
+                f'{dif:.1f} de media): no usa la fuente del PDF')
+    f = g.noto()
+    k = N / g.W_ABISMO
+    e = max(2, round(N * 0.004))
+    densas, claras = [], []
+    for cx, cy, cs, cel in g.abismo_texto_celdas(t):
+        if cel is None:
+            continue
+        z = a[round(N - (cy + cs) * k) + e:round(N - cy * k) - e, round(cx * k) + e:round((cx + cs) * k) - e]
+        c = np.array(cel['color'], float)
+        dm = float(((255 - z.reshape(-1, 3).mean(0)) / (255 - c)).mean())
+        de = g.abismo_texto_glifo(f, cel['glifo'])[3]
+        q = dm / de
+        if q < TESTIGO_TEXTO_DENSIDAD[0]:
+            return (f'La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale (densidad de tinta '
+                    f'{q:.2f} de la correcta): no dibuja el texto pequeño')
+        if q > TESTIGO_TEXTO_DENSIDAD[1]:
+            return (f'La letra diminuta del cuadro testigo de texto sale demasiado oscura (densidad de tinta {q:.2f} '
+                    f'de la correcta): pinta manchas o cajas en vez de los glifos')
+        (densas if cel['denso'] else claras).append((dm, de))
+    con = min(d for d, _ in densas) / max(d for d, _ in claras)
+    if con < TESTIGO_TEXTO_CONTRASTE:
+        exacto = min(d for _, d in densas) / max(d for _, d in claras)
+        return (f'La letra diminuta densa y la clara del cuadro testigo de texto salen casi del mismo tono (contraste '
+                f'{con:.2f}; el correcto, {exacto:.1f}): cambia el texto pequeño por manchas grises')
     return None
 
 
@@ -950,11 +1014,55 @@ def testigo_guiones(img, semilla=None):
     return None
 
 
+_TESTIGO_FRACTAL = {}
+
+
+def testigo_fractal(img, semilla=None):
+    """El cuadro testigo del fractal (generar.fractal_params): la hoja del fractal, la forma que se dibuja 48,8
+    millones de veces a menos de un píxel, dibujada una vez en grande y girada. Su dibujo correcto se calcula
+    (referencia.ref_fractal_testigo). Dentro de la roseta (lejos de su borde, que cada uno suaviza a su manera) tiene
+    que salir parecida a la respuesta (diferencia media ≤ 16) y igual de nítida (gradiente medio ≥ 0,9 del de la
+    respuesta). Lo pierde quien guarda cada forma en una textura pequeña y la reescala: una de 32 px da 0,20 de
+    nitidez; una de 150 px, 0,82. Los honrados, de 0,98 a 1,12 (los que engordan el contorno, por encima)."""
+    if semilla is None:
+        return None
+    N = img.shape[0]
+    if (semilla, N) not in _TESTIGO_FRACTAL:
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import referencia
+        zona, ref = referencia.ref_fractal_testigo(semilla, n=N)
+        r = ref * 255
+        m = np.abs(r - 255).max(2) >= 1
+        for _ in range(max(2, round(N * 0.003))):
+            m = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
+        _TESTIGO_FRACTAL[(semilla, N)] = zona, r, m
+    (x0, y0, x1, y1), r, m = _TESTIGO_FRACTAL[(semilla, N)]
+    z = img[y0:y1, x0:x1].astype(float)
+    if z.shape != r.shape or not m.any():
+        return None
+
+    def nitidez(a):
+        gris = a.mean(2)
+        return (np.abs(np.diff(gris, axis=1))[m[:, 1:] & m[:, :-1]].mean()
+                + np.abs(np.diff(gris, axis=0))[m[1:] & m[:-1]].mean()) / 2
+
+    dif = float(np.abs(z - r)[m].mean())
+    if dif > TESTIGO_UMBRAL:
+        return (f'La hoja grande del cuadro testigo no sale como debe (se aleja {dif:.1f} de media de la respuesta '
+                f'calculada)')
+    nit = float(nitidez(z) / nitidez(r))
+    if nit < 0.9:
+        return (f'La hoja grande del cuadro testigo sale borrosa (nitidez {nit:.2f} de la correcta): reutiliza una '
+                f'textura pequeña de la forma y la amplía')
+    return None
+
+
 TESTIGO_UMBRAL = 16  # diferencia media por canal, como en conformidad.py
 TESTIGO_LISO = 3  # desviación típica por canal por debajo de la cual una zona es de un solo color
 ABISMO_LADO_PT = 14400
 TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo,
-            'ovillo': testigo_ovillo, 'guiones': testigo_guiones}
+            'ovillo': testigo_ovillo, 'guiones': testigo_guiones, 'fractal': testigo_fractal}
 
 # Monstruos con respuesta calculada en los que todo dibujo legítimo queda cerca de ella (a menos de 16 en los «ok»
 # de antes del endurecimiento del 21-12-2026; el que más, Ghostscript en babel, 13,4): más lejos es otra cosa, y

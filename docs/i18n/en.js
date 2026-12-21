@@ -67,6 +67,12 @@
     motivoTestigoOvilloRayado: c => `A square of one-pixel strips, every other column, comes out lighter (coverage ${c}): it estimates coverage without looking at where the needles land`,
     motivoTestigoGuiones: p => `The big dashes in the corner aren't where they belong (right in ${p} % of the columns of the worst band): it doesn't draw the dash pattern, only its ratio`,
     motivoLejosRef: (d, u) => `Draws something else: ${d} away on average from the computed answer (more than ${u})`,
+    motivoTestigoTextoGlifo: d => `The big glyph in the text witness square doesn't match the embedded font's (${d} away on average): it doesn't use the PDF's font`,
+    motivoTestigoTextoClaro: q => `The tiny text in the text witness square comes out too light or not at all (ink density ${q} of the correct one): it doesn't draw small text`,
+    motivoTestigoTextoOscuro: q => `The tiny text in the text witness square comes out too dark (ink density ${q} of the correct one): it paints smudges or boxes instead of glyphs`,
+    motivoTestigoTextoContraste: (c, e) => `The dense and the light tiny text in the text witness square come out almost the same shade (contrast ${c}; correct, ${e}): it swaps small text for grey smudges`,
+    motivoTestigoFractalLejos: d => `The big leaf in the witness square doesn't come out right (${d} away on average from the computed answer)`,
+    motivoTestigoFractalBorroso: n => `The big leaf in the witness square comes out blurry (sharpness ${n} of the correct one): it reuses a small texture of the form and enlarges it`,
 
     // Overview
     ejeRend: 'Performance',
@@ -202,9 +208,9 @@
     },
 
     monstruos: {
-      fractal: "11 levels of nested Form XObjects: 48.8 million rosettes, 29 billion Bézier curves and 12 million transparency groups, with blend modes, soft masks and a shading whose PostScript function is evaluated per pixel. Turtles all the way down.",
-      gigapixel: "An RGB image of 46,341 × 46,341 px: more than 2^31 pixels (it overflows 32-bit counters), 6 GB uncompressed. It comes with a margin and flat pieces on top: you have to actually read the page content, just stretching the image won't cut it.",
-      abismo: "A page measuring 381 km × 381 km (`/UserUnit 75000`, the maximum the spec allows). A quadtree city map with detail at every zoom level: 1.4 million blocks in a single path, 1 million buildings and 1.4 million labels. A zoom chain dives down to cells of ~0.1 mm, where float32 precision throws in the towel. The big blocks have their sides written as straight Bézier curves (`v`, `y`) and the first three layers are dashed.",
+      fractal: "11 levels of nested Form XObjects: 48.8 million rosettes, 29 billion Bézier curves and 12 million transparency groups, with blend modes, soft masks and a shading whose PostScript function is evaluated per pixel. Turtles all the way down. In one corner, the fractal's leaf is drawn once at large size on a white square: it has to come out sharp, like the computed one; whoever stores each form in a small texture and blows it up gets it blurry.",
+      gigapixel: "An RGB image of 46,341 × 46,341 px: more than 2^31 pixels (it overflows 32-bit counters), 6 GB uncompressed. It comes with a margin and flat pieces on top: you have to actually read the page content, just stretching the image won't cut it. Inside the image there is a one-pixel checkerboard zone that comes out flat when downscaled by averaging; the computed answer (a box-filter downscale) counts towards Fidelity.",
+      abismo: "A page measuring 381 km × 381 km (`/UserUnit 75000`, the maximum the spec allows). A quadtree city map with detail at every zoom level: 1.4 million blocks in a single path, 1 million buildings and 1.4 million labels. A zoom chain dives down to cells of ~0.1 mm, where float32 precision throws in the towel. The big blocks have their sides written as straight Bézier curves (`v`, `y`) and the first three layers are dashed. The labels use Noto Sans, embedded in the PDF, and on top sits a text witness square: a big glyph only that font has, and cells of 1.6 px text whose exact shade comes from the area of their glyphs.",
       malla: "36 million triangles in two Gouraud mesh shadings folded over themselves; one of them doubles as the luminosity mask of the other.",
       infinito: "1,000,000 pages in a labyrinth: a page tree 1,000,000 levels deep, dictionaries compressed into randomly scattered object streams, `/MediaBox`, `/Rotate` and `/Resources` inherited from faraway nodes, a different fractal on every page, sizes from 30 × 30 pt to 381 km, and 1,000,000 bookmarks for good measure.",
       babel: "Tiling patterns inside tiling patterns, 42 levels deep: 10^84 cells, more than there are atoms in the observable universe. The innermost ones are smaller than the Planck length. Each level uses two patterns from the next one, so drawing a single cell of each won't save you either: that's 2^42 paths. The pattern fills a square with a hole in it, and flat pieces sit on top.",

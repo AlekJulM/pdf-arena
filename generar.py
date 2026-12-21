@@ -101,6 +101,7 @@ import os
 import random
 import re
 import secrets
+import struct
 import sys
 import time
 import zlib
@@ -474,6 +475,256 @@ class Pluma:
 
 
 # --------------------------------------------------------------------------
+# Fuente TrueType incrustada (desde el 21-12-2026): Noto Sans, en fuentes/ (licencia OFL, fuentes/OFL.txt)
+# --------------------------------------------------------------------------
+FUENTE_NOTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuentes", "NotoSans-Regular.ttf")
+
+
+class TTF:
+    """Lector mínimo de TrueType (solo biblioteca estándar y numpy): métricas, cmap de Unicode, contornos de los
+    glifos (simples y compuestos) con su área de tinta, y un subconjunto para incrustar en el PDF (los glifos que no
+    se usan se quedan vacíos, con los mismos números)."""
+
+    def __init__(self, ruta=FUENTE_NOTO):
+        self.d = open(ruta, "rb").read()
+        n = struct.unpack(">H", self.d[4:6])[0]
+        self.t = {}
+        for i in range(n):
+            tag, _, off, ln = struct.unpack(">4sIII", self.d[12 + 16 * i:28 + 16 * i])
+            self.t[tag.decode("latin-1")] = (off, ln)
+        h = self.tabla("head")
+        self.upem = struct.unpack(">H", h[18:20])[0]
+        self.bbox = struct.unpack(">hhhh", h[36:44])
+        self.loca_larga = struct.unpack(">h", h[50:52])[0] == 1
+        self.nglifos = struct.unpack(">H", self.tabla("maxp")[4:6])[0]
+        hh = self.tabla("hhea")
+        self.ascent, self.descent = struct.unpack(">hh", hh[4:8])
+        self.nmetricas = struct.unpack(">H", hh[34:36])[0]
+        os2 = self.tabla("OS/2")
+        self.cap = struct.unpack(">h", os2[88:90])[0] if len(os2) >= 90 else self.ascent
+        self.cmap = self._cmap()
+        self._areas = {}
+
+    def tabla(self, tag):
+        off, ln = self.t[tag]
+        return self.d[off:off + ln]
+
+    def _cmap(self):
+        c = self.tabla("cmap")
+        n = struct.unpack(">H", c[2:4])[0]
+        for i in range(n):
+            pid, eid, off = struct.unpack(">HHI", c[4 + 8 * i:12 + 8 * i])
+            if (pid, eid) == (3, 1) and struct.unpack(">H", c[off:off + 2])[0] == 4:
+                s = c[off:]
+                segs = struct.unpack(">H", s[6:8])[0] // 2
+                fin = struct.unpack(f">{segs}H", s[14:14 + 2 * segs])
+                ini = struct.unpack(f">{segs}H", s[16 + 2 * segs:16 + 4 * segs])
+                delta = struct.unpack(f">{segs}h", s[16 + 4 * segs:16 + 6 * segs])
+                ro = 16 + 6 * segs
+                rangos = struct.unpack(f">{segs}H", s[ro:ro + 2 * segs])
+                m = {}
+                for k in range(segs):
+                    for u in range(ini[k], fin[k] + 1):
+                        if u == 0xFFFF:
+                            continue
+                        if rangos[k] == 0:
+                            gid = (u + delta[k]) & 0xFFFF
+                        else:
+                            p = ro + 2 * k + rangos[k] + 2 * (u - ini[k])
+                            gid = struct.unpack(">H", s[p:p + 2])[0]
+                            gid = (gid + delta[k]) & 0xFFFF if gid else 0
+                        if gid:
+                            m[u] = gid
+                return m
+        raise ValueError("la fuente no tiene cmap (3,1) de formato 4")
+
+    def avance(self, gid):
+        h = self.tabla("hmtx")
+        k = min(gid, self.nmetricas - 1)
+        return struct.unpack(">H", h[4 * k:4 * k + 2])[0]
+
+    def glifo(self, gid):
+        lo = self.tabla("loca")
+        if self.loca_larga:
+            a, b = struct.unpack(">II", lo[4 * gid:4 * gid + 8])
+        else:
+            a, b = (2 * v for v in struct.unpack(">HH", lo[2 * gid:2 * gid + 4]))
+        off = self.t["glyf"][0]
+        return self.d[off + a:off + b]
+
+    def componentes(self, gid):
+        """(gid, matriz 2x2, desplazamiento) de cada componente de un glifo compuesto; [] si es simple."""
+        g = self.glifo(gid)
+        if len(g) < 10 or struct.unpack(">h", g[:2])[0] >= 0:
+            return []
+        out, p = [], 10
+        while True:
+            fl, comp = struct.unpack(">HH", g[p:p + 4])
+            p += 4
+            if fl & 1:
+                dx, dy = struct.unpack(">hh", g[p:p + 4])
+                p += 4
+            else:
+                dx, dy = struct.unpack(">bb", g[p:p + 2])
+                p += 2
+            m = (1.0, 0.0, 0.0, 1.0)
+            f2 = lambda b: struct.unpack(">h", b)[0] / 16384
+            if fl & 8:
+                s_ = f2(g[p:p + 2])
+                m, p = (s_, 0.0, 0.0, s_), p + 2
+            elif fl & 0x40:
+                m, p = (f2(g[p:p + 2]), 0.0, 0.0, f2(g[p + 2:p + 4])), p + 4
+            elif fl & 0x80:
+                m, p = tuple(f2(g[p + 2 * i:p + 2 * i + 2]) for i in range(4)), p + 8
+            out.append((comp, m, (dx, dy) if fl & 2 else (0, 0)))
+            if not fl & 0x20:
+                return out
+
+    def contornos(self, gid, pasos=8):
+        """Los contornos del glifo, aplanados (las cuadráticas en `pasos` tramos), en unidades de la fuente."""
+        g = self.glifo(gid)
+        if len(g) < 10:
+            return []
+        nc = struct.unpack(">h", g[:2])[0]
+        if nc < 0:
+            res = []
+            for comp, (a, b, c, d), (dx, dy) in self.componentes(gid):
+                for cont in self.contornos(comp, pasos):
+                    res.append(np.stack([a * cont[:, 0] + c * cont[:, 1] + dx, b * cont[:, 0] + d * cont[:, 1] + dy], 1))
+            return res
+        fins = struct.unpack(f">{nc}H", g[10:10 + 2 * nc])
+        p = 10 + 2 * nc
+        p += 2 + struct.unpack(">H", g[p:p + 2])[0]
+        npt = fins[-1] + 1 if nc else 0
+        flags = []
+        while len(flags) < npt:
+            f = g[p]
+            p += 1
+            flags.append(f)
+            if f & 8:
+                flags.extend([f] * g[p])
+                p += 1
+        coords = []
+        for corto, igual in ((2, 16), (4, 32)):
+            v, vs = 0, []
+            for f in flags:
+                if f & corto:
+                    dv = g[p]
+                    p += 1
+                    v += dv if f & igual else -dv
+                elif not f & igual:
+                    v += struct.unpack(">h", g[p:p + 2])[0]
+                    p += 2
+                vs.append(v)
+            coords.append(vs)
+        xs, ys = coords
+        res, ini = [], 0
+        t = (np.arange(1, pasos + 1) / pasos)[:, None]
+        for fin in fins:
+            pts = [(xs[i], ys[i], flags[i] & 1) for i in range(ini, fin + 1)]
+            ini = fin + 1
+            if not pts:
+                continue
+            # empezar en un punto «on» (o en el medio de dos «off»)
+            k = next((i for i, q in enumerate(pts) if q[2]), None)
+            if k is None:
+                a, b = pts[0], pts[1 % len(pts)]
+                pts = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1)] + pts[1:] + pts[:1]
+            else:
+                pts = pts[k:] + pts[:k]
+            pts.append(pts[0])
+            sal = [np.array(pts[0][:2], float)]
+            i = 1
+            while i < len(pts):
+                x, y, on = pts[i]
+                if on:
+                    sal.append(np.array((x, y), float))
+                    i += 1
+                    continue
+                nx, ny, non = pts[i + 1] if i + 1 < len(pts) else pts[0]
+                fin_ = np.array((nx, ny), float) if non else np.array(((x + nx) / 2, (y + ny) / 2))
+                p0, c_ = sal[-1], np.array((x, y), float)
+                sal.extend((1 - t) ** 2 * p0 + 2 * (1 - t) * t * c_ + t ** 2 * fin_)
+                i += 2 if non else 1
+            res.append(np.array(sal))
+        return res
+
+    def area(self, gid):
+        """Área de tinta del glifo en unidades de la fuente al cuadrado (los contornos no se solapan: la suma de las
+        áreas con signo)."""
+        if gid not in self._areas:
+            s = 0.0
+            for c in self.contornos(gid, 16):
+                x, y = c[:, 0], c[:, 1]
+                s += float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
+            self._areas[gid] = abs(s)
+        return self._areas[gid]
+
+    def simple(self, gid):
+        g = self.glifo(gid)
+        return len(g) >= 10 and struct.unpack(">h", g[:2])[0] > 0
+
+    def subconjunto(self, gids):
+        """La fuente con solo esos glifos (y sus componentes, y el 0): el resto, vacíos. Sin GSUB, GPOS ni GDEF."""
+        quedan, pend = {0}, list(gids)
+        while pend:
+            gid = pend.pop()
+            if gid in quedan:
+                continue
+            quedan.add(gid)
+            pend.extend(c for c, _, _ in self.componentes(gid))
+        glyf, loca = bytearray(), []
+        for gid in range(self.nglifos):
+            loca.append(len(glyf))
+            if gid in quedan:
+                g = self.glifo(gid)
+                glyf += g + b"\0" * (-len(g) % 4)
+        loca.append(len(glyf))
+        tablas = {k: self.tabla(k) for k in self.t if k not in ("GSUB", "GPOS", "GDEF", "DSIG")}
+        tablas["glyf"] = bytes(glyf)
+        tablas["loca"] = struct.pack(f">{len(loca)}I", *loca)
+        h = bytearray(tablas["head"])
+        h[8:12] = b"\0\0\0\0"
+        h[50:52] = struct.pack(">h", 1)
+        tablas["head"] = bytes(h)
+        return sfnt(tablas)
+
+
+def _suma_sfnt(b):
+    b += b"\0" * (-len(b) % 4)
+    return sum(struct.unpack(f">{len(b) // 4}I", b)) & 0xFFFFFFFF
+
+
+def sfnt(tablas):
+    """Un fichero TrueType con esas tablas (sumas de control incluidas)."""
+    tags = sorted(tablas)
+    n = len(tags)
+    e = max(k for k in range(n + 1) if 2 ** k <= n)
+    cab = struct.pack(">IHHHH", 0x00010000, n, 16 * 2 ** e, e, 16 * n - 16 * 2 ** e)
+    off = 12 + 16 * n
+    dirs, datos = b"", b""
+    for tag in tags:
+        t = tablas[tag]
+        dirs += struct.pack(">4sIII", tag.encode("latin-1"), _suma_sfnt(t), off + len(datos), len(t))
+        datos += t + b"\0" * (-len(t) % 4)
+    f = bytearray(cab + dirs + datos)
+    p = 12 + 16 * tags.index("head")
+    ho = struct.unpack(">I", f[p + 8:p + 12])[0]
+    f[ho + 8:ho + 12] = struct.pack(">I", (0xB1B0AFBA - _suma_sfnt(bytes(f))) & 0xFFFFFFFF)
+    return bytes(f)
+
+
+_NOTO = None
+
+
+def noto():
+    global _NOTO
+    if _NOTO is None:
+        _NOTO = TTF()
+    return _NOTO
+
+
+# --------------------------------------------------------------------------
 # Escritor PDF mínimo, en streaming (no guarda nada grande en memoria)
 # --------------------------------------------------------------------------
 class PDF:
@@ -770,14 +1021,32 @@ def fractal_params(semilla):
     ps = (f"{{ 2 copy mul {r.uniform(0.005, 0.02):.4f} mul sin 1 add 2 div 3 1 roll "
           f"{r.uniform(0.6, 1.2):.3f} mul sin exch {r.uniform(1.0, 1.6):.3f} mul cos add 2 add 4 div dup 1 exch sub }}")
     giros = [r.choice((1, -1)) * r.randint(1, 8) for _ in range(4)]
-    return dict(ps=ps, petalos=r.randint(5, 9), ondas=r.randint(2, 5),
-                colocacion=[("G0", 0.5, giros[0], 250, 250), ("G1", 0.5, giros[1], 750, 250),
-                            ("G3", 0.5, giros[2], 250, 750), ("G0", 0.5, giros[3], 750, 750),
-                            ("G2", 0.48, r.randint(30, 60), 500, 500)])
+    prm = dict(ps=ps, petalos=r.randint(5, 9), ondas=r.randint(2, 5),
+               colocacion=[("G0", 0.5, giros[0], 250, 250), ("G1", 0.5, giros[1], 750, 250),
+                           ("G3", 0.5, giros[2], 250, 750), ("G0", 0.5, giros[3], 750, 750),
+                           ("G2", 0.48, r.randint(30, 60), 500, 500)])
+    # Testigo (desde el 21-12-2026): al final de la página, sobre un cuadro blanco, la hoja del fractal (la misma forma
+    # que se dibuja 48,8 millones de veces a menos de un píxel) dibujada una vez en grande, girada. Quien guarda cada
+    # forma en una textura pequeña y la reescala la saca borrosa; su dibujo correcto se calcula (referencia.py).
+    prm["testigo"] = dict(esquina=r.randrange(4), lado=FRACTAL_TESTIGO, giro=r.randrange(360))
+    return prm
 
 
-def fractal_forms(p, profundidad, curvas):
-    """Construye la cadena de Form XObjects del fractal y devuelve el id del nivel superior."""
+FRACTAL_TESTIGO = 0.3        # lado del cuadro del testigo, en fracciones de la página
+FRACTAL_TESTIGO_MARGEN = 0.03
+
+
+def fractal_testigo_caja(t, pagina=5000.0):
+    """El cuadro del testigo del fractal en la página: (x, y, lado) en puntos, con y desde abajo."""
+    lado, m = t["lado"] * pagina, FRACTAL_TESTIGO_MARGEN * pagina
+    x = m if t["esquina"] in (0, 2) else pagina - m - lado
+    y = m if t["esquina"] in (0, 1) else pagina - m - lado
+    return x, y, lado
+
+
+def fractal_forms(p, profundidad, curvas, hoja=False):
+    """Construye la cadena de Form XObjects del fractal y devuelve el id del nivel superior (y, con `hoja`, también
+    el de la hoja)."""
     prm = fractal_params(p.pluma.semilla if p.pluma else None)
     fn = p.alloc()
     p.stream(fn, "/FunctionType 4 /Domain [0 1000 0 1000] /Range [0 1 0 1 0 1]",
@@ -821,18 +1090,24 @@ def fractal_forms(p, profundidad, curvas):
                     f"/Resources << /XObject << /F {prev} 0 R >> /ExtGState << {gsdict} >> >>",
                  [p.c(content)])
         prev = f
-    return prev
+    return (prev, leaf) if hoja else prev
 
 
 def gen_fractal(out, profundidad=11, curvas=300, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
-    prev = fractal_forms(p, profundidad, curvas)
-
-    contents, _ = p.contenidos([p.c("q 5 0 0 5 0 0 cm /F Do Q")])
+    prev, leaf = fractal_forms(p, profundidad, curvas, hoja=True)
+    dibujo, xobj = "q 5 0 0 5 0 0 cm /F Do Q", f"/F {prev} 0 R"
+    if pluma:
+        t = fractal_params(pluma.semilla)["testigo"]
+        x, y, lado = fractal_testigo_caja(t)
+        dibujo += (f" q 1 1 1 rg {x:.2f} {y:.2f} {lado:.2f} {lado:.2f} re f "
+                   f"{mat(lado / 1000, t['giro'], x + lado / 2, y + lado / 2)} /H Do Q")
+        xobj += f" /H {leaf} 0 R"
+    contents, _ = p.contenidos([p.c(dibujo)])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 5000 5000] "
                 f"/Group << /S /Transparency /CS /DeviceRGB >> "
-                f"/Resources << /XObject << /F {prev} 0 R >> >> /Contents {contents} >>")
+                f"/Resources << /XObject << {xobj} >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -914,8 +1189,104 @@ def abismo_params(semilla):
     if semilla is None:
         return dict(guiones=ABISMO_GUIONES, edificios=1)
     r = azar_dibujo(semilla, "abismo")
-    return dict(guiones={0: (r.randint(9, 15), 0.55), 1: (r.randint(6, 10), 0.6), 2: (r.randint(4, 8), 0.5)},
-                edificios=r.randrange(2**31))
+    prm = dict(guiones={0: (r.randint(9, 15), 0.55), 1: (r.randint(6, 10), 0.6), 2: (r.randint(4, 8), 0.5)},
+               edificios=r.randrange(2**31))
+    prm["texto"] = abismo_texto_params(r)
+    return prm
+
+
+# El cuadro testigo de texto del abismo (desde el 21-12-2026, solo con Pluma): un cuadro blanco de ABISMO_TEXTO·W de
+# lado, en 3×3 celdas. Una lleva un glifo grande que no está en Helvetica (cirílico, griego, monedas), escrito con
+# la fuente incrustada (Noto Sans, Type0 Identity-H: el código es el número de glifo, así que no vale otra fuente);
+# las otras ocho, letra diminuta (ABISMO_TEXTO_CUERPO pt de cuerpo, 1,6 px a 1000 px) de un glifo denso o de uno
+# claro, cada celda de un color. El tono de cada celda es exacto: 255 - (255 - c)·densidad, con la densidad del
+# área del glifo (TTF.area) entre su avance y el paso de línea.
+ABISMO_TEXTO = 0.12
+ABISMO_TEXTO_CUERPO = 23.04
+ABISMO_TEXTO_PASO = 1.05          # paso de línea / alto de la caja del glifo
+# Los densos (densidad 0,40-0,58 con ese paso) llenan poco más de la mitad de su caja; los claros (0,10-0,13), toda
+# la caja con poca tinta y sin puntos sueltos (de menos de un píxel, se los saltan todos los rasterizadores). Así, quien
+# cambie la letra diminuta por su caja en gris saca los claros tan oscuros como los densos, o más.
+ABISMO_DENSOS = "⁌⁍вʙꚛᴍᴥᵶꬾᴓᴃѭ"
+ABISMO_CLAROS = "⁐⸔⸕⸌⸍⸜⸝⸂⸃"
+ABISMO_GRANDES = "ЖѮꙂԬѭΨӁ₴₦ѨѬЩѪ"
+
+
+def abismo_texto_params(r):
+    W = W_ABISMO
+    B = ABISMO_TEXTO * W
+    while True:  # lejos de la cadena de zoom (la singularidad), que va debajo
+        x, y = r.uniform(0.1, 0.78) * W, r.uniform(0.1, 0.78) * W
+        if not (x - 0.02 * W < W * 0.6180339887 < x + B + 0.02 * W and y - 0.02 * W < W * 0.3819660113 < y + B + 0.02 * W):
+            break
+    densas = r.sample(range(8), r.randint(3, 5))
+    celdas = []
+    for k in range(8):
+        celdas.append(dict(denso=k in densas, glifo=r.choice(ABISMO_DENSOS if k in densas else ABISMO_CLAROS),
+                           color=tuple(r.randint(10, 90) for _ in range(3))))
+    grande = dict(celda=r.randrange(9), glifo=r.choice(ABISMO_GRANDES), giro=r.randrange(360),
+                  color=tuple(r.randint(10, 90) for _ in range(3)))
+    return dict(x=x, y=y, lado=B, celdas=celdas, grande=grande)
+
+
+def abismo_texto_celdas(t):
+    """Las nueve celdas del cuadro testigo de texto: (x, y, lado, celda) con y desde abajo, en puntos; celda es None
+    en la del glifo grande."""
+    cs = t["lado"] / 3
+    sal, k = [], 0
+    for i in range(9):
+        cx, cy = t["x"] + (i % 3) * cs, t["y"] + (i // 3) * cs
+        if i == t["grande"]["celda"]:
+            sal.append((cx, cy, cs, None))
+        else:
+            sal.append((cx, cy, cs, t["celdas"][k]))
+            k += 1
+    return sal
+
+
+def abismo_texto_glifo(f, ch):
+    """(gid, avance, caja, densidad) de un glifo de la letra diminuta."""
+    gid = f.cmap[ord(ch)]
+    caja = struct.unpack(">hhhh", f.glifo(gid)[2:10])
+    adv = f.avance(gid)
+    paso = (caja[3] - caja[1]) * ABISMO_TEXTO_PASO
+    return gid, adv, caja, f.area(gid) / (adv * paso)
+
+
+def abismo_texto_grande(f, t):
+    """La matriz de texto (a, b, c, d, e, f) del glifo grande: girado y con el centro de su caja en el de su celda."""
+    g = t["grande"]
+    gid = f.cmap[ord(g["glifo"])]
+    x0, y0, x1, y1 = struct.unpack(">hhhh", f.glifo(gid)[2:10])
+    cx, cy, cs, _ = abismo_texto_celdas(t)[g["celda"]]
+    em = cs * 0.62 / (max(x1 - x0, y1 - y0) / f.upem)
+    a = math.radians(g["giro"])
+    co, si = em * math.cos(a), em * math.sin(a)
+    bx, by = (x0 + x1) / 2 / f.upem, (y0 + y1) / 2 / f.upem
+    return gid, (co, si, -si, co, cx + cs / 2 - (co * bx - si * by), cy + cs / 2 - (si * bx + co * by))
+
+
+def abismo_texto_contenido(t, fuente="/T0"):
+    """Las órdenes del cuadro testigo de texto (con la fuente Type0 Identity-H en `fuente`)."""
+    f = noto()
+    ops = [f"q 1 1 1 rg {t['x']:.4f} {t['y']:.4f} {t['lado']:.4f} {t['lado']:.4f} re f"]
+    em = ABISMO_TEXTO_CUERPO
+    for cx, cy, cs, cel in abismo_texto_celdas(t):
+        if cel is None:
+            gid, m = abismo_texto_grande(f, t)
+            col = " ".join(f"{v / 255:.4f}" for v in t["grande"]["color"])
+            ops.append(f"{col} rg BT {fuente} 1 Tf " + " ".join(f"{v:.6f}" for v in m) + f" Tm <{gid:04X}> Tj ET")
+            continue
+        gid, adv, caja, _ = abismo_texto_glifo(f, cel["glifo"])
+        paso = (caja[3] - caja[1]) * ABISMO_TEXTO_PASO * em / 1000
+        n = math.ceil(cs / (adv * em / 1000)) + 1
+        filas = math.ceil(cs / paso) + 1
+        col = " ".join(f"{v / 255:.4f}" for v in cel["color"])
+        fila = f"<{f'{gid:04X}' * n}>"
+        ops.append(f"q {cx:.4f} {cy:.4f} {cs:.4f} {cs:.4f} re W n {col} rg BT {fuente} {em} Tf {paso:.6f} TL "
+                   f"{cx:.4f} {cy + cs - caja[3] * em / 1000:.4f} Td " + " T* ".join([f"{fila} Tj"] * filas) + " ET Q")
+    ops.append("Q")
+    return "\n".join(ops) + "\n"
 
 
 def abismo_guion(lado, nivel, guiones=ABISMO_GUIONES):
@@ -1032,15 +1403,52 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
         yield c(f"{s * 0.01:.15f} w {x0:.15f} {y0:.15f} {s:.15f} {s:.15f} re S "
                 f"BT /F1 {s * 0.05:.15f} Tf {x0 + s * 0.05:.15f} {y0 + s * 0.05:.15f} Td ({txt}) Tj ET", True) + "\n"
 
+    if pl:  # el cuadro testigo de texto, encima de todo (testigo_abismo_texto, en medir/arena.py)
+        yield abismo_texto_contenido(prm["texto"])
+
+
+def abismo_fuentes(p, font, t, semilla):
+    """Con Pluma, las fuentes del abismo: los rótulos en `font` (/F1), Noto Sans incrustada como TrueType simple con
+    WinAnsiEncoding en vez de la Helvetica sin incrustar, y el mismo programa como Type0 Identity-H para el cuadro
+    testigo de texto. Devuelve el objeto de la Type0. Solo van los glifos de ASCII y los del testigo (subconjunto)."""
+    f = noto()
+    ascii_ = [f.cmap[u] for u in range(32, 127)]
+    cid = sorted({f.cmap[ord(c["glifo"])] for c in t["celdas"]} | {f.cmap[ord(t["grande"]["glifo"])]})
+    prog = f.subconjunto(ascii_ + cid)
+    k = 1000 / f.upem
+    tag = "".join(chr(65 + b % 26) for b in hashlib.sha256(f"pdf-arena:{semilla}:abismo:fuente".encode()).digest()[:6])
+    nombre = f"/{tag}+NotoSans-Regular"
+    ff, fd, fd0, t0, cf = p.ids(5)
+    p.stream(ff, f" /Length1 {len(prog)}", [prog])
+    desc = (f"/FontName {nombre} /FontBBox [{' '.join(str(round(v * k)) for v in f.bbox)}] /ItalicAngle 0 "
+            f"/Ascent {round(f.ascent * k)} /Descent {round(f.descent * k)} /CapHeight {round(f.cap * k)} /StemV 80 "
+            f"/FontFile2 {ff} 0 R")
+    p.obj(fd, f"<< /Type /FontDescriptor {desc} /Flags 32 >>")
+    p.obj(fd0, f"<< /Type /FontDescriptor {desc} /Flags 4 >>")
+    anchos = " ".join(str(round(f.avance(g) * k)) for g in ascii_)
+    p.obj(font, f"<< /Type /Font /Subtype /TrueType /BaseFont {nombre} /FirstChar 32 /LastChar 126 "
+                f"/Widths [{anchos}] /Encoding /WinAnsiEncoding /FontDescriptor {fd} 0 R >>")
+    w = " ".join(f"{g} [{round(f.avance(g) * k)}]" for g in cid)
+    p.obj(cf, f"<< /Type /Font /Subtype /CIDFontType2 /BaseFont {nombre} /CIDSystemInfo << /Registry (Adobe) "
+              f"/Ordering (Identity) /Supplement 0 >> /FontDescriptor {fd0} 0 R /DW 1000 /W [{w}] "
+              f"/CIDToGIDMap /Identity >>")
+    p.obj(t0, f"<< /Type /Font /Subtype /Type0 /BaseFont {nombre} /Encoding /Identity-H "
+              f"/DescendantFonts [{cf} 0 R] >>")
+    return t0
+
 
 def gen_abismo(out, niveles=10, profundo=32, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     font = p.alloc()
-    p.obj(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    fuentes = f"/F1 {font} 0 R"
+    if pluma is None:
+        p.obj(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    else:
+        fuentes += f" /T0 {abismo_fuentes(p, font, abismo_params(pluma.semilla)['texto'], pluma.semilla)} 0 R"
     contents, raw = p.contenidos(abismo_chunks(niveles, profundo, pluma=pluma))
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 14400 14400] /UserUnit 75000 "
-                f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {contents} >>")
+                f"/Resources << /Font << {fuentes} >> >> /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
     size = p.close(catalog)
@@ -1074,8 +1482,16 @@ def gigapixel_params(semilla):
         if all(x + w + 0.04 < a or a + c + 0.04 < x or y + h + 0.04 < b or b + d + 0.04 < y for a, b, c, d, _ in piezas):
             piezas.append((x, y, w, h, " ".join(f"{r.uniform(0, 1):.2f}" for _ in range(3))))
     fondo = " ".join(f"{r.uniform(0, 0.3):.2f}" for _ in range(3))
+    # Zona fina (desde el 21-12-2026): un ajedrez de un píxel de la imagen, con el mismo ruido que el resto. Reducida
+    # con un filtro que promedie (caja, el de la referencia) sale lisa, del color medio de los dos; con el vecino más
+    # próximo, con muaré o de uno de los dos colores. Siempre del mismo tamaño (el 4 % de la imagen), para que pese y
+    # cueste lo mismo con cualquier semilla. Los dos colores, a 50-70 niveles: poco contraste, para que promediar en
+    # sRGB o en lineal no cambie más de un par de niveles.
+    c1 = tuple(r.randint(60, 180) for _ in range(3))
+    c2 = tuple(min(250, v + r.randint(50, 70)) for v in c1)
+    fina = (r.randint(5, 75) / 100, r.randint(5, 75) / 100, 0.2, 0.2, c1, c2)
     return dict(frec=frec, col=tuple(col), calle=r.randint(400, 900), ruido=r.randrange(2**31), fondo=fondo,
-                margen=r.randint(4, 7) / 100, piezas=piezas)
+                margen=r.randint(4, 7) / 100, piezas=piezas, fina=fina)
 
 
 def gigapixel_chunks(side, rows=128, seed=2, prm=None):
@@ -1104,11 +1520,31 @@ def gigapixel_chunks(side, rows=128, seed=2, prm=None):
         rgb[..., 2] = (b2 + base * a2).astype(np.uint8) + noise
         streets = ((Xi % calle) < 9)[None, :] | ((Yi % calle) < 9)
         rgb[streets] = 235
+        if prm.get("fina"):
+            gigapixel_fina(rgb, y0, side, prm["fina"], noise)
         yield rgb.tobytes()
         if (y0 // rows) % 40 == 0:
             pct = 100 * (y0 + h) / side
             el = time.time() - t0
             print(f"    gigapixel {pct:5.1f}%  ({el:.0f}s)", flush=True)
+
+
+def gigapixel_fina(rgb, y0, side, fina, noise):
+    """Pinta en las filas y0.. del trozo `rgb` la parte que les toca de la zona fina: un ajedrez de un píxel de los
+    colores c1 y c2 (más el ruido de la imagen). `fina` = (x, y, ancho, alto, c1, c2), en fracciones de la imagen,
+    con y desde arriba (filas de la imagen)."""
+    fx, fy, fw, fh, c1, c2 = fina
+    x0, x1 = int(fx * side), int((fx + fw) * side)
+    f0, f1 = int(fy * side), int((fy + fh) * side)
+    h = rgb.shape[0]
+    a, b = max(f0, y0), min(f1, y0 + h)
+    if a >= b:
+        return
+    Y = np.arange(a, b)[:, None]
+    X = np.arange(x0, x1)[None, :]
+    par = ((X + Y) & 1).astype(bool)
+    for c in range(3):
+        rgb[a - y0:b - y0, x0:x1, c] = np.where(par, c2[c], c1[c]).astype(np.uint8) + noise[a - y0:b - y0, x0:x1]
 
 
 GIGAPIXEL_FONDO = "0.10 0.12 0.16"

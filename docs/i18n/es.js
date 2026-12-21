@@ -69,6 +69,12 @@
     motivoTestigoOvilloRayado: c => `Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro (cobertura ${c}): estima la cobertura sin mirar dónde caen las agujas`,
     motivoTestigoGuiones: p => `Los guiones grandes de la esquina no salen en su sitio (bien en el ${p} % de las columnas de la peor banda): no dibuja el patrón de guiones, solo su proporción`,
     motivoLejosRef: (d, u) => `Dibuja otra cosa: se aleja ${d} de media de la respuesta calculada (más de ${u})`,
+    motivoTestigoTextoGlifo: d => `El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja ${d} de media): no usa la fuente del PDF`,
+    motivoTestigoTextoClaro: q => `La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale (densidad de tinta ${q} de la correcta): no dibuja el texto pequeño`,
+    motivoTestigoTextoOscuro: q => `La letra diminuta del cuadro testigo de texto sale demasiado oscura (densidad de tinta ${q} de la correcta): pinta manchas o cajas en vez de los glifos`,
+    motivoTestigoTextoContraste: (c, e) => `La letra diminuta densa y la clara del cuadro testigo de texto salen casi del mismo tono (contraste ${c}; el correcto, ${e}): cambia el texto pequeño por manchas grises`,
+    motivoTestigoFractalLejos: d => `La hoja grande del cuadro testigo no sale como debe (se aleja ${d} de media de la respuesta calculada)`,
+    motivoTestigoFractalBorroso: n => `La hoja grande del cuadro testigo sale borrosa (nitidez ${n} de la correcta): reutiliza una textura pequeña de la forma y la amplía`,
 
     // Resumen
     ejeRend: 'Rendimiento',

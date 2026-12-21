@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Respuestas correctas de babel, oraculo, firmamento, enigma, guiones, ovillo, cebolla y helipuerto, calculadas con numpy sin ningún lector de PDF.
+"""Respuestas correctas de babel, oraculo, firmamento, enigma, guiones, ovillo, cebolla, helipuerto y gigapixel, calculadas con numpy sin ningún lector de PDF.
 
     python3 medir/referencia.py      # escribe out/medidas/referencia_*.ppm
     python3 medir/referencia.py enigma cebolla   # solo esas
@@ -371,6 +371,195 @@ def ref_helipuerto(lado=N, paso=g.HELIPUERTO_PASO, ss=None, semilla=None):
 
 
 
+# ---------------------------------------------------------------- fractal (testigo)
+
+def _bezier_polilinea(path, pasos=24):
+    """Los vértices de un path de una roseta (`x y m` y curvas `c`, cerrado con `h`), aplanado."""
+    t = path.split()
+    x, y = float(t[0]), float(t[1])
+    pts, i = [(x, y)], 3
+    u = (np.arange(1, pasos + 1) / pasos)[:, None]
+    while i < len(t) and t[i] != 'h':
+        c = np.array([float(v) for v in t[i:i + 6]]).reshape(3, 2)
+        p0 = np.array(pts[-1])
+        b = ((1 - u) ** 3) * p0 + 3 * ((1 - u) ** 2) * u * c[0] + 3 * (1 - u) * u ** 2 * c[1] + u ** 3 * c[2]
+        pts.extend(map(tuple, b))
+        i += 7
+    return np.array(pts)
+
+
+def _dentro_rejilla(poli, xs, ys):
+    """Regla no nula sobre una rejilla: qué puntos (xs[j], ys[i]) caen dentro del polígono cerrado `poli` (o de la
+    lista de polígonos cerrados, juntos), fila a fila (cruces de cada fila con los lados, ordenados, y el número de
+    vueltas entre uno y otro). xs, crecientes."""
+    polis = poli if isinstance(poli, list) else [poli]
+    a = np.vstack(polis)
+    b = np.vstack([np.roll(q, -1, axis=0) for q in polis])
+    x0, y0, x1, y1 = a[:, 0], a[:, 1], b[:, 0], b[:, 1]
+    out = np.zeros((len(ys), len(xs)), bool)
+    for i, Y in enumerate(ys):
+        sube = (y0 <= Y) & (Y < y1)
+        baja = (y1 <= Y) & (Y < y0)
+        m = sube | baja
+        if not m.any():
+            continue
+        xc = x0[m] + (Y - y0[m]) * (x1[m] - x0[m]) / (y1[m] - y0[m])
+        dirs = np.where(sube[m], 1, -1)
+        o = np.argsort(xc)
+        xc, wn = xc[o], np.cumsum(dirs[o])
+        for k in np.nonzero(wn[:-1] != 0)[0]:
+            out[i, np.searchsorted(xs, xc[k]):np.searchsorted(xs, xc[k + 1])] = True
+    return out
+
+
+def ref_abismo_texto_grande(semilla, n=N, ss=8):
+    """El glifo grande del cuadro testigo de texto del abismo (generar.abismo_texto_params): su celda en píxeles
+    enteros (x0, y0, x1, y1), con y desde arriba, y su dibujo correcto (0..1): fondo blanco y el glifo de Noto Sans,
+    girado, con la regla no nula y supermuestreo de ss×ss."""
+    t = g.abismo_params(semilla)['texto']
+    f = g.noto()
+    gid, (a, b, c, d, e, ff) = g.abismo_texto_grande(f, t)
+    cx, cy, cs, _ = g.abismo_texto_celdas(t)[t['grande']['celda']]
+    k = n / g.W_ABISMO
+    X0, Y0 = int(np.ceil(cx * k)), int(np.ceil(n - (cy + cs) * k))
+    X1, Y1 = int(np.floor((cx + cs) * k)), int(np.floor(n - cy * k))
+    polis = []
+    for q in f.contornos(gid, 24):
+        x, y = q[:, 0] / f.upem, q[:, 1] / f.upem
+        polis.append(np.stack([(a * x + c * y + e) * k, n - (b * x + d * y + ff) * k], 1))
+    u = (np.arange(ss) + 0.5) / ss
+    px = (np.arange(X0, X1)[:, None] + u[None, :]).ravel()
+    py = (np.arange(Y0, Y1)[:, None] + u[None, :]).ravel()
+    cob = _dentro_rejilla(polis, px, py).reshape(Y1 - Y0, ss, X1 - X0, ss).mean(axis=(1, 3))[..., None]
+    col = np.array(t['grande']['color']) / 255
+    return (X0, Y0, X1, Y1), 1 - cob * (1 - col)
+
+
+def fractal_testigo_zona(semilla, n=N):
+    """El cuadro del testigo del fractal en píxeles de la página: (x0, y0, x1, y1), con y desde arriba."""
+    t = g.fractal_params(semilla)['testigo']
+    x, y, lado = g.fractal_testigo_caja(t)
+    e = n / 5000
+    return x * e, (5000 - y - lado) * e, (x + lado) * e, (5000 - y) * e
+
+
+def ref_fractal_testigo(semilla, curvas=300, n=N, ss=8):
+    """El dibujo correcto del cuadro del testigo del fractal: fondo blanco, la roseta de la hoja rellena con el
+    sombreado de la función de la ronda (en grados, como en PostScript) y su contorno de 0,8 unidades. Devuelve
+    (zona, imagen) con la zona en píxeles enteros (x0, y0, x1, y1) e imagen 0..1 de ese trozo."""
+    prm = g.fractal_params(semilla)
+    t = prm['testigo']
+    A, B, C = [float(v) for v in re.findall(r'(-?\d*\.\d+|\d+) mul (?:sin|cos)', prm['ps'])][:3]
+    poli = _bezier_polilinea(g.rosette(curvas, petals=prm['petalos'], wob=prm['ondas']))
+    x0, y0, x1, y1 = fractal_testigo_zona(semilla, n)
+    X0, Y0, X1, Y1 = int(np.floor(x0)), int(np.floor(y0)), int(np.ceil(x1)), int(np.ceil(y1))
+    e = 5000 / n                                       # puntos por píxel
+    x, y, lado = g.fractal_testigo_caja(t)
+    c, s_, tx, ty = g.mat_valores(lado / 1000, t['giro'], x + lado / 2, y + lado / 2)
+    k = (np.arange(ss) + 0.5) / ss
+    px = (np.arange(X0, X1)[:, None] + k[None, :]).ravel()
+    py = (np.arange(Y0, Y1)[:, None] + k[None, :]).ravel()
+    PX, PY = np.meshgrid(px, py)
+    gx, gy = PX * e, 5000 - PY * e                     # en la página
+    det = c * c + s_ * s_
+    u = (c * (gx - tx) + s_ * (gy - ty)) / det         # en la forma (0..1000): inversa de [c s -s c tx ty]
+    v = (-s_ * (gx - tx) + c * (gy - ty)) / det
+    blanco = (gx >= x) & (gx < x + lado) & (gy >= y) & (gy < y + lado)
+    # La roseta, llevada a píxeles de la página, contra la rejilla de muestras.
+    pp = np.stack([(c * poli[:, 0] - s_ * poli[:, 1] + tx) / e, (5000 - (s_ * poli[:, 0] + c * poli[:, 1] + ty)) / e], 1)
+    dentro = _dentro_rejilla(pp, px, py) & blanco
+    r = (np.sin(np.radians(A * u * v)) + 1) / 2
+    gg = (np.sin(np.radians(B * v)) + np.cos(np.radians(C * u)) + 2) / 4
+    img = np.ones(PX.shape + (3,))
+    img[dentro] = np.stack([r, gg, 1 - gg], -1)[dentro]
+    h, w = Y1 - Y0, X1 - X0
+    img = img.reshape(h, ss, w, ss, 3).mean(axis=(1, 3))
+    # El contorno: 0,8 unidades de la forma, mucho menos de un píxel. Su cobertura en cada píxel es su largo dentro
+    # de él por su grosor.
+    seg = np.diff(np.vstack([poli, poli[:1]]), axis=0)
+    trozos = np.ceil(np.hypot(*seg.T) * (lado / 1000) / e / 0.05).astype(int).clip(1)
+    a = np.repeat(np.vstack([poli]), trozos, axis=0)
+    f = np.concatenate([(np.arange(m) + 0.5) / m for m in trozos])
+    d = np.repeat(seg, trozos, axis=0)
+    q = a + d * f[:, None]
+    largo = np.repeat(np.hypot(*seg.T) / trozos, trozos)
+    gxq = c * q[:, 0] - s_ * q[:, 1] + tx
+    gyq = s_ * q[:, 0] + c * q[:, 1] + ty
+    ix = np.floor(gxq / e).astype(int) - X0
+    iy = np.floor((5000 - gyq) / e).astype(int) - Y0
+    ok = (ix >= 0) & (ix < w) & (iy >= 0) & (iy < h)
+    cob = np.zeros((h, w))
+    np.add.at(cob, (iy[ok], ix[ok]), (largo[ok] * 0.8) * (lado / 1000) ** 2 / e ** 2)
+    cob = np.clip(cob, 0, 1)[..., None]
+    img = img * (1 - cob) + np.array([0.12, 0.05, 0.25]) * cob
+    return (X0, Y0, X1, Y1), img
+
+
+# ---------------------------------------------------------------- gigapixel
+
+def _cobertura(a, b, n):
+    """Cuánto de cada píxel 0..n-1 cae dentro del intervalo [a, b] (en píxeles)."""
+    i = np.arange(n)
+    return np.clip(np.minimum(i + 1, b) - np.maximum(i, a), 0, 1)
+
+
+def _integral(cs, fila, t):
+    """La integral de una fila constante a trozos (su suma acumulada `cs`, de largo n+1) de 0 a t (en píxeles de la
+    imagen, t fraccionario)."""
+    k = np.minimum(np.floor(t).astype(np.int64), fila.shape[1] - 1)
+    return cs[:, k] + (t - k)[None, :, None] * fila[:, k]
+
+
+def ref_gigapixel(semilla, lado=46341):
+    """El gigapixel reducido a N x N con un filtro de caja exacto: cada píxel de la página es la media de lo que cae en
+    él (fondo, imagen con su margen y piezas lisas encima), con el área de cada píxel de la imagen. Es lo que dibuja un
+    lector que reduce promediando; el vecino más próximo se aleja, sobre todo en la zona fina (un ajedrez de un píxel
+    que tiene que salir liso). Vuelve a generar la imagen entera (unos minutos). Solo con semilla."""
+    prm = g.gigapixel_params(semilla)
+    m = prm['margen'] * N
+    d = (1 - 2 * prm['margen']) * N
+    s = d / lado                                      # lo que mide un píxel de la imagen en píxeles de la página
+    j = np.arange(N + 1, dtype=np.float64)
+    t = np.clip((j - m) / s, 0, lado)                 # bordes de los píxeles de la página, en píxeles de la imagen
+    suma = np.zeros((N, N, 3))
+    for y0, trozo in enumerate_trozos(lado, prm):
+        fila = trozo.astype(np.float64)
+        cs = np.zeros((fila.shape[0], lado + 1, 3))
+        np.cumsum(fila, axis=1, out=cs[:, 1:])
+        I = _integral(cs, fila, t)                    # (h, N+1, 3)
+        col = (I[:, 1:] - I[:, :-1]) * s              # cada fila de la imagen, ya repartida en columnas de la página
+        arriba = m + (y0 + np.arange(fila.shape[0])) * s
+        i0 = np.floor(arriba).astype(np.int64)
+        corte = np.minimum(i0 + 1, arriba + s)
+        w0 = (corte - arriba)                         # lo que cae en la fila i0 (alto en píxeles de la página)
+        w1 = s - w0                                   # y en la siguiente
+        np.add.at(suma, np.clip(i0, 0, N - 1), col * w0[:, None, None])
+        np.add.at(suma, np.clip(i0 + 1, 0, N - 1), col * w1[:, None, None])
+    cub = _cobertura(m, m + d, N)
+    area = cub[:, None] * cub[None, :]
+    img = suma / 255 + rgb(prm['fondo'])[None, None, :] * (1 - area)[..., None]
+    for x, y, w, h, colr in prm['piezas']:
+        a = _cobertura((1 - y - h) * N, (1 - y) * N, N)[:, None] * _cobertura(x * N, (x + w) * N, N)[None, :]
+        img = img * (1 - a[..., None]) + rgb(colr)[None, None, :] * a[..., None]
+    return img
+
+
+def enumerate_trozos(lado, prm, filas=128):
+    """Los trozos de la imagen del gigapixel tal como los escribe generar.py, con la fila en la que empieza cada uno."""
+    y0 = 0
+    for crudo in g.gigapixel_chunks(lado, rows=filas, prm=prm):
+        trozo = np.frombuffer(crudo, np.uint8).reshape(-1, lado, 3)
+        yield y0, trozo
+        y0 += trozo.shape[0]
+
+
+def lado_gigapixel(ruta):
+    """El lado de la imagen del gigapixel, del principio del PDF."""
+    with open(ruta, 'rb') as f:
+        m = re.search(rb'/Width (\d+)', f.read(1 << 16))
+    return int(m.group(1)) if m else 46341
+
+
 def semilla_ronda(mon):
     """La semilla de la ronda del PDF de ese monstruo en out/, si es de las que llevan `%ronda` (desde el 21-12-2026,
     el dibujo depende de ella); None si no hay PDF o es de antes."""
@@ -391,14 +580,19 @@ def main():
                       ('oraculo_p1', lambda s: ref_oraculo(semilla=s)), ('firmamento_p1', lambda s: ref_firmamento(s)),
                       ('enigma_p1', lambda s: ref_enigma(semilla=s)), ('guiones_p1', lambda s: ref_guiones(s)),
                       ('ovillo_p1', lambda s: ref_ovillo(s)), ('cebolla_p1', lambda s: ref_cebolla(semilla=s)),
-                      ('helipuerto_p1', lambda s: ref_helipuerto(semilla=s))]:
+                      ('helipuerto_p1', lambda s: ref_helipuerto(semilla=s)),
+                      ('gigapixel_p1', lambda s: ref_gigapixel(s, lado_gigapixel(
+                          os.path.join(RAIZ, 'out', 'singularidad_gigapixel.pdf'))) if s is not None else None)]:
         mon = nombre.rsplit('_', 1)[0]
         if sys.argv[1:] and mon not in sys.argv[1:]:
             continue
         semilla = semilla_ronda(mon)
         out = base if semilla is None else os.path.join(base, 'referencias', str(semilla))
+        res = f(semilla)
+        if res is None:                       # el gigapixel solo tiene respuesta con semilla
+            continue
         os.makedirs(out, exist_ok=True)
-        im = (np.clip(f(semilla), 0, 1) * 255 + 0.5).astype(np.uint8)
+        im = (np.clip(res, 0, 1) * 255 + 0.5).astype(np.uint8)
         with open(os.path.join(out, f'referencia_{nombre}.ppm'), 'wb') as fich:
             fich.write(b'P6\n%d %d\n255\n' % (im.shape[1], im.shape[0]) + im.tobytes())
         print(nombre, '' if semilla is None else f'(ronda de la semilla {semilla})', flush=True)
