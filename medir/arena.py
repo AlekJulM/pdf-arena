@@ -148,6 +148,7 @@ LECTORES = {
     'gopdf': 'motor propio en Go puro, sin cgo',
     'reader-core': 'motor en Rust puro sobre Hayro y Vello CPU',
     'cotapdf': 'motor propio en Rust, sin MuPDF ni PDFium',
+    'parrocha': 'motor propio en C++23, sin dependencias',
 }
 
 
@@ -172,6 +173,7 @@ AUTORES = {
     'gopdf': 'antooro',
     'reader-core': 'caviri',
     'cotapdf': 'robexe7',
+    'parrocha': 'jesus-seijas-sp',
 }
 
 # De dónde sale el motor de cada lector: la web enlaza su nombre ahí. Los que viven en este repositorio, a su carpeta;
@@ -206,6 +208,7 @@ REPOS = {
     'reader-core': 'https://github.com/caviri/reader-core',
     'kriptapdf': 'https://github.com/Kripta-Studios/KriptaPDF',
     'cotapdf': 'https://github.com/robexe7/cotapdf',
+    'parrocha': 'https://github.com/jesus-seijas-sp/parrocha',
 }
 
 
@@ -233,7 +236,7 @@ def comando(lector, fichero, prefijo, paginas):
     pags = [str(p) for p in paginas]
     if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
                   'kret-pdf-engine', 'boquitapdf', 'kriptapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo',
-                  'darkline', 'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf', 'reader-core', 'cotapdf'):
+                  'darkline', 'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf', 'reader-core', 'cotapdf', 'parrocha'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'tinta':
@@ -355,6 +358,13 @@ def compilar(_args):
             cmake, '-S', os.path.join(ADAPT, 'kret-pdf-engine'), '-B', dir_kret, '-DCMAKE_BUILD_TYPE=Release',
             f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
             cmake, '--build', dir_kret, '--parallel'])]))
+        # parrocha: CMake descarga el motor de su repositorio (versión fijada en adaptadores/parrocha), con las
+        # fuentes URW base-35 para las 14 estándar no incrustadas, y lo compila con las opciones de cada arquitectura.
+        dir_parrocha = os.path.join(LECT, 'parrocha')
+        trabajos.append(('parrocha', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
+            cmake, '-S', os.path.join(ADAPT, 'parrocha'), '-B', dir_parrocha, '-DCMAKE_BUILD_TYPE=Release',
+            f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
+            cmake, '--build', dir_parrocha, '--parallel'])]))
         dir_boquita = os.path.join(LECT, 'boquitapdf')
         trabajos.append(('boquitapdf', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
             cmake, '-S', os.path.join(ADAPT, 'boquitapdf'), '-B', dir_boquita, '-DCMAKE_BUILD_TYPE=Release',
@@ -743,6 +753,7 @@ TEXTO_LECTORES = """\
 - **[goPDF](https://github.com/antooro/goPDF)**: motor propio en Go puro, sin cgo, sin MuPDF ni PDFium, con su propio analizador, Deflate y rasterizador por área cubierta (la única dependencia es `golang.org/x/image`, de los autores de Go, para leer fuentes). Se clona en la etiqueta fijada en `medir/arena.py` y se compila con `go build`; su orden `gopdf` ya es el adaptador. Descomprime los flujos Deflate grandes con todos los núcleos, dibuja por franjas con todos los núcleos y compila a código ARM64 las funciones PostScript (tipo 4) que se evalúan por píxel.
 - **[reader-core](https://github.com/caviri/reader-core)** ([demo web](https://caviri.github.io/reader-core/)): motor en Rust puro (AGPL-3.0, `#![forbid(unsafe_code)]`) sobre Hayro y Vello CPU multihilo, sin MuPDF ni PDFium. Cargo lo descarga y compila desde su repositorio en la etiqueta fijada en `medir/arena.py`; su binario `reader-core` ya es el adaptador. Descomprime flujos e imágenes Flate grandes por franjas y evalúa patrones recursivos y sombreados con todos los núcleos.
 - **[Cota PDF](https://github.com/robexe7/cotapdf)** (de [@Robexe_](https://x.com/Robexe_)): lector y editor de PDF con motor propio en Rust (MIT), sin MuPDF ni PDFium (usa crates puros de Rust solo para códecs y cifrado). Cargo compila su ejemplo `cota_arena` desde la etiqueta fijada en `medir/arena.py`. Dibuja con todos los núcleos, descomprime flujos Deflate grandes en paralelo y compila a VM SIMD las funciones PostScript tipo 4.
+- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: motor propio en C++23 (MIT), sin MuPDF ni PDFium y sin dependencias, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador; se compila con las opciones de cada arquitectura (AVX2 en x86-64, `-mcpu=apple-m1` en Apple Silicon). Descomprime, analiza y dibuja con todos los núcleos, con el mismo dibujo sea cual sea su número, y compila las funciones PostScript (tipo 4) a un programa de registros con aritmética entera vectorial donde el análisis de rangos lo permite.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 

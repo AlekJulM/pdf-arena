@@ -244,6 +244,7 @@
       "reader-core": "pure Rust engine on top of Hayro and Vello CPU",
       kriptapdf: "derived from kret-pdf-engine",
       cotapdf: "homegrown engine in Rust, no MuPDF or PDFium",
+      parrocha: "homegrown engine in C++23, zero dependencies",
     },
 
     metodo: {
@@ -274,6 +275,7 @@
         + "- **[goPDF](https://github.com/antooro/goPDF)**: homegrown engine in pure Go, no cgo, no MuPDF or PDFium, with its own parser, Deflate and covered-area rasterizer (its only dependency is `golang.org/x/image`, from the Go authors, to read fonts). It is cloned at the tag pinned in `medir/arena.py` and built with `go build`; its `gopdf` command is the adapter. It decompresses large Deflate streams with every core, draws in strips with every core and compiles the PostScript (type 4) functions evaluated per pixel down to ARM64 code.\n"
         + "- **[reader-core](https://github.com/caviri/reader-core)** ([web demo](https://caviri.github.io/reader-core/)): an engine in pure Rust (AGPL-3.0, `#![forbid(unsafe_code)]`) on top of Hayro and multithreaded Vello CPU, no MuPDF or PDFium. Cargo downloads and builds it from its repository at the tag pinned in `medir/arena.py`; its `reader-core` binary already is the adapter. It inflates big Flate streams and images in bands and evaluates recursive patterns and shadings on every core.\n"
         + "- **[Cota PDF](https://github.com/robexe7/cotapdf)** (by [@Robexe_](https://x.com/Robexe_)): a PDF reader and editor with a homegrown engine in Rust (MIT), no MuPDF or PDFium (pure-Rust crates only for codecs and encryption). Cargo builds its `cota_arena` example from the tag pinned in `medir/arena.py`. Draws with every core, inflates big Deflate streams in parallel and compiles Type 4 PostScript functions to a SIMD VM.\n"
+        + "- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: homegrown engine in C++23 (MIT), with no MuPDF or PDFium and zero dependencies, which CMake downloads and builds from its repository, at the version pinned in its adapter; it is built with each architecture's options (AVX2 on x86-64, `-mcpu=apple-m1` on Apple Silicon). It decompresses, parses and draws with all cores, with the same image whatever their number, and compiles PostScript (type 4) functions into a register program with vector integer arithmetic where range analysis allows it.\n"
         + "- **ASSCII** (by [@LarryWalters_](https://x.com/LarryWalters_)): a joke reader in C, on top of MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interprets the page and a custom device turns it into 80 × 40 ASCII characters with two ANSI 256 colors each; it never rasterizes it. For the arena, each character is drawn with its 8 × 8 glyph and blown up to 1000 px, so every one of its tests comes out N/A: it's ASCII art, not an image of the page.\n",
     },
 

@@ -242,6 +242,7 @@
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
       kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
+      parrocha: 'C++23 自研引擎，零依赖',
     },
 
     metodo: {
@@ -277,6 +278,7 @@
         '- **[goPDF](https://github.com/antooro/goPDF)**：纯 Go 自研引擎，不用 cgo，不用 MuPDF 也不用 PDFium，解析器、Deflate 和按覆盖面积的光栅器都是自己的（唯一的依赖是 Go 作者们出品的 `golang.org/x/image`，用来读字体）。按 `medir/arena.py` 里锁定的标签克隆，用 `go build` 编译；它的 `gopdf` 命令本身就是适配器。大的 Deflate 流多核解压，按条带多核渲染，还把逐像素求值的 PostScript 函数（Type 4）编译成 ARM64 机器码。',
         '- **[reader-core](https://github.com/caviri/reader-core)**（[网页演示](https://caviri.github.io/reader-core/)）：纯 Rust 引擎（AGPL-3.0，`#![forbid(unsafe_code)]`），构建在 Hayro 和多线程 Vello CPU 之上，不用 MuPDF 也不用 PDFium。Cargo 按 `medir/arena.py` 里钉死的标签从它的仓库下载并编译；它的 `reader-core` 二进制本身就是适配器。大的 Flate 流和图像按条带解压，递归图案和着色用上所有核心。',
         '- **[Cota PDF](https://github.com/robexe7/cotapdf)**（作者 [@Robexe_](https://x.com/Robexe_)）：PDF 阅读器兼编辑器，Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium（只在编解码和加密上用了纯 Rust 的 crate）。Cargo 从 `medir/arena.py` 里钉死的标签编译它的 `cota_arena` 示例。所有核心一起画，大 Deflate 流并行解压，PostScript 4 型函数编译成 SIMD 虚拟机。',
+        '- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**：C++23 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 CMake 按其适配器里锁定的版本从它的仓库下载并编译；按各架构的选项编译（x86-64 上用 AVX2，Apple Silicon 上用 `-mcpu=apple-m1`）。解压、解析和绘制都用上全部核心，无论核心多少，画出的图都一样；并在范围分析允许时，把 PostScript（类型 4）函数编译成使用向量整数运算的寄存器程序。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),
