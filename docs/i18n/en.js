@@ -241,6 +241,7 @@
       tinta: "minimalist Rust viewer on top of MuPDF",
       teseo: "homegrown engine in Rust, zero dependencies",
       gopdf: "homegrown engine in pure Go, no cgo",
+      "reader-core": "homegrown engine in Rust",
     },
 
     metodo: {
@@ -268,6 +269,7 @@
         + "- **[Tinta](https://github.com/ivanheral/tinta)**: minimalist viewer in Rust + egui on top of MuPDF, a single static executable. Cargo downloads and builds it from its repository, at the version pinned in `medir/arena.py`; its binary has the arena mode built in (`tinta --arena`), no separate adapter needed.\n"
         + "- **[Teseo](https://github.com/aintoniodev/teseo)** (by [@aintonio_dev](https://x.com/aintonio_dev)): homegrown engine in Rust (MIT), with no MuPDF or PDFium and zero dependencies, which Cargo downloads and builds from its repository, at the commit pinned in `medir/arena.py`; its `teseo` binary is the adapter. It draws with every core and, on macOS, splits the modular rounds of type 4 functions between the CPU and the GPU (Metal, the system one); without a GPU, it all runs on the CPU, with the same drawing.\n"
         + "- **[goPDF](https://github.com/antooro/goPDF)**: homegrown engine in pure Go, no cgo, no MuPDF or PDFium, with its own parser, Deflate and covered-area rasterizer (its only dependency is `golang.org/x/image`, from the Go authors, to read fonts). It is cloned at the tag pinned in `medir/arena.py` and built with `go build`; its `gopdf` command is the adapter. It decompresses large Deflate streams with every core, draws in strips with every core and compiles the PostScript (type 4) functions evaluated per pixel down to ARM64 code.\n"
+        + "- **[reader-core](https://github.com/caviri/reader-core)**: homegrown engine in Rust, no MuPDF or PDFium ([demo](https://caviri.github.io/reader-core/)). Cargo downloads and builds it from its repository, at the version pinned in `medir/arena.py`; its `reader-core` binary is already the adapter.\n"
         + "- **ASSCII** (by [@LarryWalters_](https://x.com/LarryWalters_)): a joke reader in C, on top of MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interprets the page and a custom device turns it into 80 × 40 ASCII characters with two ANSI 256 colors each; it never rasterizes it. For the arena, each character is drawn with its 8 × 8 glyph and blown up to 1000 px, so every one of its tests comes out N/A: it's ASCII art, not an image of the page.\n",
     },
 

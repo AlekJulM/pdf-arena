@@ -92,6 +92,8 @@ TESEO_COMMIT = '6773e16e54843fa5d739ca842e193e7acc59f264'
 TINTA_TAG = 'v0.2.0'
 # Etiqueta de goPDF que se compila (ver compilar), commit e27490a.
 GOPDF_TAG = 'v0.1.2'
+# Etiqueta de reader-core que se compila (ver compilar).
+READER_CORE_TAG = 'v0.1.0'
 
 
 def cargo_bin():
@@ -141,6 +143,7 @@ LECTORES = {
     'tinta': 'visor minimalista en Rust, sobre MuPDF',
     'teseo': 'motor propio en Rust, sin dependencias',
     'gopdf': 'motor propio en Go puro, sin cgo',
+    'reader-core': 'motor propio en Rust',
 }
 
 
@@ -162,6 +165,7 @@ AUTORES = {
     'tinta': 'ivanheral',
     'teseo': 'aintoniodev',
     'gopdf': 'antooro',
+    'reader-core': 'caviri',
 }
 
 # De dónde sale el motor de cada lector: la web enlaza su nombre ahí. Los que viven en este repositorio, a su carpeta;
@@ -193,6 +197,7 @@ REPOS = {
     'tinta': 'https://github.com/ivanheral/tinta',
     'teseo': 'https://github.com/aintoniodev/teseo',
     'gopdf': 'https://github.com/antooro/goPDF',
+    'reader-core': 'https://github.com/caviri/reader-core',
 }
 
 
@@ -220,7 +225,7 @@ def comando(lector, fichero, prefijo, paginas):
     pags = [str(p) for p in paginas]
     if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
                   'kret-pdf-engine', 'boquitapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo', 'darkline',
-                  'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf'):
+                  'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf', 'reader-core'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'tinta':
@@ -415,6 +420,16 @@ def compilar(_args):
             '--git', 'https://github.com/ivanheral/tinta.git', '--tag', TINTA_TAG,
             '--locked', '--force', '--root', dir_tinta, 'tinta']) + ' && ' + ' '.join(
             shlex.quote(x) for x in ['cp', os.path.join(dir_tinta, 'bin', 'tinta'), os.path.join(BIN, 'tinta')])]))
+        # reader-core: motor propio en Rust; Cargo lo descarga en la etiqueta fijada aquí y su binario
+        # `reader-core` ya es el adaptador.
+        dir_reader_core = os.path.join(LECT, 'reader-core')
+        trabajos.append(('reader-core', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
+            'env', f'CARGO_HOME={os.path.join(LECT, "rust", "cargo")}',
+            f'RUSTC={os.path.join(os.path.dirname(cargo), "rustc")}', cargo, 'install',
+            '--git', 'https://github.com/caviri/reader-core.git', '--tag', READER_CORE_TAG,
+            '--locked', '--force', '--root', dir_reader_core, '--bin', 'reader-core', 'reader-core']) + ' && ' + ' '.join(
+            shlex.quote(x) for x in ['cp', os.path.join(dir_reader_core, 'bin', 'reader-core'),
+                                     os.path.join(BIN, 'reader-core')])]))
     go = go_bin()
     if go:
         # goPDF: motor en Go puro (sin cgo). Se clona en la etiqueta fijada y su orden cmd/gopdf ya es el
@@ -704,6 +719,7 @@ TEXTO_LECTORES = """\
 - **[Tinta](https://github.com/ivanheral/tinta)**: visor minimalista en Rust + egui sobre MuPDF, un solo ejecutable estático. Cargo lo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`; su binario trae el modo arena integrado (`tinta --arena`), sin adaptador aparte.
 - **[Teseo](https://github.com/aintoniodev/teseo)** (de [@aintonio_dev](https://x.com/aintonio_dev)): motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en el commit fijado en `medir/arena.py`; su binario `teseo` ya es el adaptador. Dibuja con todos los núcleos y, en macOS, reparte las rondas modulares de las funciones tipo 4 entre la CPU y la GPU (Metal, el del sistema); sin GPU, todo en la CPU, con el mismo dibujo.
 - **[goPDF](https://github.com/antooro/goPDF)**: motor propio en Go puro, sin cgo, sin MuPDF ni PDFium, con su propio analizador, Deflate y rasterizador por área cubierta (la única dependencia es `golang.org/x/image`, de los autores de Go, para leer fuentes). Se clona en la etiqueta fijada en `medir/arena.py` y se compila con `go build`; su orden `gopdf` ya es el adaptador. Descomprime los flujos Deflate grandes con todos los núcleos, dibuja por franjas con todos los núcleos y compila a código ARM64 las funciones PostScript (tipo 4) que se evalúan por píxel.
+- **[reader-core](https://github.com/caviri/reader-core)**: motor propio en Rust, sin MuPDF ni PDFium ([demo](https://caviri.github.io/reader-core/)). Cargo lo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`; su binario `reader-core` ya es el adaptador.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 
