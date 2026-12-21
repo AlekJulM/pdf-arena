@@ -1,6 +1,6 @@
-// Textos de la interfaz en español, el idioma original de la web. en.js y zh.js tienen las mismas claves en `ui`
-// y, además, en `datos`, las traducciones de lo que generan los arneses (que sale en español). Una clave que falte
-// en una traducción se enseña en español.
+// Textos de la interfaz en español, el idioma original de la web. Las traducciones (en.js, zh.js, pt.js, fr.js,
+// de.js, it.js, ru.js) tienen las mismas claves en `ui` y, además, en `datos`, las traducciones de lo que generan
+// los arneses (que sale en español). Una clave que falte en una traducción se enseña en español.
 (window.ARENA_I18N = window.ARENA_I18N || {}).es = {
   nombre: 'Español',
   corto: 'ES',

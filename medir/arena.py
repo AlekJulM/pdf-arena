@@ -1054,9 +1054,10 @@ def miniatura(origen, destino, Image):
     return destino
 
 
-# La web en tres idiomas, cada uno en su carpeta (para los buscadores, cada idioma tiene su propia dirección y su
+# La web en varios idiomas, cada uno en su carpeta (para los buscadores, cada idioma tiene su propia dirección y su
 # cabecera ya escrita en el HTML). Los textos de la interfaz están en docs/i18n/; aquí, solo lo que va en el HTML.
 # El título y la descripción son los lemas que eligió el mantenedor (el doble sentido de «medirse» es a propósito).
+# Los tres primeros (sin «menu») salen como botones en el selector; los que llevan 'menu': True, en un desplegable.
 PAGINAS = {
     'es': {'carpeta': '', 'html': 'es', 'og_locale': 'es_ES', 'corto': 'ES',
            'titulo': 'Aquí hemos venido a medirnos los lectores',
@@ -1070,12 +1071,32 @@ PAGINAS = {
            'titulo': '我们是来比谁的阅读器更大的',
            'descripcion': '我们在寻找世界上最好的 PDF 阅读器',
            'noscript': '本页面需要 JavaScript 才能显示结果。'},
+    'pt': {'carpeta': 'pt/', 'html': 'pt', 'og_locale': 'pt_PT', 'corto': 'PT', 'menu': True,
+           'titulo': 'Viemos aqui para ver quem tem o leitor maior',
+           'descripcion': 'Andamos à procura do melhor leitor de PDF do mundo',
+           'noscript': 'Esta página precisa de JavaScript para mostrar os resultados.'},
+    'fr': {'carpeta': 'fr/', 'html': 'fr', 'og_locale': 'fr_FR', 'corto': 'FR', 'menu': True,
+           'titulo': 'On est venus comparer la taille de nos lecteurs',
+           'descripcion': 'On cherche le meilleur lecteur de PDF du monde',
+           'noscript': 'Cette page a besoin de JavaScript pour afficher les résultats.'},
+    'de': {'carpeta': 'de/', 'html': 'de', 'og_locale': 'de_DE', 'corto': 'DE', 'menu': True,
+           'titulo': 'Wir sind hier, um zu sehen, wessen Reader größer ist',
+           'descripcion': 'Wir suchen den besten PDF-Reader der Welt',
+           'noscript': 'Diese Seite braucht JavaScript, um die Ergebnisse anzuzeigen.'},
+    'it': {'carpeta': 'it/', 'html': 'it', 'og_locale': 'it_IT', 'corto': 'IT', 'menu': True,
+           'titulo': "Siamo qui per vedere chi ce l'ha… il lettore più grande",
+           'descripcion': 'Stiamo cercando il miglior lettore di PDF del mondo',
+           'noscript': 'Questa pagina ha bisogno di JavaScript per mostrare i risultati.'},
+    'ru': {'carpeta': 'ru/', 'html': 'ru', 'og_locale': 'ru_RU', 'corto': 'RU', 'menu': True,
+           'titulo': 'Мы пришли сюда померяться читалками',
+           'descripcion': 'Мы ищем лучшую в мире программу для чтения PDF',
+           'noscript': 'Чтобы показать результаты, этой странице нужен JavaScript.'},
 }
-IDIOMA_POR_DEFECTO = 'en'  # hreflang x-default: para quien no lea ninguno de los tres
+IDIOMA_POR_DEFECTO = 'en'  # hreflang x-default: para quien no lea ninguno de los idiomas
 
 
 def paginas(_args=None):
-    """docs/index.html, docs/en/index.html y docs/zh/index.html desde medir/plantilla_web.html, más el sitemap."""
+    """Una index.html por idioma (la raíz en español, el resto en su carpeta) desde la plantilla, más el sitemap."""
     from string import Template
     plantilla = Template(open(os.path.join(MEDIR, 'plantilla_web.html'), encoding='utf-8').read())
     url = lambda k: WEB + PAGINAS[k]['carpeta']
@@ -1083,14 +1104,22 @@ def paginas(_args=None):
                              + [f'<link rel="alternate" hreflang="x-default" href="{url(IDIOMA_POR_DEFECTO)}">'])
     for k, v in PAGINAS.items():
         base = '../' * v['carpeta'].count('/')
-        idiomas = ''.join(
-            f'<a href="{base}{o["carpeta"]}" hreflang="{o["html"]}" lang="{o["html"]}"'
-            + (' aria-current="true"' if o is v else '') + f'>{html.escape(o["corto"])}</a>'
-            for o in PAGINAS.values())
+        enlace = lambda o: (f'<a href="{base}{o["carpeta"]}" hreflang="{o["html"]}" lang="{o["html"]}"'
+                            + (' aria-current="true"' if o is v else '') + f'>{html.escape(o["corto"])}</a>')
+        # Los idiomas sin «menu» salen como botones; los demás, en un desplegable <details> (funciona sin JS).
+        botones = ''.join(enlace(o) for o in PAGINAS.values() if not o.get('menu'))
+        extra = [o for o in PAGINAS.values() if o.get('menu')]
+        if extra:
+            activo = bool(v.get('menu'))
+            etiqueta = html.escape(v['corto']) if activo else '＋'
+            botones += (f'<details class="idiomas-mas"{" data-activo" if activo else ""}>'
+                        f'<summary aria-label="Más idiomas · More languages">{etiqueta}</summary>'
+                        f'<div class="idiomas-pop">{"".join(enlace(o) for o in extra)}</div></details>')
+        scripts = ''.join(f'<script src="{base}i18n/{o}.js"></script>\n' for o in PAGINAS)
         texto = plantilla.substitute(
             idioma=k, html=v['html'], base=base, url=url(k), alternativas=alternativas, og_locale=v['og_locale'],
             titulo=html.escape(v['titulo']), descripcion=html.escape(v['descripcion']),
-            noscript=html.escape(v['noscript']), idiomas=idiomas)
+            noscript=html.escape(v['noscript']), idiomas=botones, i18n=scripts.rstrip('\n'))
         os.makedirs(os.path.join(DOCS, v['carpeta']), exist_ok=True)
         with open(os.path.join(DOCS, v['carpeta'], 'index.html'), 'w', encoding='utf-8') as f:
             f.write(texto)

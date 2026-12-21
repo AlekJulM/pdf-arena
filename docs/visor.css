@@ -63,11 +63,23 @@ aside {
 
 .marca { display: block; font-size: 20px; font-weight: 700; color: var(--texto); letter-spacing: -0.01em; }
 .marca:hover { text-decoration: none; }
-.idiomas { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--linea-fuerte); border-radius: 6px; overflow: hidden; }
+.idiomas { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--linea-fuerte); border-radius: 6px; }
+.idiomas > a:first-child { border-radius: 6px 0 0 6px; }
+.idiomas-mas:last-child > summary { border-radius: 0 6px 6px 0; }
 .idiomas a { padding: 1px 9px; color: var(--texto); border-right: 1px solid var(--linea-fuerte); font-size: 12.5px; }
 .idiomas a:last-child { border-right: 0; }
 .idiomas a:hover { background: var(--linea); text-decoration: none; }
 .idiomas a[aria-current] { background: var(--acento); color: #fff; }
+/* Desplegable con los idiomas de más (pt, fr, de, it, ru): funciona sin JS con <details>. */
+.idiomas-mas { position: relative; display: inline-flex; }
+.idiomas-mas > summary { padding: 1px 9px; font-size: 12.5px; line-height: inherit; color: var(--texto); cursor: pointer; user-select: none; list-style: none; }
+.idiomas-mas > summary::-webkit-details-marker { display: none; }
+.idiomas-mas > summary::marker { content: ''; }
+.idiomas-mas > summary:hover { background: var(--linea); }
+.idiomas-mas[data-activo] > summary { background: var(--acento); color: #fff; }
+.idiomas-pop { position: absolute; top: calc(100% + 3px); right: 0; z-index: 30; display: flex; flex-direction: column; background: var(--fondo); border: 1px solid var(--linea-fuerte); border-radius: 6px; overflow: hidden; box-shadow: var(--sombra); }
+.idiomas-pop a { padding: 4px 14px; border-right: 0; border-bottom: 1px solid var(--linea-fuerte); white-space: nowrap; }
+.idiomas-pop a:last-child { border-bottom: 0; }
 .ronda { margin: 4px 0 18px; font-size: 12.5px; color: var(--suave); }
 
 nav a, nav .grupo { display: block; padding: 4px 10px; border-radius: 6px; }

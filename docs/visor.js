@@ -1,5 +1,5 @@
 // Visor de resultados de la arena. Los datos están en datos.js (los genera `python3 medir/arena.py web`) y los textos
-// de la interfaz, en i18n/<idioma>.js (es.js es el original; en.js y zh.js, las traducciones, con las mismas claves).
+// de la interfaz, en i18n/<idioma>.js (es.js es el original; las demás, traducciones con las mismas claves).
 'use strict';
 
 const A = window.ARENA;
@@ -914,7 +914,7 @@ function enlacesIdioma() {
   });
 }
 
-// Si el navegador está en otro de los tres idiomas y no se ha elegido nunca, se ofrece esa página (en su idioma).
+// Si el navegador está en otro de los idiomas disponibles y no se ha elegido nunca, se ofrece esa página (en su idioma).
 function sugerencia() {
   let elegido = null;
   try { elegido = localStorage.getItem(CLAVE_IDIOMA); } catch (_) { return ''; }

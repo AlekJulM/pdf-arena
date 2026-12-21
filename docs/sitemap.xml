@@ -5,17 +5,87 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
   </url>
   <url>
     <loc>https://pdf-arena.com/en/</loc>
     <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
   </url>
   <url>
     <loc>https://pdf-arena.com/zh/</loc>
     <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
+  </url>
+  <url>
+    <loc>https://pdf-arena.com/pt/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
+  </url>
+  <url>
+    <loc>https://pdf-arena.com/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
+  </url>
+  <url>
+    <loc>https://pdf-arena.com/de/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
+  </url>
+  <url>
+    <loc>https://pdf-arena.com/it/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
+  </url>
+  <url>
+    <loc>https://pdf-arena.com/ru/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://pdf-arena.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf-arena.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pdf-arena.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://pdf-arena.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pdf-arena.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://pdf-arena.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://pdf-arena.com/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://pdf-arena.com/ru/"/>
   </url>
 </urlset>
