@@ -753,7 +753,7 @@ static void prueba_curva_recta_y_guion(void) {
     Grabador g;
     memset(&g, 0, sizeof g);
     // Bézier rectas con c, v e y colapsan a SEG_LINEA.
-    int r = ejecuta(&g, "0 0 m 0 0 10 0 10 0 c 20 0 20 10 v 20 20 30 20 y S", NULL);
+    int r = ejecuta(&g, "0 0 m 0 0 10 0 10 0 c 15 0 20 0 v 25 0 30 0 y S", NULL);
     comprueba(&g, r == A_OK, "curva recta: estado");
     comprueba(&g, g.n_segmentos == 4, "curva recta: cuatro segmentos");
     comprueba(&g, g.segmentos[1].tipo == SEG_LINEA &&
