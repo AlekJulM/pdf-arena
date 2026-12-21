@@ -213,6 +213,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Rust",
    "autor": "caviri",
    "emoji": null
+  },
+  {
+   "id": "cotapdf",
+   "nombre": "Cota PDF 0.1.9",
+   "nota": "motor propio en Rust, sin MuPDF ni PDFium",
+   "autor": "robexe7",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -782,6 +789,28 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 52.09,
    "zoom1000": 4.42,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "cotapdf": {
+   "inter": 0.7865,
+   "ms": {
+    "scroll": 1.88,
+    "salto": 2.45,
+    "zoom": 16.64,
+    "gigante": 7546.92
+   },
+   "notas": {
+    "scroll": 1.0,
+    "salto": 1.0,
+    "zoom": 0.9704,
+    "gigante": 0.1756
+   },
+   "abrir": 5.57,
+   "zoom1000": 2.96,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

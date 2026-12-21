@@ -458,6 +458,20 @@ def type3_anidado(niveles=12):
     return ensamblar(o, 1)
 
 
+def contenidos_miles(n=300000):
+    """PDF válido: el /Contents de la página es un array de 300.000 streams pequeños (cada uno pinta una
+    franja de un degradado). Quien descomprime los streams de /Contents con un hilo del sistema por stream,
+    sin tope, crea 300.000 hilos, uno tras otro, y solo crearlos ya pasa del límite (Cota PDF 0.1.9,
+    render/content.rs: `page_contents` hace un `spawn` por stream dentro de `thread::scope`; con 100.000
+    tarda 37 s, y MuPDF, 0,7). MuPDF, PDFium, Teseo y PDFinitivo lo dibujan en 0,2-2,4 s; kret, en 13."""
+    o = pagina_simple(b"")
+    refs = b" ".join(b"%d 0 R" % (4 + k) for k in range(n))
+    o[3] = (b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /Resources << >> /Contents [%s] >>" % refs)
+    for k in range(n):
+        o[4 + k] = flujo(b"%.4f 0.3 0.6 rg 0 %.4f 500 0.005 re f" % (k / n, 500 * k / n))
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -483,6 +497,7 @@ CASOS = {
     "longitud_propia":    ("estructura",   "El /Length de un stream apunta a su propio objeto (recursión; goPDF).", longitud_propia),
     "xref_negativa":      ("estructura",   "Subsección de la xref clásica que empieza en el objeto -1 (índice negativo; goPDF).", xref_negativa),
     "type3_anidado":      ("fuente",       "Texto Type3 dentro de 12 Form XObjects anidados (pila de marcos reubicada; Anacleto).", type3_anidado),
+    "contenidos_miles":   ("interprete",   "/Contents con 300.000 streams pequeños (un hilo por stream, sin tope; Cota).", contenidos_miles),
 }
 
 

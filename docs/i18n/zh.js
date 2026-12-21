@@ -240,6 +240,7 @@
       teseo: 'Rust 自研引擎，零依赖',
       gopdf: '纯 Go 自研引擎，不用 cgo',
       'reader-core': 'Rust 自研引擎',
+      cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
     },
 
     metodo: {
@@ -273,6 +274,7 @@
         '- **[Teseo](https://github.com/aintoniodev/teseo)**（作者 [@aintonio_dev](https://x.com/aintonio_dev)）：Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的 commit；它的二进制 `teseo` 本身就是适配器。多核渲染，在 macOS 上还会把 Type 4 函数的模运算轮次分给 CPU 和 GPU（Metal，系统自带的那个）；没有 GPU 就全在 CPU 上算，画面一模一样。',
         '- **[goPDF](https://github.com/antooro/goPDF)**：纯 Go 自研引擎，不用 cgo，不用 MuPDF 也不用 PDFium，解析器、Deflate 和按覆盖面积的光栅器都是自己的（唯一的依赖是 Go 作者们出品的 `golang.org/x/image`，用来读字体）。按 `medir/arena.py` 里锁定的标签克隆，用 `go build` 编译；它的 `gopdf` 命令本身就是适配器。大的 Deflate 流多核解压，按条带多核渲染，还把逐像素求值的 PostScript 函数（Type 4）编译成 ARM64 机器码。',
         '- **[reader-core](https://github.com/caviri/reader-core)**：Rust 自研引擎，不用 MuPDF 也不用 PDFium（[演示](https://caviri.github.io/reader-core/)）。Cargo 按 `medir/arena.py` 里钉死的版本从它的仓库下载并编译；它的 `reader-core` 二进制本身就是适配器。',
+        '- **[Cota PDF](https://github.com/robexe7/cotapdf)**（作者 [@Robexe_](https://x.com/Robexe_)）：PDF 阅读器兼编辑器，Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium（只在编解码和加密上用了纯 Rust 的 crate）。Cargo 从 `medir/arena.py` 里钉死的标签编译它的 `cota_arena` 示例。所有核心一起画，大 Deflate 流并行解压，PostScript 4 型函数编译成 SIMD 虚拟机。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),
@@ -302,6 +304,7 @@
       'El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 50,7)': '图案只有一半大：它把画方框时的 CTM 套到了图案上，而图案根本不受 CTM 影响（平均差异 50.7）',
       'El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 62,8)': '图案只有一半大：它把画方框时的 CTM 套到了图案上，而图案根本不受 CTM 影响（平均差异 62.8）',
       'No abre el PDF: su lector no admite un comentario entre el número de generación y la R de una referencia (3 0 %… R), que la especificación trata como un espacio': '连 PDF 都打不开：引用的代数号和 R 之间夹了个注释（3 0 %… R），它的解析器就噎住了，可规范说注释就当一个空格',
+      'Franjas verticales y formas que no existen donde se componen las dos mallas (la de encima lleva BM Hue y la de debajo como SMask): un 10 % de los píxeles se aleja más de 30 (diferencia media 14,7 de MuPDF y 14,0 de kret; los demás, unos 3)': '两层网格合成的地方（上层用 BM Hue，下层当它的 SMask）冒出竖条纹和根本不存在的形状：10% 的像素差值超过 30（和 MuPDF 平均差 14.7，和 kret 差 14.0；其他人大约 3）',
       'El patrón no sale: la zona que llena es de un solo color y solo se ven las piezas lisas de encima': '图案压根没出来：它该铺满的那块只有一种颜色，只看得到上面那几块纯色',
       'La imagen no sale: la zona que ocupa es de un solo color y solo se ven el fondo y las piezas lisas': '图像压根没出来：它该占的那块只有一种颜色，只看得到背景和那几块纯色',
       'No aplica bien la /Matrix del sombreado cuando lleva traslación (o su /Domain empieza en negativo): con un degradado de prueba así, difiere 71 de MuPDF. Sale de un solo color': '着色的 /Matrix 带平移（或 /Domain 从负数开始）时处理不对：拿这样的测试渐变一试，与 MuPDF 差 71。结果是一整片纯色',
@@ -364,15 +367,17 @@
       longitud_propia: 'stream 的 /Length 指向它自己所在的对象（递归；goPDF）。',
       xref_negativa: '经典 xref 的子段从对象 -1 开始（负索引；goPDF）。',
       type3_anidado: '嵌在 12 层 Form XObject 里的 Type3 文本（帧栈被重新分配；Anacleto）。',
+      contenidos_miles: '/Contents 里塞了 30 万个小流（每个流一个线程，没有上限；Cota）。',
     },
 
     notasEst: {
       asscii: '测试结果：扛住 14 个用例（洋葱报 “clip/group nesting limit”）。分配器上限 512 MiB。审查时记录在案：pages.c 会改写 MuPDF 的内部结构（fwd_page_map、map_page_count）来遍历超过 8192 页的页面树，在 1.28.7 下没问题，换个版本就危险了。',
-      pdfjs: '测试结果：遇到解压炸弹（bomba_flate）、20 万个嵌套裁剪（clip_hondo），以及 4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）时卡死。',
+      pdfjs: '测试结果：遇到解压炸弹（bomba_flate）、20 万个嵌套裁剪（clip_hondo），4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q），以及 30 万个流的 /Contents（contenidos_miles）时卡死。',
       poppler: '测试结果：4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）把内存吃光：每个 q 都把整个图形状态（虚线也算在内）复制一遍，嵌套还没有上限。',
       xpdf: '测试结果：4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）把内存吃光：每个 q 都把整个图形状态（虚线也算在内）复制一遍，嵌套还没有上限。',
       laminapdf: '测试结果：遇到解压炸弹（bomba_flate）卡死，因为它把整个流存下来，而不是边读边处理；遇到有几百万个 `{` 的 CMap 会崩（SIGSEGV；ASan：cmap.cpp:24 栈溢出），因为词法分析器每个花括号递归一次（定向用例 cmap_enorme）；在 UBSan 下，xref 的 /Index 求和溢出会在 document.cpp:521 触发 UB（indice_signo）。审查时记录在案：objectAt 中的无限递归（只能经由签名触发）、Brotli 没有膨胀上限，以及在 macOS 上用 mmap(MAP_FIXED) 重新映射文件却不检查结果；lp_view 里有线程竞争（竞技场没用到）。只应该用它打开竞技场的 PDF。',
-      'kret-pdf-engine': '测试结果：黑盒下扛住全部 24 个用例。审查时记录在案：xref stream 的 /Index 若 first+cnt 之和溢出 int64，就能绕过 >INT_MAX 防护，导致越界写 xref 数组（定向用例 indice_signo；在 ASan/UBSan 下会在有符号溢出处中止，bp_pdf.c:1829；release 版则悄无声息地过去）；以及在 x86-64 上，带无穷大 cm 的 re 会出现 (int)NaN。v0.1.0 的 /Width>16 MiB 问题已经加固。只应该用它打开竞技场的 PDF。',
+      'kret-pdf-engine': '测试结果：黑盒下除了 /Contents 里的 30 万个流（contenidos_miles）全都扛住，那一项卡死：每个流的开销跟页面大小成正比（1000 px 下 0.46 ms，300 px 下 0.04 ms），算下来要 140 秒左右。审查时记录在案：xref stream 的 /Index 若 first+cnt 之和溢出 int64，就能绕过 >INT_MAX 防护，导致越界写 xref 数组（定向用例 indice_signo；在 ASan/UBSan 下会在有符号溢出处中止，bp_pdf.c:1829；release 版则悄无声息地过去）；以及在 x86-64 上，带无穷大 cm 的 re 会出现 (int)NaN。v0.1.0 的 /Width>16 MiB 问题已经加固。只应该用它打开竞技场的 PDF。',
+      cotapdf: '测试结果：遇到塞了 30 万个小流的 /Contents（contenidos_miles，专门冲它来的用例）卡死：它给 /Contents 的每个流开一个系统线程去解压，没有上限（render/content.rs: page_contents）。审查时记录在案的都只是 DoS：CCITT 行数没上限、Inflate 预算检查太晚、拼接函数指数爆炸、2 GB 的 PNG 预测器、JBIG2 每像素一个字节，以及 object stream 里的溢出 panic。',
       boquitapdf: '测试结果：v2.0.0（PR #30）在 ASan/UBSan 下干净利落地扛住全部 24 个用例和 fuzzing（150/150），却栽在一个合法的怪兽——网格——上（SIGSEGV）：在 macOS 用 zlib 的并行 Inflate 里关闭 “Two-Probe” 探测时，它释放了这一波所有分块的 tp_p1（pgb_deflate.c:2817-2824），而下一阶段（resolve_chunk_task，:2244/:2290）照读不误：tp_repair_prefix_inplace 中读了空指针（在 ASan+UBSan 下，更早就在 decode_speculative_chunk 触发指针溢出，:1992）。审查时记录在案（只有专门定制的恶意 PDF 才能触发，不在语料库里）：INDEX 的偏移不满足单调且 ≤ last_off 时 CFF 解析器越界读（cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict，需要恶意 FontFile3）；/VerticesPerRow 没有上限的类型 5 网格，以及 malloc/realloc 不检查 NULL（DoS）；IDCT 表初始化存在竞争（jpeg_idct8x8）；在没有结束符的 Type1 缓冲区上调用 strtod（/FontMatrix）；CTM 含 NaN 时 try_fast_subpixel_fill 里的 (int)NaN；以及 PostScript 解释器里的那些：tpool[18] 和 reg[64] 在栈深很浅时就溢出，eval_prefix_to_pc 无限制地重复栈（tmp[32]/stk[128]），xref 同时跟随 /XRefStm 和 /Prev、深度 32，以及 sim_epilogue_deps 中的无限递归。',
       quijote: '测试结果：扛住全部 24 个结构类用例。在 UBSan 下，fuzzing 揭出解析数字时的 UB：xref_tabla 把 -1 转成 unsigned long long（fichero.c:665），leer_objeto 把 1e12 转成 int（objetos.c:280）。',
       churro: '测试结果：遇到页面树成环（arbol_ciclo）和指向自身对象的 /Length（longitud_propia）时卡死。以前用 SIGTERM 掐掉它时，pcntl_fork 出来的进程还活着；现在适配器一结束，竞技场就把整个进程组一锅端。',
