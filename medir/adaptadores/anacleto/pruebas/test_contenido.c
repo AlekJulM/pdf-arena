@@ -732,12 +732,13 @@ static void prueba_patron(void) {
         comprueba(&g, g.ultimo_patron != NULL &&
                           pdf_tipo(g.ultimo_patron) == PDF_STREAM,
                   "patron: llega el objeto del patrón");
-        // /Matrix [1 0 0 1 10 20] compuesta con la CTM escala 2: {2 0 0 2 20 40}.
-        comprueba(&g, cerca(g.ultima_matriz_patron.a, 2) &&
-                          cerca(g.ultima_matriz_patron.d, 2) &&
-                          cerca(g.ultima_matriz_patron.e, 20) &&
-                          cerca(g.ultima_matriz_patron.f, 40),
-                  "patron: matriz del diccionario por la CTM");
+        // ISO 32000-1 §8.7.2: /Matrix [1 0 0 1 10 20] no se multiplica por la
+        // CTM vigente (escala 2), sino por la CTM inicial del marco (identidad).
+        comprueba(&g, cerca(g.ultima_matriz_patron.a, 1) &&
+                          cerca(g.ultima_matriz_patron.d, 1) &&
+                          cerca(g.ultima_matriz_patron.e, 10) &&
+                          cerca(g.ultima_matriz_patron.f, 20),
+                  "patron: matriz del diccionario por la CTM inicial del marco");
         comprueba(&g, g.ultimo_sin_color == 1, "patron: el segundo es no coloreado");
         comprueba(&g, cerca(g.ultimo_color_base.r, 0) &&
                           cerca(g.ultimo_color_base.g, 1) &&
@@ -746,6 +747,31 @@ static void prueba_patron(void) {
         pdf_pagina_libre(pagina);
     }
     pdf_cerrar(doc);
+}
+
+static void prueba_curva_recta_y_guion(void) {
+    Grabador g;
+    memset(&g, 0, sizeof g);
+    // Bézier rectas con c, v e y colapsan a SEG_LINEA.
+    int r = ejecuta(&g, "0 0 m 0 0 10 0 10 0 c 20 0 20 10 v 20 20 30 20 y S", NULL);
+    comprueba(&g, r == A_OK, "curva recta: estado");
+    comprueba(&g, g.n_segmentos == 4, "curva recta: cuatro segmentos");
+    comprueba(&g, g.segmentos[1].tipo == SEG_LINEA &&
+                      g.segmentos[2].tipo == SEG_LINEA &&
+                      g.segmentos[3].tipo == SEG_LINEA,
+              "curva recta: c/v/y colineales emiten SEG_LINEA");
+
+    // Una curva auténtica (cuarto de círculo) se conserva como SEG_CURVA.
+    memset(&g, 0, sizeof g);
+    r = ejecuta(&g, "0 0 m 0 5.5228 4.4772 10 10 10 c S", NULL);
+    comprueba(&g, r == A_OK && g.n_segmentos == 2 && g.segmentos[1].tipo == SEG_CURVA,
+              "curva real: se mantiene como SEG_CURVA");
+
+    // Guiones y recorte W n funcionan en secuencia y en el camino paralelo.
+    memset(&g, 0, sizeof g);
+    r = ejecuta(&g, "[3 2] 1 d 0 0 m 10 0 l S [] 0 d 0 0 10 10 re W n 0 0 5 5 re f", NULL);
+    comprueba(&g, r == A_OK && g.n_trazar == 1 && g.n_recortar == 1 && g.n_rellenar == 1,
+              "guion y recorte: ejecuta d, [] d y W n");
 }
 
 int main(void) {
@@ -774,6 +800,7 @@ int main(void) {
     prueba_vacia();
     prueba_extgstate_grupo();
     prueba_patron();
+    prueba_curva_recta_y_guion();
     printf("pruebas de contenido: %d fallos\n", fallos_totales);
     return fallos_totales ? 1 : 0;
 }
