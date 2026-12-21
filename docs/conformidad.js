@@ -515,8 +515,8 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "reader-core",
-   "nombre": "reader-core 0.1.0",
-   "nota": "motor propio en Rust",
+   "nombre": "reader-core 0.1.1",
+   "nota": "motor en Rust puro sobre Hayro y Vello CPU",
    "autor": "caviri",
    "emoji": null
   },
@@ -7961,11 +7961,11 @@ window.ARENA_CONFORMIDAD = {
    },
    "filtro_ccitt": {
     "clase": "bien",
-    "dif": 0.0,
+    "dif": 0.3,
     "medio": [
-     30,
-     160,
-     110
+     87,
+     145,
+     179
     ]
    },
    "filtro_dct": {
