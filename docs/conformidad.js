@@ -536,7 +536,7 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "parrocha",
-   "nombre": "parrocha 0.1.5",
+   "nombre": "parrocha 0.1.8",
    "nota": "motor propio en C++23, sin dependencias",
    "autor": "jesus-seijas-sp",
    "emoji": null
