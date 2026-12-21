@@ -3399,7 +3399,7 @@ static int inicio_numero(unsigned char c) {
 // (dígitos totales < 18) y terminador blanco, delimitador o fin. Si algo no
 // encaja (exponente, segundo punto, demasiados dígitos...), no consume nada y
 // devuelve 0: bucle() lo leerá con lee_numero() y hará lo mismo de siempre.
-static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *out) {
+static inline int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *out) {
     size_t pos = *pp;
     int neg = 0;
     if (pos < len) {
@@ -3409,8 +3409,8 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
     uint64_t mant = 0;
     int digitos = 0;
     while (pos < len && digitos < 15) {
-        unsigned d = datos[pos] - '0';
-        if (d > 9) break;
+        unsigned d = (unsigned)(datos[pos] - '0');
+        if (d > 9u) break;
         mant = mant * 10u + d;
         digitos++;
         pos++;
@@ -3418,10 +3418,12 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
     if (pos < len && datos[pos] == '.' && digitos < 15) {
         size_t q = pos + 1;
         uint64_t m = mant;
+        int max_f = 18 - digitos;
+        if (max_f > 9) max_f = 9;
         int frac_f = 0;
-        while (q < len && frac_f < 9 && digitos + frac_f < 18) {
-            unsigned d = datos[q] - '0';
-            if (d > 9) break;
+        while (q < len && frac_f < max_f) {
+            unsigned d = (unsigned)(datos[q] - '0');
+            if (d > 9u) break;
             m = m * 10u + d;
             frac_f++;
             q++;
@@ -4439,6 +4441,7 @@ enum {
     CR_CLIP,          // W
     CR_CLIP_PAR,      // W*
     CR_PUNTO_TRAZO,   // v[0], v[1]: x y m x y l S (subcamino de longitud cero)
+    CR_TRAMO_SERIE,   // v[0], v[1]: [bt_ini, bt_fin) ejecutado con bucle_hasta()
 };
 
 typedef struct {
@@ -4471,6 +4474,8 @@ typedef struct {
     const uint8_t *datos;     // flujo (solo lectura)
     const Instantanea *snap; // instantánea (solo lectura)
     size_t ini, fin;
+    size_t fin_op_end;       // fin del token operador si corte_local_usado == 1
+    int corte_local_usado;   // 1: fin viene de corte_local (verificar al caer a serie)
     int fallback;  // 1: el tramo se rehace con bucle()
     CmdRapido *cmds;
     size_t n_cmds, cap_cmds;
@@ -4723,6 +4728,183 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
     return fin;
 }
 
+// Búsqueda rápida O(1) de un fin de sentencia duro seguido de '\n' en
+// [objetivo, min(objetivo + 4096, tope)). Nunca garantiza el estado previo
+// (el bucle paralelo lo verifica por inducción en analiza_tramo o con
+// corte_seguro al caer a serie). Devuelve 0 si no encuentra candidato limpio.
+static size_t corte_local(const uint8_t *d, size_t objetivo, size_t tope,
+                          size_t *out_op_end) {
+    if (objetivo >= tope) return 0;
+    size_t lim = objetivo + 4096u;
+    if (lim < objetivo || lim > tope) lim = tope;
+    size_t lin_ini = objetivo;
+    for (size_t i = objetivo; i < lim; i++) {
+        if (d[i] != '\n') continue;
+        size_t end = i;
+        while (end > lin_ini &&
+               (d[end - 1] == ' ' || d[end - 1] == '\t' || d[end - 1] == '\r'))
+            end--;
+        size_t tok_ini = end;
+        while (tok_ini > lin_ini && !ES_ESPACIO[d[tok_ini - 1]] &&
+               !es_delimitador(d[tok_ini - 1]))
+            tok_ini--;
+        if (end > tok_ini &&
+            (tok_ini > objetivo ||
+             (tok_ini == objetivo &&
+              (objetivo == 0 || ES_ESPACIO[d[objetivo - 1]] ||
+               (es_delimitador(d[objetivo - 1]) && d[objetivo - 1] != '/'))))) {
+            size_t len = end - tok_ini;
+            const uint8_t *t = d + tok_ini;
+            int duro = 0;
+            int es_et = 0;
+            if (len == 1)
+                duro = (t[0] == 'f' || t[0] == 'F' || t[0] == 'S' ||
+                        t[0] == 's' || t[0] == 'n' || t[0] == 'Q' ||
+                        t[0] == 'h');
+            else if (len == 2) {
+                duro = (t[0] == 'f' && t[1] == '*');
+                es_et = (t[0] == 'E' && t[1] == 'T');
+            }
+            if (duro) {
+                int limpia = 1;
+                for (size_t j = lin_ini; j < tok_ini; j++) {
+                    unsigned char ch = d[j];
+                    if (ch == '(' || ch == ')' || ch == '<' || ch == '>' ||
+                        ch == '%' || ch == '\\' || ch == '/' || ch == '[' ||
+                        ch == ']') {
+                        limpia = 0;
+                        break;
+                    }
+                }
+                if (limpia) {
+                    if (out_op_end) *out_op_end = end;
+                    return i + 1;
+                }
+            } else if (es_et) {
+                // Un cierre BT..ET aislado en su línea también es frontera segura
+                // si paréntesis/corchetes/hex están equilibrados y no hay '%'.
+                int p_par = 0, p_cor = 0, en_cad = 0, esc = 0, en_hex = 0, ok_et = 1;
+                size_t scan_ini = lin_ini;
+                int vio_bt = 0;
+                for (size_t j = scan_ini; j < tok_ini; j++) {
+                    unsigned char ch = d[j];
+                    if (en_cad) {
+                        if (esc) esc = 0;
+                        else if (ch == '\\') esc = 1;
+                        else if (ch == '(') p_par++;
+                        else if (ch == ')' && --p_par <= 0) en_cad = 0;
+                        continue;
+                    }
+                    if (en_hex) {
+                        if (ch == '>') en_hex = 0;
+                        continue;
+                    }
+                    if (ch == '%') { ok_et = 0; break; }
+                    if (ch == '(') { en_cad = 1; p_par = 1; continue; }
+                    if (ch == ')') { ok_et = 0; break; }
+                    if (ch == '<') {
+                        if (j + 1 < tok_ini && d[j + 1] == '<') { ok_et = 0; break; }
+                        en_hex = 1;
+                        continue;
+                    }
+                    if (ch == '>') { ok_et = 0; break; }
+                    if (ch == '[') { p_cor++; continue; }
+                    if (ch == ']') { if (--p_cor < 0) { ok_et = 0; break; } continue; }
+                    if (ch == 'B' && j + 1 < tok_ini && d[j + 1] == 'T' &&
+                        (j == scan_ini || ES_ESPACIO[d[j - 1]] ||
+                         es_delimitador(d[j - 1])) &&
+                        (j + 2 >= tok_ini || ES_ESPACIO[d[j + 2]] ||
+                         (es_delimitador(d[j + 2]) && d[j + 2] != '/')))
+                        vio_bt = 1;
+                }
+                if (ok_et && !en_cad && !en_hex && p_cor == 0 && vio_bt) {
+                    if (out_op_end) *out_op_end = end;
+                    return i + 1;
+                }
+            }
+        }
+        lin_ini = i + 1;
+    }
+    return 0;
+}
+
+// Localiza el final de un bloque BT..ET aislado (para ejecutarlo en serie sin
+// descartar el resto del tramo). Devuelve 0 si no es un bloque simple y seguro.
+static size_t busca_fin_bt_simple(const uint8_t *d, size_t oi, size_t fin) {
+    size_t lim = oi + 4096u;
+    if (lim < oi || lim > fin) lim = fin;
+    if (lim > ((size_t)1 << 52)) return 0;
+    size_t i = oi + 2;
+    int en_cadena = 0, nivel = 0, escapa = 0, en_hex = 0, en_com = 0;
+    while (i < lim) {
+        unsigned char c = d[i];
+        if (en_com) {
+            if (c == '\n' || c == '\r') en_com = 0;
+            i++;
+            continue;
+        }
+        if (en_cadena) {
+            if (escapa) escapa = 0;
+            else if (c == '\\') escapa = 1;
+            else if (c == '(') nivel++;
+            else if (c == ')' && --nivel <= 0) en_cadena = 0;
+            i++;
+            continue;
+        }
+        if (en_hex) {
+            if (c == '>') en_hex = 0;
+            i++;
+            continue;
+        }
+        if (ES_ESPACIO[c]) { i++; continue; }
+        if (c == '%') { en_com = 1; i++; continue; }
+        if (c == '(') { en_cadena = 1; nivel = 1; i++; continue; }
+        if (c == '<') {
+            if (i + 1 < lim && d[i + 1] == '<') return 0;
+            en_hex = 1;
+            i++;
+            continue;
+        }
+        if (c == '/') {
+            i++;
+            while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            continue;
+        }
+        if (c == '[' || c == ']' || es_delimitador(c) || inicio_numero(c)) {
+            if (es_delimitador(c) && c != '[' && c != ']') i++;
+            else if (c == '[' || c == ']') i++;
+            else {
+                while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            }
+            continue;
+        }
+        size_t ti = i;
+        while (i < lim && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+        size_t tn = i - ti;
+        const uint8_t *t = d + ti;
+        if (tn == 2 && t[0] == 'E' && t[1] == 'T') return i;
+        // Solo operadores de texto benignos que no rompan el estado del tramo.
+        if (tn == 1) {
+            if (t[0] == 'q' || t[0] == 'Q' || t[0] == 'J' || t[0] == 'j' ||
+                t[0] == 'w' || t[0] == 'd' || t[0] == 'g' || t[0] == 'G' ||
+                t[0] == 'k' || t[0] == 'K')
+                return 0;
+            if (t[0] != '\'' && t[0] != '"') return 0;
+        } else if (tn == 2) {
+            if (!((t[0] == 'T' && (t[1] == 'f' || t[1] == 'm' || t[1] == 'd' ||
+                                   t[1] == 'D' || t[1] == '*' || t[1] == 'c' ||
+                                   t[1] == 'w' || t[1] == 'L' || t[1] == 's' ||
+                                   t[1] == 'j' || t[1] == 'J')) ||
+                  (t[0] == 'r' && t[1] == 'g') ||
+                  (t[0] == 'R' && t[1] == 'G')))
+                return 0;
+        } else {
+            return 0;
+        }
+    }
+    return 0;
+}
+
 static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
     if (b->n_cmds == b->cap_cmds) {
         if (b->cap_cmds >= CMDS_MAX) return 0;
@@ -4960,8 +5142,22 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             double tam_f = 0;
             int tf_f = 0;
             if (!bt_rapido(datos, fin, oi, &en, tam, &fin_bt, &delta, &tm_f, &tlm_f,
-                           &tam_f, &tf_f))
-                return 1;
+                           &tam_f, &tf_f)) {
+                size_t fin_et = (!camino_n && !hay_w_local && !s->hay_w)
+                                    ? busca_fin_bt_simple(datos, oi, fin)
+                                    : 0;
+                if (!fin_et) return 1;
+                double bv[2] = {(double)oi, (double)fin_et};
+                if (!bloque_pon(b, CR_TRAMO_SERIE, 2, bv, 0)) return 1;
+                b->texto_cambiado = 0;
+                b->tf_usado = 0;
+                fijado_r = 0;
+                fijado_t = 0;
+                camino_seguro = 0;
+                sub_v = 0;
+                q = fin_et;
+                continue;
+            }
             tm = tm_f;
             tlm = tlm_f;
             tam = tam_f;
@@ -5498,7 +5694,8 @@ static size_t segmentos_del_tramo(const Bloque *b) {
         case CR_LINEA:
         case CR_CURVA:
         case CR_CERRAR: cur += 1; break;
-        case CR_PUNTO_TRAZO: break;
+        case CR_PUNTO_TRAZO:
+        case CR_TRAMO_SERIE: break;
         case CR_RECT: cur += 5; break;
         case CR_FILL:
         case CR_FILL_PAR:
@@ -5756,6 +5953,17 @@ static void reproduce(Interprete *it, const Bloque *b) {
             e->regla_w = REGLA_PAR;
             clip_valido = 0;
             break;
+        case CR_TRAMO_SERIE: {
+            size_t bt_ini = (size_t)c->v[0];
+            size_t bt_fin = (size_t)c->v[1];
+            if (it->n_marcos == 1 && bt_fin > bt_ini) {
+                it->marcos[0].lex.pos = bt_ini;
+                bucle_hasta(it, bt_fin);
+                it->marcos[0].lex.pos = bt_fin;
+            }
+            clip_valido = 0;
+            break;
+        }
         }
         if (it->error != A_OK) break;
     }
@@ -5780,7 +5988,7 @@ static void reproduce(Interprete *it, const Bloque *b) {
 // se rehace en serie con bucle_hasta(). Devuelve el final real de la ola (el
 // corte seguro del último tramo), ya reproducido.
 static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, size_t n,
-                          ContPool *pool, size_t *n_ok, size_t *n_fb) {
+                          ContPool *pool, Bloque *bs, size_t *n_ok, size_t *n_fb) {
     Instantanea s;
     memset(&s, 0, sizeof s);
     s.ctm = it->estado.ctm;
@@ -5803,8 +6011,6 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     int n_hilos = pool->n_trab + 1;
     int n_tram = n_hilos > 1 ? n_hilos * 3 : 1;
     if (n_tram > MAX_TRAMOS_OLA) n_tram = MAX_TRAMOS_OLA;
-    Bloque bs[MAX_TRAMOS_OLA];
-    memset(bs, 0, sizeof bs);
     int real = 0;
     size_t pos = ola_ini;
     size_t ola_bytes = (size_t)n_tram * OLA_TRAMO_BYTES;
@@ -5813,20 +6019,32 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     size_t paso = (ola_tope - ola_ini) / (size_t)n_tram;
     if (paso == 0) paso = 1;
     for (int k = 0; k < n_tram && pos < ola_tope; k++) {
-        size_t fin_k;
-        if (k == n_tram - 1) {
-            fin_k = corte_seguro(datos, pos, ola_tope, n);
-        } else {
-            size_t objetivo = pos + paso;
-            if (objetivo > ola_tope) objetivo = ola_tope;
+        size_t objetivo = (k == n_tram - 1) ? ola_tope : pos + paso;
+        if (objetivo < pos || objetivo > ola_tope) objetivo = ola_tope;
+        size_t op_end = 0;
+        size_t fin_k = corte_local(datos, objetivo, n, &op_end);
+        int usado_local = (fin_k > pos && fin_k <= n);
+        if (!usado_local) {
             fin_k = corte_seguro(datos, pos, objetivo, n);
+            op_end = fin_k;
         }
-        if (fin_k <= pos || fin_k > n) fin_k = n;
+        if (fin_k <= pos || fin_k > n) {
+            fin_k = n;
+            op_end = n;
+            usado_local = 0;
+        }
         Bloque *b = &bs[real++];
+        CmdRapido *cmds_keep = b->cmds;
+        size_t cap_keep = b->cap_cmds;
+        memset(b, 0, sizeof *b);
+        b->cmds = cmds_keep;
+        b->cap_cmds = cap_keep;
         b->datos = datos;
         b->snap = &s;
         b->ini = pos;
         b->fin = fin_k;
+        b->fin_op_end = op_end;
+        b->corte_local_usado = usado_local;
         b->tm = s.tm;
         b->tlm = s.tlm;
         b->tam_fuente = s.tam_fuente;
@@ -5862,22 +6080,35 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
             if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
     }
 
-    // Reproduce en orden; a partir de un fallo ya no se toca el flujo.
+    // Reproduce en orden verificando por inducción cada frontera local.
+    size_t cursor = ola_ini;
     for (int k = 0; k < real; k++) {
-        if (it->error == A_OK) {
-            if (bloque_rapido_ok(it, &bs[k], &s)) {
-                (*n_ok)++;
-                reproduce(it, &bs[k]);
-            } else {
-                (*n_fb)++;
-                bucle_hasta(it, bs[k].fin);
+        if (it->error != A_OK || it->n_marcos != 1) break;
+        if (bs[k].ini == cursor && bloque_rapido_ok(it, &bs[k], &s)) {
+            (*n_ok)++;
+            reproduce(it, &bs[k]);
+            cursor = bs[k].fin;
+            if (it->error == A_OK) it->marcos[0].lex.pos = cursor;
+        } else {
+            (*n_fb)++;
+            size_t fin_real = bs[k].fin;
+            int desinc = 0;
+            if (bs[k].corte_local_usado) {
+                size_t obj_chk = bs[k].fin_op_end > cursor ? bs[k].fin_op_end - 1 : cursor;
+                size_t check = corte_seguro(datos, cursor, obj_chk, n);
+                if (check != bs[k].fin_op_end) {
+                    fin_real = (check > cursor && check <= n) ? check : n;
+                    desinc = 1;
+                }
             }
-            if (it->error == A_OK) it->marcos[0].lex.pos = bs[k].fin;
+            if (fin_real <= cursor || fin_real > n) fin_real = n;
+            bucle_hasta(it, fin_real);
+            cursor = fin_real;
+            if (it->error == A_OK) it->marcos[0].lex.pos = cursor;
+            if (desinc) break;
         }
-        free(bs[k].cmds);
-        bs[k].cmds = NULL;
     }
-    return pos;
+    return cursor;
 }
 
 // Recorre el flujo en olas paralelas mientras el marco de página siga siendo el
@@ -5887,11 +6118,13 @@ static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int n
     ContPool pool;
     int nt = nucleos > MAX_TRABAJADORES ? MAX_TRABAJADORES : nucleos;
     pool_inicia(&pool, nt);
+    Bloque bs[MAX_TRAMOS_OLA];
+    memset(bs, 0, sizeof bs);
     size_t pos = pos_ini;
     size_t n_olas = 0, n_ok = 0, n_fb = 0, olas_fb = 0;
     while (pos < n && it->error == A_OK && it->n_marcos == 1) {
         size_t ok_antes = n_ok, fb_antes = n_fb;
-        size_t fin = procesa_ola(it, datos, pos, n, &pool, &n_ok, &n_fb);
+        size_t fin = procesa_ola(it, datos, pos, n, &pool, bs, &n_ok, &n_fb);
         if (fin <= pos) fin = n;  // nunca debería: evita un bucle sin avance
         pos = fin;
         n_olas++;
@@ -5905,6 +6138,10 @@ static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int n
         else
             olas_fb = 0;
         if (n_ok == 0 && olas_fb >= 3) break;
+    }
+    for (int k = 0; k < MAX_TRAMOS_OLA; k++) {
+        free(bs[k].cmds);
+        bs[k].cmds = NULL;
     }
     pool_cierra(&pool);
     if (it->n_marcos == 1) {

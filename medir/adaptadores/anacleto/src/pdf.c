@@ -1139,7 +1139,7 @@ static int pdf_nucleos_sistema(void);
 
 static int filtro_flate_nucleo(const uint8_t *src, size_t n, Buffer *salida) {
     size_t cap;
-    size_t mult = n >= (8u * 1024u * 1024u) ? 5u : 3u;
+    size_t mult = n >= (8u * 1024u * 1024u) ? 7u : 3u;
     size_t limite_flate = PDF_DESCOMPRIMIDO_MAX;
     // Tope anti-bomba: ningún flujo legítimo se expande >64× por encima de 256 MiB
     // (abismo: 119 MiB -> 515 MiB = 4.3×; gigapixel va por inflar_rgb8 en streaming).
@@ -5024,10 +5024,16 @@ uint8_t *pdf_pagina_contenido(const PdfPagina *p, size_t *n) {
             size_t m = 0;
             uint8_t *datos = pdf_stream(parte, &m);
             if (!datos) continue;
-            int bien = primera || buffer_agregar(&b, (const uint8_t *)"\n", 1);
+            if (primera) {
+                b.p = datos;
+                b.n = m;
+                b.cap = m;
+                primera = 0;
+                continue;
+            }
+            int bien = buffer_agregar(&b, (const uint8_t *)"\n", 1);
             if (bien) bien = buffer_agregar(&b, datos, m);
             free(datos);
-            primera = 0;
             if (!bien) {
                 // Se llegó al tope: mejor contenido vacío que medio contenido.
                 free(b.p);

@@ -935,8 +935,41 @@ static int bloque_datos(Decod *d, Lector *l) {
                     } while (off < largo);
                 } else if (dist >= largo) {
                     // Copia exacta sin escribir ni un byte más allá de
-                    // out + largo (obligatorio en fase 2).
-                    memcpy(out, out - dist, largo);
+                    // out + largo (obligatorio en fase 2), sin llamada a memmove.
+                    const uint8_t *src_m = out - dist;
+                    if (largo <= 16) {
+                        if (largo >= 8) {
+                            uint64_t a, b;
+                            memcpy(&a, src_m, 8);
+                            memcpy(&b, src_m + largo - 8, 8);
+                            memcpy(out, &a, 8);
+                            memcpy(out + largo - 8, &b, 8);
+                        } else if (largo >= 4) {
+                            uint32_t a, b;
+                            memcpy(&a, src_m, 4);
+                            memcpy(&b, src_m + largo - 4, 4);
+                            memcpy(out, &a, 4);
+                            memcpy(out + largo - 4, &b, 4);
+                        } else {
+                            out[0] = src_m[0];
+                            if (largo > 1) out[1] = src_m[1];
+                            if (largo > 2) out[2] = src_m[2];
+                        }
+                    } else {
+                        size_t off = 0;
+                        for (; off + 16 <= largo; off += 16) {
+                            uint64_t a, b;
+                            memcpy(&a, src_m + off, 8);
+                            memcpy(&b, src_m + off + 8, 8);
+                            memcpy(out + off, &a, 8);
+                            memcpy(out + off + 8, &b, 8);
+                        }
+                        uint64_t a, b;
+                        memcpy(&a, src_m + largo - 16, 8);
+                        memcpy(&b, src_m + largo - 8, 8);
+                        memcpy(out + largo - 16, &a, 8);
+                        memcpy(out + largo - 8, &b, 8);
+                    }
                 } else if (dist == 1) {
                     memset(out, out[-1], largo);
                 } else {
