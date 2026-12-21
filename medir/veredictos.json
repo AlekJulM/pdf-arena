@@ -33,7 +33,6 @@
   "puntillista:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
   "quijote:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4; este PDF se lo deja a MuPDF)",
   "sioyek:enigma:1": "Evalúa la función en una rejilla todavía más gruesa que MuPDF e interpola: en vez del ruido salen manchas (diferencia media 74,0)",
-  "anacleto:cebolla:1": "Las capas salen desvaídas, sin los bordes oscuros de la referencia, y con una costura vertical en el centro (diferencia media 28,2; la v0.1.0 recortaba por la caja de cada círculo: 57,1)",
   "onlyoffice:oraculo:1": "No aplica bien la /Matrix del sombreado cuando lleva traslación (o su /Domain empieza en negativo): con un degradado de prueba así, difiere 71 de MuPDF. Sale una esquina ampliada del conjunto",
   "onlyoffice:firmamento:1": "No aplica bien la /Matrix del sombreado cuando lleva traslación (o su /Domain empieza en negativo): con un degradado de prueba así, difiere 71 de MuPDF. Sale de un solo color",
   "onlyoffice:enigma:1": "Evalúa la función en bloques de unos 10 × 10 píxeles: en vez del ruido salen cuadros (diferencia media 85,1)",
@@ -60,7 +59,7 @@
   "tinta:ovillo:1": "Fondo negro: el adaptador (tinta --arena) dibuja la página con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco (su visor sí la pinta sobre papel blanco). En las demás pruebas el fondo está pintado y no se nota",
   "reader-core:babel:1": "Llena toda la página con el patrón, sin el cuadro, el agujero ni las piezas lisas que lleva encima: su ruta rápida de patrones anidados no mira el path ni el resto del contenido (diferencia media 26,3)",
   "anacleto:babel:1": "El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 50,7)",
-  "anacleto:babel:2": "El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 62,8)",
+  "anacleto:babel:2": "El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 64,8)",
   "darkline:oraculo:1": "No abre el PDF: su lector no admite un comentario entre el número de generación y la R de una referencia (3 0 %… R), que la especificación trata como un espacio",
   "cotapdf:malla:1": "Franjas verticales y formas que no existen donde se componen las dos mallas (la de encima lleva BM Hue y la de debajo como SMask): un 10 % de los píxeles se aleja más de 30 (diferencia media 14,7 de MuPDF y 14,0 de kret; los demás, unos 3)"
 }

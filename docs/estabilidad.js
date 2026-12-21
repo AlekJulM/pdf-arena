@@ -263,7 +263,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "anacleto",
-   "nombre": "Anacleto 0.1.0",
+   "nombre": "Anacleto 0.2.0",
    "nota": "motor propio, desde cero",
    "autor": "vgb95",
    "emoji": null,
@@ -3764,7 +3764,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.007,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3777,7 +3777,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.041,
+    "real": 0.043,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3868,7 +3868,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 3.648,
+    "real": 14.044,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3881,7 +3881,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3907,7 +3907,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.013,
+    "real": 0.02,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3920,7 +3920,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3933,7 +3933,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3972,7 +3972,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3982,49 +3982,49 @@ window.ARENA_ESTABILIDAD = {
     }
    },
    "funcion_enorme": {
-    "estado": "cierre",
-    "senal": "SIGBUS",
+    "estado": "aguanta",
+    "senal": null,
     "sanitizer": false,
-    "real": 0.056,
+    "real": 0.066,
     "stderr": "",
     "asan": {
-     "estado": "cierre",
-     "senal": "SIGABRT",
-     "sanitizer": true,
-     "stderr": "==70678==ABORTING"
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
     }
    },
    "ccitt_gigante": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.013,
-    "stderr": "anacleto: imagen: error 4",
+    "real": 0.004,
+    "stderr": "anacleto: imagen: error 1",
     "asan": {
      "estado": "aguanta",
      "senal": null,
      "sanitizer": false,
-     "stderr": "anacleto: imagen: error 4"
+     "stderr": "anacleto: imagen: error 1"
     }
    },
    "jpeg_sin_huffman": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
-    "stderr": "anacleto: imagen: error 4",
+    "real": 0.013,
+    "stderr": "",
     "asan": {
      "estado": "aguanta",
      "senal": null,
      "sanitizer": false,
-     "stderr": "anacleto: imagen: error 4"
+     "stderr": ""
     }
    },
    "guion_q": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4076,8 +4076,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.413,
-    "stderr": ""
+    "real": 1.519,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    }
   },
   "pdfinitivo": {
@@ -6134,21 +6140,13 @@ window.ARENA_ESTABILIDAD = {
    "asan": {
     "n": 150,
     "cuenta": {
-     "aguanta": 149,
-     "cierre": 1,
+     "aguanta": 150,
+     "cierre": 0,
      "cuelgue": 0,
      "memoria": 0,
-     "sanitizer": 1
+     "sanitizer": 0
     },
-    "peores": [
-     {
-      "fichero": "fuzz_objstm_0107.pdf",
-      "estado": "cierre",
-      "senal": "SIGABRT",
-      "sanitizer": true,
-      "detalle": "medir/adaptadores/anacleto/src/pdf.c:2087:26: runtime error: 1e+308 is outside the range of representable values of type 'unsigned long'"
-     }
-    ]
+    "peores": []
    }
   },
   "pdfinitivo": {
