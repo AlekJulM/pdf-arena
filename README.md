@@ -46,7 +46,58 @@ Las pruebas las ejecuto yo, cada ronda con una semilla al azar que no se publica
 (o a la forma en que escribe `generar.py`) es hacer trampas, y un PR así no entra. Tu lector tiene que dibujar bien los
 PDFs salgan con la semilla que salgan.
 
-Para añadir [El Puntillista](medir/adaptadores/puntillista/README.md) a la arena basta con compilarlo junto a MuPDF.
+## Cómo añadir tu lector
+
+Un lector se mide con un **adaptador**: un binario (o script) que recibe un PDF y dibuja a PPM las páginas que le
+pidan. El protocolo está en [`medir/adaptadores/comun.h`](medir/adaptadores/comun.h) y es el mismo para todos, da igual
+el lenguaje (C, Rust, Swift, JS, PostScript, lo que sea):
+
+```
+adaptador fichero.pdf LADO_PX PREFIJO PAGINA [PAGINA...]
+```
+
+Abre el PDF una sola vez, dibuja cada página pedida con el lado mayor a `LADO_PX` en `PREFIJO_pN.ppm`, y escupe una línea
+JSON por paso según va terminando (yo corto por tiempo y me quedo con lo que haya llegado):
+
+```
+{"paso":"motor","nombre":"TuLector","version":"1.0"}
+{"paso":"abrir","s":0.003,"paginas":1000000}
+{"paso":"pagina","n":1,"s":3.31,"pt":[612,792],"px":[773,1000]}
+```
+
+`s` es el tiempo de reloj del paso; escribir el PPM queda fuera de la medición.
+
+Para que entre en la arena, tu PR trae tres cosas:
+
+1. **El adaptador.** En `medir/adaptadores/tulector/` si vive aquí, o un `CMakeLists.txt` / `cargo install --git` que
+   baje el motor de tu repo en una etiqueta fijada (así no subes el motor entero al nuestro).
+2. **Tu ficha**, un fichero tuyo que nadie más toca: `medir/contrincantes/tulector.json`.
+
+   ```json
+   {
+     "id": "tulector",
+     "orden": 99,
+     "nota": "lo que quieras que salga bajo el nombre (p. ej. el lenguaje)",
+     "autor": "tu-usuario-de-github",
+     "repo": "https://github.com/tu-usuario/tu-lector",
+     "comando": "estandar"
+   }
+   ```
+
+   `comando` es casi siempre `"estandar"` (un binario normal en `lectores/bin` con el protocolo de arriba); hay otros
+   valores para casos raros (meter un intérprete por delante y poco más). El `orden` es solo la posición en las tablas:
+   pon un número alto, ya lo ajusto.
+3. **Cómo se compila**: la receta en la función `compilar()` de `medir/arena.py`, y un párrafo tuyo en `TEXTO_LECTORES`
+   contando cómo se mide tu lector.
+
+Como cada lector es un fichero `json` aparte, dos PRs que añaden lectores distintos ya no chocan entre sí. Lo demás
+—medir, calcular las respuestas correctas y generar la web— lo hago yo en mi máquina, ronda a ronda, con una semilla que
+no se publica hasta que están los resultados.
+
+Y la regla de oro: tu lector tiene que **dibujar bien**, no reconocer los ficheros. Un atajo que mire la semilla o la
+forma byte a byte de `generar.py` es trampa, y ese PR no entra.
+
+Para el caso más simple, [El Puntillista](medir/adaptadores/puntillista/README.md) basta con compilarlo junto a MuPDF.
 
 ## Los monstruos
 
