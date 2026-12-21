@@ -59,6 +59,8 @@
     motivoBlanco: '白纸一张',
     motivoBlancoAvisa: aviso => `白纸一张。它提示：${aviso}`,
     motivoCodigo: c => `以退出码 ${c} 结束`,
+    motivoTestigoGiga: d => `图片四周的边距和上面的纯色补丁颜色不对：画的根本不是这一页的真实样子（最差区域平均差 ${d}）`,
+    motivoTestigoAbismo: (bien, tot) => `最大那个街区的虚线不在该在的位置（${tot} 段里只有 ${bien} 段对）：无视了虚线样式，或者把边画歪了`,
 
     // Resumen
     ejeRend: '性能',

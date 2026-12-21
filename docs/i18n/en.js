@@ -61,6 +61,8 @@
     motivoBlanco: 'Blank page',
     motivoBlancoAvisa: aviso => `Blank page. Warning: ${aviso}`,
     motivoCodigo: c => `Exits with code ${c}`,
+    motivoTestigoGiga: d => `The margin and the flat pieces on top of the image don't come out in their colors: it isn't drawing the page as it really is (mean difference ${d} in the worst zone)`,
+    motivoTestigoAbismo: (bien, tot) => `The biggest block's dashes aren't where they belong (right in ${bien} of ${tot} stretches): it ignores the dash pattern or bends the sides`,
 
     // Overview
     ejeRend: 'Performance',

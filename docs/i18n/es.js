@@ -63,6 +63,8 @@
     motivoBlanco: 'Página en blanco',
     motivoBlancoAvisa: aviso => `Página en blanco. Avisa: ${aviso}`,
     motivoCodigo: c => `Termina con código ${c}`,
+    motivoTestigoGiga: d => `El margen y las piezas lisas que van sobre la imagen no salen de su color: no dibuja la página tal como es (diferencia media ${d} en la peor zona)`,
+    motivoTestigoAbismo: (bien, tot) => `La manzana más grande no sale con sus guiones en su sitio (bien en ${bien} de ${tot} tramos): no hace caso del patrón de guiones o deforma los lados`,
 
     // Resumen
     ejeRend: 'Rendimiento',

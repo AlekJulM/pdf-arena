@@ -54,6 +54,8 @@ function motivoTr(m) {
   if ((r = /^Página en blanco\. Avisa: ([\s\S]*)$/.exec(m))) return t('motivoBlancoAvisa', r[1]);
   if (m === 'Página en blanco') return t('motivoBlanco');
   if ((r = /^Termina con código (-?\d+)$/.exec(m))) return t('motivoCodigo', r[1]);
+  if ((r = /^El margen y las piezas lisas que van sobre la imagen no salen de su color: no dibuja la página tal como es \(diferencia media (\d+) en la peor zona\)$/.exec(m))) return t('motivoTestigoGiga', r[1]);
+  if ((r = /^La manzana más grande no sale con sus guiones en su sitio \(bien en (\d+) de (\d+) tramos\): no hace caso del patrón de guiones o deforma los lados$/.exec(m))) return t('motivoTestigoAbismo', r[1], r[2]);
   // Veredicto anotado + mensaje del lector (unir() en arena.py).
   const i = m.lastIndexOf('. ');
   if (i > 0) {

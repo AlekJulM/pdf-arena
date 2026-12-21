@@ -789,14 +789,13 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
 
     def filas(n):
         return range(n - 1, -1, -1) if pl and pl.si() else range(n)
-    yield c("1 J 1 j 0.96 0.95 0.90 rg 0 0 14400 14400 re f", True) + "\n"
-    for lvl in range(L + 1):
+    def manzanas(lvl):
+        """Todas las manzanas del nivel en UN único path (n*n subpaths)."""
         n = 2 ** lvl
         s = W / n
         m = s * 0.03
         lw = max(s * 0.004, 0.0005)
         g = 0.15 + 0.6 * lvl / max(L, 1)
-        # Todas las manzanas del nivel en UN único path (n*n subpaths)
         lado = s - 2 * m
         guion = ""
         if pl and lvl in ABISMO_GUIONES:
@@ -813,6 +812,17 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
             yield "".join([f(x, y, lado, x2, y2, (round(x, 4) + x2) / 2, ym)
                            for x, x2 in (reversed(xs) if pl and pl.si() else xs)])
         yield "S\n"
+
+    yield c("1 J 1 j 0.96 0.95 0.90 rg 0 0 14400 14400 re f", True) + "\n"
+    for lvl in range(L + 1):
+        n = 2 ** lvl
+        s = W / n
+        m = s * 0.03
+        # Con Pluma, la manzana del nivel 0 se traza al final, encima de todo: así sus guiones se ven con cualquier
+        # política de dibujo (quien engorda lo fino tapa con la rejilla del último nivel todo lo de debajo), y la
+        # arena puede comprobarlos (testigo_abismo, en medir/arena.py).
+        if not (pl and lvl == 0):
+            yield from manzanas(lvl)
 
         if lvl == L:
             # Un edificio (polígono de 8 vértices, relleno) por celda
@@ -842,6 +852,10 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
             y = row * s + m * 2
             f = elegir(ts).format
             yield "".join([f(fs, col * s + m * 2, y, lvl, row, col) for col in range(n)])
+
+    if pl:
+        yield from manzanas(0)
+        yield c("[] 0 d", True) + "\n"
 
     # Cadena de zoom hacia la singularidad
     tx, ty = W * 0.6180339887, W * 0.3819660113

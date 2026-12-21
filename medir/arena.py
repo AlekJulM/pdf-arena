@@ -568,6 +568,10 @@ def sesion(lector, pdf, nombre, paginas, limite):
             img = leer_ppm(ruta)
             if (img == img[0, 0]).all():
                 p['uniforme'] = True
+            elif pdf in TESTIGOS and img.shape[0] == img.shape[1]:
+                motivo = TESTIGOS[pdf](img)
+                if motivo:
+                    p['testigo'] = motivo
     codigo = proc.returncode
     if sin_memoria.is_set():
         estado = 'memoria'
@@ -774,7 +778,86 @@ def valor_paso(r, veredictos, paso, n=None):
     if ev.get('uniforme'):
         aviso = next((l for l in reversed(r['stderr']) if l), '')
         return 'na', ev['s'], 'Página en blanco' + (f'. Avisa: {aviso}' if aviso else '')
+    if ev.get('testigo'):
+        return 'na', ev['s'], ev['testigo']
     return 'ok', ev['s'], None
+
+
+# --------------------------------------------------------------------------------------------- testigos
+#
+# Zonas de la página cuyo dibujo correcto se sabe sin calcularlo entero, en los monstruos sin respuesta calculada.
+# Atrapan a quien dibuja deprisa algo que no es la página (lo que hacía reader-core, PR n.º 31) y son
+# indiferentes a las políticas legítimas de dibujo (filtro de reducción, suavizado, engordar lo fino). Valen para
+# los PDFs que escribe el generador desde el endurecimiento del 20-12-2026 (el del abismo, desde que el 21-12-2026
+# el nivel 0 va encima de todo). Devuelven None o el motivo del N/A.
+
+def _generar():
+    """generar.py, para leer sus constantes (está en la raíz del repositorio)."""
+    if RAIZ not in sys.path:
+        sys.path.insert(0, RAIZ)
+    import generar
+    return generar
+
+
+def _rgb(txt):
+    return np.array([float(v) * 255 for v in txt.split()])
+
+
+def testigo_gigapixel(img):
+    """El margen de la imagen sale del color del fondo y las piezas lisas de encima, del suyo."""
+    g = _generar()
+    N = img.shape[0]
+    a = img.astype(float)
+    k = int(N * g.GIGAPIXEL_MARGEN)
+    e = max(2, round(N * 0.008))  # lejos de los bordes, para cualquier suavizado
+    fondo = _rgb(g.GIGAPIXEL_FONDO)
+    zonas = [a[e:N - e, e:k - e], a[e:N - e, N - k + e:N - e], a[e:k - e, e:N - e], a[N - k + e:N - e, e:N - e]]
+    colores = [fondo] * 4
+    for x, y, w, h, col in g.GIGAPIXEL_PIEZAS:
+        zonas.append(a[round((1 - y - h) * N) + e:round((1 - y) * N) - e, round(x * N) + e:round((x + w) * N) - e])
+        colores.append(_rgb(col))
+    peor = max(float(np.abs(z - c).mean()) for z, c in zip(zonas, colores))
+    if peor > TESTIGO_UMBRAL:
+        return (f'El margen y las piezas lisas que van sobre la imagen no salen de su color: no dibuja la página tal '
+                f'como es (diferencia media {peor:.0f} en la peor zona)')
+    return None
+
+
+def testigo_abismo(img):
+    """La manzana del nivel 0 (un trazo de unos 4 px a 1000 px) sale con sus guiones, oscuros, y sus huecos, claros,
+    donde tocan: lo pierde quien no hace caso de `d` o deforma los lados (`v`, `y`). En cada lado se mira la fila
+    del trazo donde mejor se ven, porque hay quien pinta encima la rejilla de niveles más hondos engordada a 1 px."""
+    g = _generar()
+    N = img.shape[0]
+    lum = img.astype(float) @ np.array([0.299, 0.587, 0.114])
+    esc = N / ABISMO_LADO_PT
+    m = ABISMO_LADO_PT * 0.03
+    lado = round(ABISMO_LADO_PT - 2 * m, 4)
+    k, f = g.ABISMO_GUIONES[0]
+    p0, per = m * esc, lado / k * esc
+    wd, wh = per * f * 0.3, per * (1 - f) * 0.3
+    tramos = []
+    for borde in (p0, p0 + lado * esc):
+        for eje in (0, 1):
+            mejor = None
+            for r in range(int(np.floor(borde)) - 2, int(np.floor(borde)) + 2):
+                perfil = lum[r] if eje == 0 else lum[:, r]
+                media = lambda c, w: perfil[int(np.ceil(c - w)):int(np.floor(c + w)) + 1].mean()
+                cs = np.array([min(media(p0 + (j - 0.5) * per, wh), media(p0 + (j + 0.5) * per, wh))
+                               - media(p0 + j * per, wd) for j in range(1, k)])
+                if mejor is None or np.median(cs) > np.median(mejor):
+                    mejor = cs
+            tramos.extend(mejor)
+    bien = int((np.array(tramos) > 25).sum())
+    if bien < 0.8 * len(tramos):
+        return (f'La manzana más grande no sale con sus guiones en su sitio (bien en {bien} de {len(tramos)} tramos): '
+                f'no hace caso del patrón de guiones o deforma los lados')
+    return None
+
+
+TESTIGO_UMBRAL = 16  # diferencia media por canal, como en conformidad.py
+ABISMO_LADO_PT = 14400
+TESTIGOS = {'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo}
 
 
 def nombre_motor(reg, lector):
