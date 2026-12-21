@@ -9,7 +9,7 @@ hecha para que la página salga de un color liso conocido. Si el motor soporta l
 color; si no, sale blanca/negra/mal o da error. El arnés (medir/conformidad.py) compara el color medio
 del centro con el objetivo.
 
-Dos bloques:
+Tres bloques:
   - el primero (20-12-2026, 33 pruebas): filtros, espacios de color, sombreados y mallas, transparencia
     básica, las cinco clases de fuente embebida, una capa OCG y la estructura (imagen en línea, Form,
     teselado);
@@ -20,8 +20,11 @@ Dos bloques:
     en inglete, /CropBox, cifrado estándar RC4 de 128 bits y AES-128, operadores desconocidos en BX/EX, un
     CMap embebido y la escritura vertical (Identity-V). Cada una está hecha para que los fallos típicos
     (ignorar la feature, hacerla a medias) caigan lejos del objetivo, casi siempre a más de 50.
+  - el tercero (21-12-2026, 4 pruebas más), por fallos vistos en PDFs reales: JPEG en color (YCbCr 4:2:0, con
+    AC y reinicios) y CMYK de Adobe (YCCK), invertido con /Decode y sin invertir; una anotación /Ink con su
+    apariencia (/AP) y otra oculta; y texto rellenado con un patrón.
 
-Trae sus propios codificadores (LZW, RunLength, CCITT G3 y G4, JPEG baseline y progresivo), constructores de
+Trae sus propios codificadores (LZW, RunLength, CCITT G3 y G4, JPEG baseline genérico y progresivo), constructores de
 fuentes (TrueType, CFF, Type1) y el cifrado estándar del PDF (RC4 y AES-128 en Python puro, con hashlib para
 el MD5).
 
@@ -1467,6 +1470,252 @@ def identity_v():
 
 
 # nombre -> (categoría, descripción, color objetivo (r,g,b), función)
+# --- 20 y 21. JPEG en color y JPEG CMYK de Adobe (YCCK) ---------------------------------------------------
+# Las dos pruebas JPEG de antes son un bloque gris de 8x8 con solo el coeficiente DC: un decodificador a medias
+# (sin AC, sin color, sin submuestreo, sin reinicios) las aprueba y luego deja en gris cualquier foto real.
+_JPEG_QC = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99,
+            47, 66, 99, 99, 99, 99, 99, 99] + [99] * 32
+_JFIF = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+
+def _adobe(transform):
+    """Marcador APP14 de Adobe: 0 = sin transformación de color, 1 = YCbCr, 2 = YCCK."""
+    return b"\xff\xee\x00\x0eAdobe\x00\x64\x00\x00\x00\x00" + bytes([transform])
+
+
+def _huffman_jpeg(frec):
+    """Tabla de Huffman óptima (como `jpegtran -optimize`) para las frecuencias `frec` {símbolo: n}. Lleva un
+    símbolo de relleno (256, frecuencia 0) que se queda el código de todo unos, prohibido en JPEG, y no se
+    escribe. Devuelve ({símbolo: código en bits}, cuerpo del DHT sin la clase: BITS + HUFFVAL)."""
+    import heapq
+    f = dict(frec)
+    f[256] = 0
+    monton = [(n, i, [s]) for i, (s, n) in enumerate(sorted(f.items()))]
+    heapq.heapify(monton)
+    lon = dict.fromkeys(f, 0)
+    k = len(monton)
+    while len(monton) > 1:
+        a, b = heapq.heappop(monton), heapq.heappop(monton)
+        for s in a[2] + b[2]:
+            lon[s] += 1
+        heapq.heappush(monton, (a[0] + b[0], k, a[2] + b[2]))
+        k += 1
+    assert max(lon.values()) <= 16
+    orden = sorted(f, key=lambda s: (lon[s], s))
+    cod, c, l0 = {}, 0, lon[orden[0]]
+    for s in orden:
+        c <<= lon[s] - l0
+        l0 = lon[s]
+        cod[s] = format(c, "0%db" % lon[s])
+        c += 1
+    assert set(cod.pop(256)) == {"1"}
+    cuenta = [0] * 16
+    for s in cod:
+        cuenta[lon[s] - 1] += 1
+    return cod, bytes(cuenta) + bytes(sorted(cod, key=lambda s: (lon[s], s)))
+
+
+def _bits_jpeg(v):
+    """Categoría y bits de un coeficiente (complemento a uno para los negativos)."""
+    c = abs(v).bit_length()
+    return c, (format(v if v >= 0 else v + (1 << c) - 1, "0%db" % c) if c else "")
+
+
+def jpeg_baseline(ancho, alto, comps, mcus, dri=0, app=b""):
+    """JPEG baseline (SOF0) genérico: `comps` = [(id, H, V, tabla de cuantización 0|1, tabla de Huffman 0|1)],
+    `mcus[m][c]` = los H·V bloques del componente c en la MCU m, cada uno una lista de 8 filas de 8
+    coeficientes YA cuantizados (fila = frecuencia vertical). Tablas de Huffman óptimas, `dri` MCUs entre
+    marcadores de reinicio (RSTn, que vuelven a poner a cero la predicción del DC) y `app` tras el SOI."""
+    pasos, pred = [], [0] * len(comps)
+    for m, mcu in enumerate(mcus):
+        if dri and m % dri == 0:
+            if m:
+                pasos.append(("rst", (m // dri - 1) % 8))
+            pred = [0] * len(comps)
+        for ci, (_, _, _, _, th) in enumerate(comps):
+            for blq in mcu[ci]:
+                z = [blq[_JPEG_ZIGZAG[i] // 8][_JPEG_ZIGZAG[i] % 8] for i in range(64)]
+                c, b = _bits_jpeg(z[0] - pred[ci])
+                pred[ci] = z[0]
+                pasos.append((("dc", th), c, b))
+                ult = max([i for i in range(1, 64) if z[i]] or [0])
+                run = 0
+                for i in range(1, ult + 1):
+                    if not z[i]:
+                        run += 1
+                        continue
+                    while run > 15:
+                        pasos.append((("ac", th), 0xF0, ""))
+                        run -= 16
+                    c, b = _bits_jpeg(z[i])
+                    pasos.append((("ac", th), run << 4 | c, b))
+                    run = 0
+                if ult < 63:
+                    pasos.append((("ac", th), 0x00, ""))
+    frec = {}
+    for p in pasos:
+        if p[0] != "rst":
+            frec.setdefault(p[0], {}).setdefault(p[1], 0)
+            frec[p[0]][p[1]] += 1
+    tablas = {k: _huffman_jpeg(v) for k, v in frec.items()}
+    datos, bits = bytearray(), ""
+    for p in pasos:
+        if p[0] == "rst":
+            datos += _bits_a_bytes(bits) + bytes([0xFF, 0xD0 + p[1]])
+            bits = ""
+        else:
+            bits += tablas[p[0]][0][p[1]] + p[2]
+    datos += _bits_a_bytes(bits)
+    out = bytearray(b"\xff\xd8") + app
+    for t, q in ((0, _JPEG_QL), (1, _JPEG_QC)):
+        if any(c[3] == t for c in comps):
+            out += b"\xff\xdb\x00\x43" + bytes([t]) + bytes(q[_JPEG_ZIGZAG[i]] for i in range(64))
+    sof = bytes([8]) + struct.pack(">HHB", alto, ancho, len(comps))
+    sof += b"".join(bytes([cid, h << 4 | v, tq]) for cid, h, v, tq, _ in comps)
+    out += b"\xff\xc0" + struct.pack(">H", len(sof) + 2) + sof
+    for (clase, th), (_, dht) in sorted(tablas.items()):
+        cuerpo = bytes([(clase == "ac") << 4 | th]) + dht
+        out += b"\xff\xc4" + struct.pack(">H", len(cuerpo) + 2) + cuerpo
+    if dri:
+        out += b"\xff\xdd\x00\x04" + struct.pack(">H", dri)
+    sos = bytes([len(comps)]) + b"".join(bytes([c[0], c[4] << 4 | c[4]]) for c in comps) + b"\x00\x3f\x00"
+    out += b"\xff\xda" + struct.pack(">H", len(sos) + 2) + sos + bytes(datos) + b"\xff\xd9"
+    return bytes(out)
+
+
+def _bloque(dc, *ac):
+    """Bloque 8x8 de coeficientes cuantizados: el DC y los AC dados como (fila, columna, valor)."""
+    b = [[0] * 8 for _ in range(8)]
+    b[0][0] = dc
+    for f, c, v in ac:
+        b[f][c] = v
+    return b
+
+
+def _imagen_jpeg(jpg, ancho, alto, espacio, extra=b""):
+    return (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace %s %s"
+            b"/Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream" % (ancho, alto, espacio, extra, len(jpg), jpg))
+
+
+_JPEG_COLOR = (200, 151, 117)
+
+
+def jpeg_color():
+    """JPEG baseline en color, como los de una cámara: YCbCr (JFIF) con submuestreo 4:2:0 (MCU de 16x16: cuatro
+    bloques de Y y uno de Cb y otro de Cr), coeficientes AC, tablas de Huffman óptimas y un marcador de reinicio
+    entre las dos MCU de la imagen de 32x16, cada una de un color. El 50 % central de la página coge, de alto,
+    la mitad de cada bloque de Y, y los AC hacen esa mitad más clara: quien se salta los AC se queda en el DC
+    (unos 32 más oscuro por canal); quien lo deja en gris, sin el color, o no reinicia la predicción del DC tras
+    el RST, sale lejos. Objetivo calculado con la IDCT y la conversión YCbCr de JFIF, con el sobremuestreo del
+    croma más simple: el de libjpeg, que promedia vecinos, mueve la mezcla en el borde entre las MCU menos de 1
+    (comprobado con 25 lectores: de 200,2 a 200,9, de 149,9 a 151, de 116,3 a 117)."""
+    mcus = []
+    for m, (cb, cr, dy) in enumerate([(-10, 20, 1), (-14, 6, 2)]):
+        ys = [_bloque(dy - (i < 2), (1, 0, -24 if i < 2 else 23), (0, 1, 5 * (-1) ** i), (2, 1, -3), (1, 3, 2),
+                      (3, 0, 2 * (-1) ** m), (0, 4, -2)) for i in range(4)]
+        mcus.append([ys, [_bloque(cb)], [_bloque(cr)]])
+    jpg = jpeg_baseline(32, 16, [(1, 2, 2, 0, 0), (2, 1, 1, 1, 1), (3, 1, 1, 1, 1)], mcus, dri=1, app=_JFIF)
+    return pagina(b"q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H), recursos=b"/XObject << /Im 5 0 R >>",
+                  extra_obj={5: _imagen_jpeg(jpg, 32, 16, b"/DeviceRGB")})
+
+
+_JPEG_CMYK = (64, 64, 64)
+
+
+def _ycck(valores):
+    """JPEG YCCK de Adobe (APP14 con transformación 2) de 16x16, cuatro MCU lisas de 8x8. `valores[m]` es el CMYK
+    (0..255) que tiene que salir del decodificador en la MCU m, sin invertir nada: libjpeg da C = 255 - R,
+    M = 255 - G, Y = 255 - B (R, G, B del YCbCr guardado) y K tal cual, y así lo leen todos los motores maduros."""
+    def dc(v):
+        return round((v - 128) / 2)                # liso: DC = 8·(v-128), cuantizado con Q[0] = 16
+    mcus = []
+    for c, m, y, k in valores:
+        r, g, b = 255 - c, 255 - m, 255 - y
+        luma = 0.299 * r + 0.587 * g + 0.114 * b
+        cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b
+        cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b
+        mcus.append([[_bloque(dc(luma))], [_bloque(dc(cb))], [_bloque(dc(cr))], [_bloque(dc(k))]])
+    return jpeg_baseline(16, 16, [(i + 1, 1, 1, 0, 0) for i in range(4)], mcus, app=_adobe(2))
+
+
+def jpeg_cmyk():
+    """JPEG CMYK de Adobe (YCCK, como los que escribe Photoshop) en las dos formas en que llegan a un PDF, una en
+    cada mitad de la página: a la izquierda, con los valores invertidos (convención de Adobe) y /Decode
+    [1 0 1 0 1 0 1 0], como los mete Acrobat; a la derecha, sin invertir y sin /Decode. En PDF, el decodificador
+    no invierte por su cuenta: la inversión la dice el /Decode (así lo hacen MuPDF, PDFium, Poppler, Ghostscript,
+    Xpdf, PDFKit y pdf.js). El centro de la página coge tres cuartos de tinta máxima en las cuatro (negro rico,
+    que sale (0,0,0) con cualquier conversión de CMYK, con perfil ICC o sin él) y un cuarto de papel. Quien no
+    sabe YCCK, invierte por su cuenta o se salta el /Decode, sale lejos (blanco, gris o de color)."""
+    negro, papel = (255, 255, 255, 255), (0, 0, 0, 0)
+    inv = lambda v: tuple(255 - x for x in v)
+    # Al centro llegan las MCU 1 y 3 (derecha) de la imagen izquierda y las 0 y 2 (izquierda) de la derecha.
+    izq = _ycck([inv(papel), inv(negro), inv(papel), inv(papel)])
+    der = _ycck([negro, papel, negro, papel])
+    c = b"q %d 0 0 %d 0 0 cm /I1 Do Q q %d 0 0 %d %d 0 cm /I2 Do Q" % (W // 2, H, W - W // 2, H, W // 2)
+    return pagina(c, recursos=b"/XObject << /I1 5 0 R /I2 6 0 R >>",
+                  extra_obj={5: _imagen_jpeg(izq, 16, 16, b"/DeviceCMYK", b"/Decode [1 0 1 0 1 0 1 0] "),
+                             6: _imagen_jpeg(der, 16, 16, b"/DeviceCMYK")})
+
+
+# --- 22. anotación con apariencia (/AP) -----------------------------------------------------------------
+_ANOT_FONDO, _ANOT_TINTA, _ANOT_OCULTA = (40, 90, 200), (90, 180, 60), (220, 30, 30)
+
+
+def _rgb(c):
+    return b"%.5g %.5g %.5g" % tuple(x / 255 for x in c)
+
+
+def anotacion_ap():
+    """Un trazo a mano (/Ink, como los apuntes de una tableta) con su apariencia (/AP /N): un Form de /BBox
+    [0 0 100 100] que el lector tiene que llevar a su /Rect, la página entera, con el Algoritmo 8.1 (escala 2).
+    Encima, una anotación /Square con /F 2 (Hidden), que no se dibuja. La página se pinta antes de otro color:
+    quien no dibuja las anotaciones lo deja; quien no escala la apariencia, deja tres cuartos sin tapar; quien
+    no mira /F, sale rojo."""
+    ap = b"q %s rg 0 0 100 100 re f %s RG 12 w 1 J 1 j 10 50 m 30 90 l 50 10 l 70 90 l 90 50 l S Q" % (
+        _rgb(_ANOT_TINTA), _rgb(_ANOT_TINTA))
+    ap_oculta = b"%s rg 0 0 %d %d re f" % (_rgb(_ANOT_OCULTA), W, H)
+    o = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << >> /Contents 4 0 R "
+           b"/Annots [5 0 R 7 0 R] >>" % (W, H),
+        4: b"<< /Length %d >>\nstream\n%s\nendstream" % (len(relleno(*_ANOT_FONDO)), relleno(*_ANOT_FONDO)),
+        5: b"<< /Type /Annot /Subtype /Ink /Rect [0 0 %d %d] /F 4 /C [%s] /BS << /W 24 >> "
+           b"/InkList [[20 100 60 180 100 20 140 180 180 100]] /AP << /N 6 0 R >> >>" % (W, H, _rgb(_ANOT_TINTA)),
+        6: b"<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >> /Length %d >>\nstream\n%s\n"
+           b"endstream" % (len(ap), ap),
+        7: b"<< /Type /Annot /Subtype /Square /Rect [0 0 %d %d] /F 2 /C [%s] /AP << /N 8 0 R >> >>"
+           % (W, H, _rgb(_ANOT_OCULTA)),
+        8: b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] /Resources << >> /Length %d >>\nstream\n%s\n"
+           b"endstream" % (W, H, len(ap_oculta), ap_oculta),
+    }
+    return construir(o, 1)
+
+
+# --- 23. texto rellenado con un patrón --------------------------------------------------------------------
+_TEXTO_PAT_A, _TEXTO_PAT_B = (200, 40, 120), (240, 200, 40)
+_TEXTO_PAT = tuple((a + b) // 2 for a, b in zip(_TEXTO_PAT_A, _TEXTO_PAT_B))
+
+
+def texto_patron():
+    """Texto con el color de relleno en el espacio /Pattern: el glifo-caja de la TrueType embebida, del tamaño de
+    la página, relleno con un patrón de teselado de cuadros de 10 pt de dos colores (celdas de 20, en el espacio
+    de la página: el centro coge cinco celdas enteras por lado y sale la media exacta). Quien no sabe rellenar
+    texto con un patrón lo deja negro, en blanco o de un solo color."""
+    ttf = fuente_ttf_caja()
+    ff = b"<< /Length %d /Length1 %d >>\nstream\n%s\nendstream" % (len(ttf), len(ttf), ttf)
+    fd = (b"<< /Type /FontDescriptor /FontName /Caja /Flags 32 /FontBBox [-200 -300 1200 1200] "
+          b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile2 7 0 R >>")
+    fuente = (b"<< /Type /Font /Subtype /TrueType /BaseFont /Caja /FirstChar 65 /LastChar 65 "
+              b"/Widths [1000] /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>")
+    cel = b"%s rg 0 0 20 20 re f %s rg 0 0 10 10 re 10 10 10 10 re f" % (_rgb(_TEXTO_PAT_A), _rgb(_TEXTO_PAT_B))
+    pat = (b"<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] "
+           b"/XStep 20 /YStep 20 /Resources << >> /Length %d >>\nstream\n%s\nendstream" % (len(cel), cel))
+    c = b"0.5 0.5 0.5 rg /Pattern cs /P scn BT /F1 %d Tf 0 0 Td (A) Tj ET" % H
+    return pagina(c, recursos=b"/Font << /F1 5 0 R >> /Pattern << /P 8 0 R >>",
+                  extra_obj={5: fuente, 6: fd, 7: ff, 8: pat})
+
+
 PRUEBAS = {
     "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
     "union_inglete":     ("base",     "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.", _MIT_TRAZO, union_inglete),
@@ -1479,6 +1728,8 @@ PRUEBAS = {
     "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (100, 100, 100), filtro_dct),
     "ccitt_g3":          ("filtro",   "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.", _g4_objetivo(dibujo_g4(semilla=_G3_SEMILLA)), filtro_ccitt_g3),
     "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).", (_JPEG_PROG,) * 3, filtro_dct_progresivo),
+    "jpeg_color":        ("filtro",   "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).", _JPEG_COLOR, jpeg_color),
+    "jpeg_cmyk":         ("filtro",   "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.", _JPEG_CMYK, jpeg_cmyk),
     "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", (230, 120, 20), color_separation),
     "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", (20, 160, 160), color_devicen),
     "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", (200, 200, 40), color_indexed),
@@ -1515,6 +1766,8 @@ PRUEBAS = {
     "ocmd":              ("capas",     "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).", _OCMD_VISIBLE, ocmd),
     "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", (240, 150, 30), imagen_inline),
     "form_xobject":      ("estructura","Form XObject invocado con Do.", (200, 40, 160), form_xobject),
+    "anotacion_ap":      ("estructura","Anotación /Ink con apariencia (/AP), escalada a su /Rect, y otra oculta (/F 2).", _ANOT_TINTA, anotacion_ap),
+    "texto_patron":      ("fuente",   "Texto (TrueType embebida) rellenado con un patrón de teselado.", _TEXTO_PAT, texto_patron),
     "patron_teselado":   ("estructura","Patrón de teselado (PatternType 1).", (60, 60, 200), patron_teselado),
     "cropbox":           ("estructura","Página con /CropBox menor que la /MediaBox y descentrada.", _CB_DENTRO, cropbox),
     "bx_ex":             ("estructura","Operadores desconocidos dentro de BX/EX (se ignoran).", _BX_DESPUES, bx_ex),
