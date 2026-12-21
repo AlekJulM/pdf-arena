@@ -264,7 +264,7 @@ window.ARENA = {
    "id": "gigapixel",
    "fichero": "singularidad_gigapixel.pdf",
    "peso": 2660460272,
-   "descripcion": "Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), 6 GB sin comprimir.",
+   "descripcion": "Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), 6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, no basta con estirar la imagen.",
    "sesiones": [
     {
      "id": "portada",
@@ -279,7 +279,7 @@ window.ARENA = {
    "id": "abismo",
    "fichero": "singularidad_abismo.pdf",
    "peso": 127730184,
-   "descripcion": "Una página de 381 km × 381 km (<code>/UserUnit 75000</code>, el máximo de la especificación). Plano urbano en quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la precisión float32 deja de servir.",
+   "descripcion": "Una página de 381 km × 381 km (<code>/UserUnit 75000</code>, el máximo de la especificación). Plano urbano en quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas (<code>v</code>, <code>y</code>) y las tres primeras capas van con guiones.",
    "sesiones": [
     {
      "id": "portada",
@@ -338,7 +338,7 @@ window.ARENA = {
    "id": "babel",
    "fichero": "singularidad_babel.pdf",
    "peso": 55555,
-   "descripcion": "Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos.",
+   "descripcion": "Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. El patrón llena un cuadro con un agujero, y encima hay piezas lisas.",
    "sesiones": [
     {
      "id": "portada",
