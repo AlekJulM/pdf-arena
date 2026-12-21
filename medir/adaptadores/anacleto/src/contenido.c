@@ -36,6 +36,7 @@
 #include <unistd.h>
 
 #if defined(__APPLE__)
+#include <pthread/qos.h>
 #include <sys/sysctl.h>
 #endif
 
@@ -2599,14 +2600,7 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
     size_t n = 0;
     const uint8_t *datos = NULL;
     int datos_libres = 0;
-    if (!cache_busca(&it->cache, xo, &datos, &n)) {
-        uint8_t *d = pdf_stream(xo, &n);
-        if (!d) return;
-        datos = d;
-        // Si la caché lo admite, es dueña del flujo y el marco no lo libera;
-        // si no, lo libera cierra_marco al salir del Form.
-        datos_libres = !cache_guarda(&it->cache, xo, d, n);
-    }
+    int cache_probada = 0;
 
     int n_estado_base = it->n_estado;
     int n_pila_base = it->n_pila;
@@ -2675,8 +2669,23 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
     const PdfObj *rec = dget(it, xo, "Resources");
     if (!rec) rec = it->marcos[it->n_marcos - 1].recursos;
 
+    // ¿Merece la pena ofrecerlo a la caché del dispositivo? Se decide sin
+    // descomprimir: si ya está en la caché, su tamaño decodificado; si no, los
+    // bytes en bruto del flujo (el Form con /Group no usa esta heurística).
     int grupo = 0;
     const PdfObj *g = dget(it, xo, "Group");
+    int grande = 0;
+    if (!g && hay_caja) {
+        if (cache_busca(&it->cache, xo, &datos, &n)) {
+            grande = n >= 256;
+        } else {
+            size_t raw_n = 0;
+            (void)pdf_stream_crudo(xo, &raw_n);
+            grande = raw_n >= 128;
+        }
+        cache_probada = 1;
+    }
+
     if (g && pdf_tipo(g) == PDF_DICT && it->disp->grupo_inicio) {
         const char *st = nombre_de(dget(it, g, "S"));
         if (!st || !strcmp(st, "Transparency")) {
@@ -2713,11 +2722,11 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
             it->estado.opacidad_t = 1.0;
             it->estado.fusion = "Normal";
             if (it->disp->saltando && it->disp->saltando(it->ctx)) {
-                form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
+                form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
                 return;
             }
         }
-    } else if (!g && hay_caja && !form_recortado && !it->mascara_actual && n >= 256 &&
+    } else if (!g && hay_caja && !form_recortado && !it->mascara_actual && grande &&
                it->n_marcos == 1 && it->estado.opacidad_r >= 0.999 &&
                it->estado.opacidad_t >= 0.999 &&
                (!it->estado.fusion || strcmp(it->estado.fusion, "Normal") == 0) &&
@@ -2746,10 +2755,40 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
             it->estado.opacidad_t = 1.0;
             it->estado.fusion = "Normal";
             if (it->disp->saltando && it->disp->saltando(it->ctx)) {
-                form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
+                form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
                 return;
             }
         }
+    }
+
+    // Descompresión perezosa: solo ahora, cuando el Form se va a ejecutar de
+    // verdad (ni el dispositivo lo está saltando por su caché ni el clip lo
+    // dejó vacío), se decodifica el flujo.
+    if (!datos) {
+        if (!cache_probada) (void)cache_busca(&it->cache, xo, &datos, &n);
+        if (!datos) {
+            uint8_t *d = pdf_stream(xo, &n);
+            if (d) {
+                datos = d;
+                // Si la caché lo admite, es dueña del flujo y el marco no lo
+                // libera; si no, lo libera cierra_marco al salir del Form.
+                datos_libres = !cache_guarda(&it->cache, xo, d, n);
+            }
+        }
+    }
+    if (!datos) {
+        if (grupo) {
+            form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
+            return;
+        }
+        it->estado = it->pila_estado[n_estado_base];
+        it->n_estado = n_estado_base;
+        it->n_pila = n_pila_base;
+        it->n_recortes = it->estado.n_recortes;
+        it->caja_clip = it->estado.caja_clip;
+        arena_rebobina(&it->arena_clip, it->estado.marca_clip);
+        reconciliar_mascara(it);
+        return;
     }
 
     if (!empuja_marco(it, datos, n, rec, 1, grupo, n_estado_base, n_pila_base, prof,
@@ -3992,6 +4031,18 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
                 else
                     hecho = 0;
                 break;
+            case 'v':
+                if (nn == 4)
+                    camino_curva(it, 0, 0, nums[0], nums[1], nums[2], nums[3], 1);
+                else
+                    hecho = 0;
+                break;
+            case 'y':
+                if (nn == 4)
+                    camino_curva(it, nums[0], nums[1], 0, 0, nums[2], nums[3], 2);
+                else
+                    hecho = 0;
+                break;
             case 'h':
                 if (nn == 0) camino_cerrar(it);
                 else hecho = 0;
@@ -4330,8 +4381,8 @@ static void bucle_hasta(Interprete *it, size_t fin) {
 // ------------------------------------------------------------------ en paralelo
 //
 // Los flujos enormes y simples (millones de "números operador": un mapa urbano
-// con sus manzanas, edificios y rótulos) se reparten en olas de 32 MiB entre
-// los núcleos. Cada trabajador interpreta su tramo sobre una instantánea de
+// con sus manzanas, edificios y rótulos) se reparten en olas de 4 MiB por núcleo
+// entre los núcleos. Cada trabajador interpreta su tramo sobre una instantánea de
 // solo lectura y apunta en un vector plano las órdenes que cambian el estado
 // (camino, color, grosor, pintado). El hilo principal las reproduce en orden
 // sobre el intérprete real, con las mismas funciones que usa el intérprete
@@ -4341,7 +4392,10 @@ static void bucle_hasta(Interprete *it, size_t fin) {
 // Se usan pthreads directamente (y no hilos.c) para que contenido.c siga
 // enlazándose solo: las pruebas enlazan test_contenido con contenido.o.
 
-#define OLA_BYTES ((size_t)16 << 20)
+// Bytes que reparte cada tramo de una ola: 4 MiB por carril. Así una ola con
+// pocos núcleos no desborda la memoria de las órdenes (CMDS_MAX) ni el trabajo
+// de un tramo se vuelve tan largo que un solo fallo cueste demasiado.
+#define OLA_TRAMO_BYTES ((size_t)4 << 20)
 #define MAX_TRABAJADORES 12
 // Tope de órdenes por tramo: acota la memoria de los vectores (40 B cada una).
 #define CMDS_MAX ((size_t)1 << 20)
@@ -4533,6 +4587,10 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         // Antes del objetivo basta con mirar los bytes que cambian de estado;
         // se saltan de golpe todos los que no.
         if (i < objetivo && !ES_ESPECIAL_CORTE[c]) {
+            while (i + 4 <= objetivo &&
+                   !(ES_ESPECIAL_CORTE[d[i]] | ES_ESPECIAL_CORTE[d[i + 1]] |
+                     ES_ESPECIAL_CORTE[d[i + 2]] | ES_ESPECIAL_CORTE[d[i + 3]]))
+                i += 4;
             while (i < objetivo && !ES_ESPECIAL_CORTE[d[i]]) i++;
             continue;
         }
@@ -5216,10 +5274,102 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
     return 0;
 }
 
-static void *trabaja_tramo(void *arg) {
-    Bloque *b = (Bloque *)arg;
-    if (analiza_tramo(b->datos, b, b->snap) != 0) b->fallback = 1;
+// Grupo de hilos persistente de las olas: se crea una vez por bucle_paralelo()
+// y se reutiliza en cada ola (crear y unir hilos por ola costaba más que el
+// propio trabajo en flujos con muchas olas cortas).
+typedef struct ContPool ContPool;
+
+typedef struct {
+    ContPool *pool;
+    int id;
+} Trabajador;
+
+struct ContPool {
+    pthread_mutex_t mutex;
+    pthread_cond_t cv_ini, cv_fin;
+    pthread_t hilos[MAX_TRABAJADORES];
+    Trabajador args[MAX_TRABAJADORES];
+    int n_trab;         // hilos creados
+    unsigned long gen;  // ola pedida por el hilo principal
+    int activos;        // trabajadores que corren en esta ola
+    int terminados;     // de esos, los que ya han acabado
+    int cerrar;
+    int iniciado;       // mutex y condiciones listos
+    Bloque *bs;         // tramos de la ola en curso
+    int real;
+};
+
+static void *trabaja_pool(void *arg) {
+    Trabajador *t = (Trabajador *)arg;
+    ContPool *p = t->pool;
+#if defined(__APPLE__)
+    // Los hilos de trabajo, como el resto de la aplicación, van en la clase de
+    // QoS interactiva: si no, el planificador los deja en un segundo plano.
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    unsigned long visto = 0;
+    pthread_mutex_lock(&p->mutex);
+    for (;;) {
+        while (!p->cerrar && p->gen == visto) pthread_cond_wait(&p->cv_ini, &p->mutex);
+        if (p->cerrar) break;
+        visto = p->gen;
+        int real = p->real;
+        Bloque *bs = p->bs;
+        int activo = t->id < p->activos;
+        int paso = p->n_trab + 1;
+        pthread_mutex_unlock(&p->mutex);
+        if (activo) {
+            // Si hay más tramos que trabajadores, cada uno hace los suyos:
+            // bs[0] es del carril 0 del hilo principal, así que este empieza
+            // en id + 1.
+            for (int k = t->id + 1; k < real; k += paso)
+                if (analiza_tramo(bs[k].datos, &bs[k], bs[k].snap) != 0)
+                    bs[k].fallback = 1;
+            pthread_mutex_lock(&p->mutex);
+            p->terminados++;
+            pthread_cond_signal(&p->cv_fin);
+        } else {
+            // No le tocaba: no toca terminados (el principal no lo espera).
+            pthread_mutex_lock(&p->mutex);
+        }
+    }
+    pthread_mutex_unlock(&p->mutex);
     return NULL;
+}
+
+static void pool_inicia(ContPool *p, int nt) {
+    memset(p, 0, sizeof *p);
+    if (nt > MAX_TRABAJADORES) nt = MAX_TRABAJADORES;
+    if (pthread_mutex_init(&p->mutex, NULL) != 0) return;
+    if (pthread_cond_init(&p->cv_ini, NULL) != 0) {
+        pthread_mutex_destroy(&p->mutex);
+        return;
+    }
+    if (pthread_cond_init(&p->cv_fin, NULL) != 0) {
+        pthread_cond_destroy(&p->cv_ini);
+        pthread_mutex_destroy(&p->mutex);
+        return;
+    }
+    p->iniciado = 1;
+    for (int k = 0; k < nt; k++) {
+        p->args[k].pool = p;
+        p->args[k].id = k;
+        if (pthread_create(&p->hilos[k], NULL, trabaja_pool, &p->args[k]) != 0) break;
+        p->n_trab++;
+    }
+}
+
+static void pool_cierra(ContPool *p) {
+    if (!p->iniciado) return;
+    pthread_mutex_lock(&p->mutex);
+    p->cerrar = 1;
+    pthread_cond_broadcast(&p->cv_ini);
+    pthread_mutex_unlock(&p->mutex);
+    for (int k = 0; k < p->n_trab; k++) pthread_join(p->hilos[k], NULL);
+    pthread_cond_destroy(&p->cv_fin);
+    pthread_cond_destroy(&p->cv_ini);
+    pthread_mutex_destroy(&p->mutex);
+    p->iniciado = 0;
 }
 
 // Comprueba que el estado vivo sigue siendo el que supuso el trabajador.
@@ -5276,9 +5426,38 @@ static size_t segmentos_del_tramo(const Bloque *b) {
     return max_c;
 }
 
+// Anexo rápido de `re` con la CTM en la identidad (millones de rectángulos del
+// abismo): escribe los 5 segmentos de camino_rect() sin transformar. Devuelve 0
+// si no aplica (valores no finitos o sin capacidad) y entonces se usa
+// camino_rect(), que además actualiza actual/inicio aunque no reserve.
+static int camino_rect_identidad(Interprete *it, double x, double y, double w,
+                                 double h) {
+    if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h) ||
+        !isfinite(x + w) || !isfinite(y + h))
+        return 0;
+    if (!it->camino.seg || it->camino.n + 5 > it->camino.cap) return 0;
+    Punto p0 = {x, y}, p1 = {x + w, y}, p2 = {x + w, y + h}, p3 = {x, y + h};
+    Segmento *s = it->camino.seg + it->camino.n;
+    s[0] = (Segmento){SEG_MOVER, p0, p0, p0};
+    s[1] = (Segmento){SEG_LINEA, p1, p1, p1};
+    s[2] = (Segmento){SEG_LINEA, p2, p2, p2};
+    s[3] = (Segmento){SEG_LINEA, p3, p3, p3};
+    s[4] = (Segmento){SEG_CERRAR, p0, p0, p0};
+    it->camino.caja =
+        rect_union(it->camino.caja, (Rect){fmin(x, x + w), fmin(y, y + h),
+                                           fmax(x, x + w), fmax(y, y + h)});
+    it->actual = it->inicio = p0;
+    it->camino.n += 5;
+    return 1;
+}
+
 // Ejecuta las órdenes del tramo sobre el intérprete real, en orden.
 static void reproduce(Interprete *it, const Bloque *b) {
     Estado *e = &it->estado;
+    // La CTM no cambia dentro de un tramo (no hay cm en la gramática rápida y
+    // pinta() no la toca): se comprueba una vez si es la identidad.
+    const int ctm_id = e->ctm.a == 1.0 && e->ctm.b == 0.0 && e->ctm.c == 0.0 &&
+                       e->ctm.d == 1.0 && e->ctm.e == 0.0 && e->ctm.f == 0.0;
     // Reserva de una vez los segmentos del tramo; si falla, cada orden vuelve
     // a intentarlo y decide como siempre.
     size_t segs = segmentos_del_tramo(b);
@@ -5297,7 +5476,8 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 it->actual = (Punto){c->v[0], c->v[1]};
                 it->inicio = it->actual;
                 Segmento *sg = it->camino.seg + it->camino.n;
-                Punto p = matriz_aplica(it->estado.ctm, it->actual);
+                Punto p = ctm_id ? it->actual
+                                 : matriz_aplica(it->estado.ctm, it->actual);
                 sg->tipo = SEG_MOVER;
                 sg->p0 = sg->p1 = sg->p2 = p;
                 camino_extiende(it, p);
@@ -5310,7 +5490,8 @@ static void reproduce(Interprete *it, const Bloque *b) {
             if (it->camino.seg && it->camino.n < it->camino.cap) {
                 it->actual = (Punto){c->v[0], c->v[1]};
                 Segmento *sg = it->camino.seg + it->camino.n;
-                Punto p = matriz_aplica(it->estado.ctm, it->actual);
+                Punto p = ctm_id ? it->actual
+                                 : matriz_aplica(it->estado.ctm, it->actual);
                 sg->tipo = SEG_LINEA;
                 sg->p0 = sg->p1 = sg->p2 = p;
                 camino_extiende(it, p);
@@ -5336,7 +5517,9 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 it->camino.n == 0 && !e->hay_patron_r && !e->hay_w &&
                 (!e->fusion || strcmp(e->fusion, "Normal") == 0) &&
                 it->oc_oculto == 0 && it->disp->rellenar) {
-                camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
+                if (!(ctm_id && camino_rect_identidad(it, c->v[0], c->v[1],
+                                                     c->v[2], c->v[3])))
+                    camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
                 if (it->camino.n > 0) {
                     int regla = sig->op == CR_FILL_PAR ? REGLA_PAR : REGLA_NO_CERO;
                     Clip clip = clip_actual(it);
@@ -5349,7 +5532,9 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 i++;  // el relleno ya está hecho
                 break;
             }
-            camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
+            if (!(ctm_id && camino_rect_identidad(it, c->v[0], c->v[1], c->v[2],
+                                                 c->v[3])))
+                camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
             break;
         }
         case CR_CERRAR:
@@ -5363,7 +5548,8 @@ static void reproduce(Interprete *it, const Bloque *b) {
             }
             {
                 Segmento *sg = it->camino.seg + it->camino.n;
-                Punto p = matriz_aplica(it->estado.ctm, it->inicio);
+                Punto p = ctm_id ? it->inicio
+                                 : matriz_aplica(it->estado.ctm, it->inicio);
                 sg->tipo = SEG_CERRAR;
                 sg->p0 = sg->p1 = sg->p2 = p;
                 camino_extiende(it, p);
@@ -5452,7 +5638,7 @@ static void reproduce(Interprete *it, const Bloque *b) {
 // se rehace en serie con bucle_hasta(). Devuelve el final real de la ola (el
 // corte seguro del último tramo), ya reproducido.
 static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, size_t n,
-                          int nucleos, size_t *n_ok, size_t *n_fb) {
+                          ContPool *pool, size_t *n_ok, size_t *n_fb) {
     Instantanea s;
     memset(&s, 0, sizeof s);
     s.ctm = it->estado.ctm;
@@ -5471,13 +5657,15 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     s.hay_camino = it->camino.n > 0;
     s.ctm_esc = fmax(hypot(s.ctm.a, s.ctm.b), hypot(s.ctm.c, s.ctm.d)) * s.escala_disp;
 
-    int n_tram = nucleos > 0 ? nucleos : 1;
+    int n_tram = pool->n_trab;
+    if (n_tram < 1) n_tram = 1;
     if (n_tram > MAX_TRABAJADORES) n_tram = MAX_TRABAJADORES;
     Bloque bs[MAX_TRABAJADORES];
     memset(bs, 0, sizeof bs);
     int real = 0;
     size_t pos = ola_ini;
-    size_t ola_tope = ola_ini + OLA_BYTES;
+    size_t ola_bytes = (size_t)n_tram * OLA_TRAMO_BYTES;
+    size_t ola_tope = ola_ini + ola_bytes;
     if (ola_tope < ola_ini || ola_tope > n) ola_tope = n;
     size_t paso = (ola_tope - ola_ini) / (size_t)n_tram;
     if (paso == 0) paso = 1;
@@ -5502,20 +5690,32 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
         pos = fin_k;
     }
 
-    pthread_t hilos[MAX_TRABAJADORES];
-    int lanzados[MAX_TRABAJADORES];
-    memset(hilos, 0, sizeof hilos);
-    memset(lanzados, 0, sizeof lanzados);
-    for (int k = 1; k < real; k++) {
-        if (pthread_create(&hilos[k], NULL, trabaja_tramo, &bs[k]) == 0)
-            lanzados[k] = 1;
-        else
-            bs[k].fallback = 1;
+    if (pool->n_trab > 0 && real > 1) {
+        int activos = real - 1;
+        if (activos > pool->n_trab) activos = pool->n_trab;
+        pthread_mutex_lock(&pool->mutex);
+        pool->bs = bs;
+        pool->real = real;
+        pool->activos = activos;
+        pool->terminados = 0;
+        pool->gen++;
+        pthread_cond_broadcast(&pool->cv_ini);
+        pthread_mutex_unlock(&pool->mutex);
+        // Este hilo hace el carril 0 (bs[0], bs[paso], ...) mientras los
+        // trabajadores hacen los carriles id+1: entre todos, cada tramo una vez.
+        int paso_carril = pool->n_trab + 1;
+        for (int k = 0; k < real; k += paso_carril)
+            if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
+        pthread_mutex_lock(&pool->mutex);
+        while (pool->terminados < pool->activos)
+            pthread_cond_wait(&pool->cv_fin, &pool->mutex);
+        pthread_mutex_unlock(&pool->mutex);
+    } else {
+        // Sin trabajadores (o un solo tramo) todo se hace aquí, en orden: el
+        // resultado nunca depende del reparto.
+        for (int k = 0; k < real; k++)
+            if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
     }
-    // El tramo 0 lo hace este hilo mientras los demás trabajan.
-    if (analiza_tramo(datos, &bs[0], &s) != 0) bs[0].fallback = 1;
-    for (int k = 1; k < real; k++)
-        if (lanzados[k]) pthread_join(hilos[k], NULL);
 
     // Reproduce en orden; a partir de un fallo ya no se toca el flujo.
     for (int k = 0; k < real; k++) {
@@ -5539,17 +5739,29 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
 // único abierto; luego el intérprete general termina el resto y cierra.
 static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int nucleos,
                            size_t pos_ini) {
+    ContPool pool;
+    int nt = nucleos > MAX_TRABAJADORES ? MAX_TRABAJADORES : nucleos;
+    pool_inicia(&pool, nt);
     size_t pos = pos_ini;
-    size_t n_olas = 0, n_ok = 0, n_fb = 0;
+    size_t n_olas = 0, n_ok = 0, n_fb = 0, olas_fb = 0;
     while (pos < n && it->error == A_OK && it->n_marcos == 1) {
-        size_t fin = procesa_ola(it, datos, pos, n, nucleos, &n_ok, &n_fb);
+        size_t ok_antes = n_ok, fb_antes = n_fb;
+        size_t fin = procesa_ola(it, datos, pos, n, &pool, &n_ok, &n_fb);
         if (fin <= pos) fin = n;  // nunca debería: evita un bucle sin avance
         pos = fin;
         n_olas++;
-        // Si la primera ola entera cayó al camino lento (cebolla, puentes del
-        // ovillo), las demás también: el resto lo hace bucle() en serie.
-        if (n_olas == 1 && n_ok == 0 && n_fb > 0) break;
+        // Una ola entera al camino lento (cebolla, puentes del ovillo) no dice
+        // nada de la siguiente: hay flujos con tramos mixtos (el abismo alterna
+        // manzanas rápidas y rótulos de texto). Solo se abandona el paralelo
+        // tras tres olas seguidas sin ningún tramo rápido y sin haber tenido
+        // nunca uno, para que el resto lo haga bucle() en serie.
+        if (n_ok == ok_antes && n_fb > fb_antes)
+            olas_fb++;
+        else
+            olas_fb = 0;
+        if (n_ok == 0 && olas_fb >= 3) break;
     }
+    pool_cierra(&pool);
     if (it->n_marcos == 1) {
         if (it->error == A_OK) it->marcos[0].lex.pos = pos;
         bucle(it);
