@@ -674,8 +674,7 @@ static void prueba_extremo_punto(void) {
     lienzo_borrar(e.l);
     pintor_extremo(e.p, EXTREMO_CUADRADO);
     pintor_trazar(e.p, e.r);
-    espera_alfa(e.l, 16, 16, 255, 0, "punto: el extremo cuadrado dibuja un cuadrado");
-    espera_alfa(e.l, 12, 12, 255, 0, "punto: el cuadrado llega a la esquina");
+    comprueba(suma_alfa(e.l) == 0, "punto: el extremo cuadrado no pinta nada (ISO 8.4.3.3)");
     escena_libre(e);
 }
 

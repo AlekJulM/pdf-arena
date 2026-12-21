@@ -1702,6 +1702,13 @@ static void camino_rect(Interprete *it, double x, double y, double w, double h) 
 // Se define tras abre_grupo_sombreado(); pinta() y mostrar() lo usan.
 static int abre_grupo_fusion(Interprete *it);
 
+static inline double escala_ctm_trazo(Matriz m) {
+    double det = fabs(m.a * m.d - m.b * m.c);
+    if (!isfinite(det) || !(det > 0.0)) return 1.0;
+    double s = sqrt(det);
+    return (isfinite(s) && s > 0.0) ? s : 1.0;
+}
+
 static void pinta(Interprete *it, int rellena, int traza, int cierra, int regla) {
     Estado *e = &it->estado;
     if (cierra) camino_cerrar(it);
@@ -1728,10 +1735,20 @@ static void pinta(Interprete *it, int rellena, int traza, int cierra, int regla)
         } else if (rellena && it->disp->rellenar)
             it->disp->rellenar(it->ctx, &it->camino, regla, e->relleno, e->opacidad_r,
                                &clip);
-        if (traza && it->disp->trazar)
-            it->disp->trazar(it->ctx, &it->camino, e->trazo, e->opacidad_t, e->grosor,
-                             e->extremo, e->union_, e->inglete,
-                             e->n_guion ? e->guion : NULL, e->n_guion, e->fase, &clip);
+        if (traza && it->disp->trazar) {
+            double sc = escala_ctm_trazo(e->ctm);
+            double g_esc[16];
+            const double *gp = e->n_guion ? e->guion : NULL;
+            double fase = e->fase;
+            if (gp && sc != 1.0) {
+                for (int gi = 0; gi < e->n_guion; gi++) g_esc[gi] = e->guion[gi] * sc;
+                gp = g_esc;
+                fase *= sc;
+            }
+            it->disp->trazar(it->ctx, &it->camino, e->trazo, e->opacidad_t,
+                             e->grosor * sc, e->extremo, e->union_, e->inglete,
+                             gp, e->n_guion, fase, &clip);
+        }
     }
     if (grupo) it->disp->grupo_fin(it->ctx);
     if (e->hay_w) {
@@ -4421,6 +4438,7 @@ enum {
     CR_GUION,         // v[0] = fase, v[1..n_v-1] = guiones (hasta 4)
     CR_CLIP,          // W
     CR_CLIP_PAR,      // W*
+    CR_PUNTO_TRAZO,   // v[0], v[1]: x y m x y l S (subcamino de longitud cero)
 };
 
 typedef struct {
@@ -4446,6 +4464,7 @@ typedef struct {
     double escala_disp;  // píxeles por unidad de página
     int hay_w;           // hay un W pendiente de aplicar
     int hay_camino;      // ya había un camino abierto al empezar la ola
+    int extremo;         // estilo de remate vivo (1 = redondo, ISO 32000-1 §8.4.3.3)
 } Instantanea;
 
 typedef struct {
@@ -4457,6 +4476,7 @@ typedef struct {
     size_t n_cmds, cap_cmds;
     int64_t total_ops;
     int req_esp_r, req_esp_t;  // usa sc/scn (o SC/SCN) sin cs: el espacio vivo debe ser RGB
+    int usa_extremo;           // el tramo optimizó un trazo de longitud cero con snap->extremo
     int texto_cambiado, tf_usado;
     Matriz tm, tlm;
     double tam_fuente;
@@ -5224,6 +5244,30 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 continue;
             case 'S':
                 if (nn != 0) return 1;
+                if (!hay_w_local && !s->hay_w && camino_n == 2 && b->n_cmds >= 2 &&
+                    b->cmds[b->n_cmds - 2].op == CR_MOVER &&
+                    b->cmds[b->n_cmds - 1].op == CR_LINEA &&
+                    b->cmds[b->n_cmds - 2].v[0] == b->cmds[b->n_cmds - 1].v[0] &&
+                    b->cmds[b->n_cmds - 2].v[1] == b->cmds[b->n_cmds - 1].v[1]) {
+                    b->usa_extremo = 1;
+                    if (s->extremo != 1) {  // plano/cuadrado: no pinta nada (ISO §8.4.3.3)
+                        b->n_cmds -= 2;
+                    } else {
+                        CmdRapido *cp = &b->cmds[b->n_cmds - 2];
+                        cp->op = CR_PUNTO_TRAZO;
+                        cp->n_v = 2;
+                        cp->ops = 7;
+                        b->n_cmds -= 1;
+                    }
+                    b->total_ops += 1;
+                    camino_n = 0;
+                    camino_seguro = 1;
+                    hay_punto = 0;
+                    hay_w_local = 0;
+                    sub_v = 0;
+                    sub_curva = 0;
+                    continue;
+                }
                 if (!bloque_pon(b, CR_STROKE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
@@ -5235,6 +5279,30 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 continue;
             case 's':
                 if (nn != 0) return 1;
+                if (!hay_w_local && !s->hay_w && camino_n == 2 && b->n_cmds >= 2 &&
+                    b->cmds[b->n_cmds - 2].op == CR_MOVER &&
+                    b->cmds[b->n_cmds - 1].op == CR_LINEA &&
+                    b->cmds[b->n_cmds - 2].v[0] == b->cmds[b->n_cmds - 1].v[0] &&
+                    b->cmds[b->n_cmds - 2].v[1] == b->cmds[b->n_cmds - 1].v[1]) {
+                    b->usa_extremo = 1;
+                    if (s->extremo != 1) {
+                        b->n_cmds -= 2;
+                    } else {
+                        CmdRapido *cp = &b->cmds[b->n_cmds - 2];
+                        cp->op = CR_PUNTO_TRAZO;
+                        cp->n_v = 2;
+                        cp->ops = 7;
+                        b->n_cmds -= 1;
+                    }
+                    b->total_ops += 1;
+                    camino_n = 0;
+                    camino_seguro = 1;
+                    hay_punto = 0;
+                    hay_w_local = 0;
+                    sub_v = 0;
+                    sub_curva = 0;
+                    continue;
+                }
                 if (!bloque_pon(b, CR_STROKE_CLOSE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
@@ -5402,6 +5470,7 @@ static int bloque_rapido_ok(const Interprete *it, const Bloque *b, const Instant
         return 0;
     if (b->req_esp_r && !espacio_rgb3(&it->estado.esp_relleno)) return 0;
     if (b->req_esp_t && !espacio_rgb3(&it->estado.esp_trazo)) return 0;
+    if (b->usa_extremo && it->estado.extremo != s->extremo) return 0;
     // El salto de texto se decidió con el modo de dibujo y el Tz de la
     // instantánea: si un tramo anterior en serie los cambió, no vale.
     if (b->texto_cambiado &&
@@ -5429,6 +5498,7 @@ static size_t segmentos_del_tramo(const Bloque *b) {
         case CR_LINEA:
         case CR_CURVA:
         case CR_CERRAR: cur += 1; break;
+        case CR_PUNTO_TRAZO: break;
         case CR_RECT: cur += 5; break;
         case CR_FILL:
         case CR_FILL_PAR:
@@ -5485,6 +5555,9 @@ static void reproduce(Interprete *it, const Bloque *b) {
         AEstado antes = it->error;
         if (!camino_reservar_n(it, segs)) it->error = antes;
     }
+    Clip clip_cache;
+    int clip_valido = 0;
+    memset(&clip_cache, 0, sizeof clip_cache);
     for (size_t i = 0; i < b->n_cmds; i++) {
         const CmdRapido *c = &b->cmds[i];
         switch (c->op) {
@@ -5577,11 +5650,57 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 it->actual = it->inicio;
             }
             break;
-        case CR_FILL: pinta(it, 1, 0, 0, REGLA_NO_CERO); break;
-        case CR_FILL_PAR: pinta(it, 1, 0, 0, REGLA_PAR); break;
-        case CR_STROKE: pinta(it, 0, 1, 0, REGLA_NO_CERO); break;
-        case CR_STROKE_CLOSE: pinta(it, 0, 1, 1, REGLA_NO_CERO); break;
-        case CR_ENDPATH: pinta(it, 0, 0, 0, REGLA_NO_CERO); break;
+        case CR_FILL:
+            pinta(it, 1, 0, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_FILL_PAR:
+            pinta(it, 1, 0, 0, REGLA_PAR);
+            clip_valido = 0;
+            break;
+        case CR_STROKE:
+            pinta(it, 0, 1, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_STROKE_CLOSE:
+            pinta(it, 0, 1, 1, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_ENDPATH:
+            pinta(it, 0, 0, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_PUNTO_TRAZO:
+            if (it->camino.n == 0 && !e->hay_w && !e->esp_trazo.patron &&
+                (!e->fusion || strcmp(e->fusion, "Normal") == 0) &&
+                it->oc_oculto == 0 && it->disp->trazar) {
+                if (!clip_valido) {
+                    clip_cache = clip_actual(it);
+                    clip_valido = 1;
+                }
+                Punto p = ctm_id ? (Punto){c->v[0], c->v[1]}
+                                 : matriz_aplica(e->ctm, (Punto){c->v[0], c->v[1]});
+                Segmento segs_p[2] = {
+                    {SEG_MOVER, p, p, p},
+                    {SEG_LINEA, p, p, p},
+                };
+                RutaContenido rc;
+                rc.seg = segs_p;
+                rc.n = 2;
+                rc.cap = 2;
+                rc.caja = (Rect){p.x, p.y, p.x, p.y};
+                double sc = ctm_id ? 1.0 : escala_ctm_trazo(e->ctm);
+                it->disp->trazar(it->ctx, &rc, e->trazo, e->opacidad_t,
+                                 e->grosor * sc, e->extremo, e->union_, e->inglete,
+                                 e->n_guion ? e->guion : NULL, e->n_guion,
+                                 e->fase * sc, &clip_cache);
+            } else {
+                camino_mover(it, c->v[0], c->v[1]);
+                camino_linea(it, c->v[0], c->v[1]);
+                pinta(it, 0, 1, 0, REGLA_NO_CERO);
+                clip_valido = 0;
+            }
+            break;
         case CR_NADA:
             // Relleno minúsculo: si el camino es exactamente el rectángulo que
             // acaba de añadirse (5 segmentos) se limpia sin pintar; si venía
@@ -5590,6 +5709,7 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 pinta(it, 0, 0, 0, REGLA_NO_CERO);
             else
                 pinta(it, 1, 0, 0, c->v[0] != 0 ? REGLA_PAR : REGLA_NO_CERO);
+            clip_valido = 0;
             break;
         case CR_GROSOR: e->grosor = c->v[0]; break;
         case CR_COLOR_R:
@@ -5629,10 +5749,12 @@ static void reproduce(Interprete *it, const Bloque *b) {
         case CR_CLIP:
             e->hay_w = 1;
             e->regla_w = REGLA_NO_CERO;
+            clip_valido = 0;
             break;
         case CR_CLIP_PAR:
             e->hay_w = 1;
             e->regla_w = REGLA_PAR;
+            clip_valido = 0;
             break;
         }
         if (it->error != A_OK) break;
@@ -5675,6 +5797,7 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     s.escala_disp = escala_disp_de(it);
     s.hay_w = it->estado.hay_w;
     s.hay_camino = it->camino.n > 0;
+    s.extremo = it->estado.extremo;
     s.ctm_esc = fmax(hypot(s.ctm.a, s.ctm.b), hypot(s.ctm.c, s.ctm.d)) * s.escala_disp;
 
     int n_hilos = pool->n_trab + 1;

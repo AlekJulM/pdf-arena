@@ -4015,10 +4015,10 @@ static void tz_extremo(Trazador *t, Punto p, Punto d) {
 static void tz_punto(Trazador *t, Punto p) {
     double h = t->mitad;
     if (h <= 0) return;
+    // ISO 32000-1 §8.4.3.3: solo el extremo redondo pinta en un subcamino de
+    // longitud cero; los extremos plano y cuadrado no dibujan nada.
     if (t->extremo == EXTREMO_REDONDO) {
         tz_arco(t, p, pto(p.x + h, p.y), h, 2 * PI);
-    } else if (t->extremo == EXTREMO_CUADRADO) {
-        ruta_rect(t->contorno, p.x - h, p.y - h, 2 * h, 2 * h);
     }
 }
 
