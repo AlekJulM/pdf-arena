@@ -3,19 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PDF arena · resultados</title>
-<meta name="description" content="Lectores de PDF contra PDFs válidos diseñados para torturarlos: tiempos, memoria y lo que dibuja cada uno.">
+<title>Aquí hemos venido a medirnos los lectores</title>
+<meta name="description" content="Estamos buscando el mejor lector de PDFs del mundo">
+<meta property="og:title" content="Aquí hemos venido a medirnos los lectores">
+<meta property="og:description" content="Estamos buscando el mejor lector de PDFs del mundo">
+<meta property="og:url" content="https://pdf-arena.com/">
+<meta property="og:type" content="website">
 <link rel="stylesheet" href="visor.css">
 <script src="datos.js"></script>
 <script src="estabilidad.js"></script>
 <script src="conformidad.js"></script>
 <script src="interactividad.js"></script>
+<script src="i18n/es.js"></script>
+<script src="i18n/en.js"></script>
+<script src="i18n/zh.js"></script>
 <script src="visor.js" defer></script>
 </head>
 <body>
 <button class="boton-menu" id="boton-menu" aria-controls="lateral" aria-expanded="false">Secciones y lectores</button>
 <aside id="lateral">
   <a class="marca" href="#resumen">PDF arena</a>
+  <div class="idiomas" id="idiomas" role="group" aria-label="Idioma · Language · 语言"></div>
   <p class="ronda" id="ronda"></p>
   <nav id="secciones" aria-label="Secciones"></nav>
   <section class="filtro" aria-labelledby="titulo-lectores">
@@ -30,6 +38,6 @@
 </aside>
 <main id="contenido" tabindex="-1"></main>
 <dialog id="visor" aria-labelledby="visor-titulo"></dialog>
-<noscript><p class="sin-js">Esta página necesita JavaScript para mostrar los resultados.</p></noscript>
+<noscript><p class="sin-js">Esta página necesita JavaScript para mostrar los resultados. · This page needs JavaScript to show the results. · 本页面需要 JavaScript 才能显示结果。</p></noscript>
 </body>
 </html>

@@ -164,6 +164,45 @@ AUTORES = {
     'gopdf': 'antooro',
 }
 
+# De dónde sale el motor de cada lector: la web enlaza su nombre ahí. Los que viven en este repositorio, a su carpeta;
+# PDFKit y Xpdf no tienen repositorio público, así que van a su documentación o a su web.
+REPOS = {
+    'pdfium': 'https://pdfium.googlesource.com/pdfium/',
+    'mupdf': 'https://github.com/ArtifexSoftware/mupdf',
+    'asscii': 'medir/adaptadores/asscii',
+    'sumatrapdf': 'https://github.com/sumatrapdfreader/sumatrapdf',
+    'pdfjs': 'https://github.com/mozilla/pdf.js',
+    'pdfkit': 'https://developer.apple.com/documentation/pdfkit',
+    'poppler': 'https://gitlab.freedesktop.org/poppler/poppler',
+    'ghostscript': 'https://github.com/ArtifexSoftware/ghostpdl',
+    'xpdf': 'https://www.xpdfreader.com/',
+    'puntillista': 'medir/adaptadores/puntillista',
+    'laminapdf': 'https://github.com/SecureCMD/laminapdf',
+    'kret-pdf-engine': 'https://github.com/no0bie/kret-pdf-engine',
+    'boquitapdf': 'https://github.com/AlekJulM/BoquitaPDF',
+    'quijote': 'https://github.com/DVerdeV/quijote',
+    'sioyek': 'https://github.com/ahrm/sioyek',
+    'churro': 'medir/adaptadores/churro',
+    'anacleto': 'medir/adaptadores/anacleto',
+    'vibepdf': 'medir/adaptadores/vibepdf',
+    'pdfinitivo': 'https://github.com/WinixRunFun/PDFinitivo',
+    'darkline': 'https://github.com/anomalyco/darkline',
+    'onlyoffice': 'https://github.com/ONLYOFFICE/core',
+    'galgo': 'https://github.com/s-counago/galgo',
+    'centollo': 'https://github.com/kudedev/centollo-pdf',
+    'tinta': 'https://github.com/ivanheral/tinta',
+    'teseo': 'https://github.com/aintoniodev/teseo',
+    'gopdf': 'https://github.com/antooro/goPDF',
+}
+
+
+def url_repo(lector):
+    """Dirección del repositorio del motor (las rutas relativas, a su carpeta en este repositorio), o None."""
+    r = REPOS.get(lector)
+    if r and not re.match(r'https?://', r):
+        r = f'{REPO}/tree/main/{r}'
+    return r
+
 # Lectores cuyas celdas de resultados se tapan con un emoji en la web y en la hoja (decisión del
 # mantenedor). Los valores medidos siguen en resultados.jsonl y en el título de cada celda de la web.
 EMOJI = {
@@ -903,7 +942,7 @@ def web(_args):
         'memoria_gb': MEMORIA_GB, 'semilla': comun, 'actualizado': max(r['fecha'] for r in reg.values())[:10],
         'metodo': md_bloques(TEXTO_LECTORES.format(semilla=comun)),
         'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'autor': AUTORES.get(l),
-                      'emoji': EMOJI.get(l), 'semilla': semillas.get(l)}
+                      'repo': url_repo(l), 'emoji': EMOJI.get(l), 'semilla': semillas.get(l)}
                      for l in lectores],
         'pruebas': pruebas, 'resultados': resultados,
     }

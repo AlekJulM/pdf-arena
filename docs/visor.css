@@ -63,6 +63,11 @@ aside {
 
 .marca { display: block; font-size: 20px; font-weight: 700; color: var(--texto); letter-spacing: -0.01em; }
 .marca:hover { text-decoration: none; }
+.idiomas { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--linea-fuerte); border-radius: 6px; overflow: hidden; }
+.idiomas button { padding: 1px 9px; background: none; border: 0; border-right: 1px solid var(--linea-fuerte); font-size: 12.5px; }
+.idiomas button:last-child { border-right: 0; }
+.idiomas button:hover { background: var(--linea); }
+.idiomas button[aria-pressed="true"] { background: var(--acento); color: #fff; }
 .ronda { margin: 4px 0 18px; font-size: 12.5px; color: var(--suave); }
 
 nav a, nav .grupo { display: block; padding: 4px 10px; border-radius: 6px; }
@@ -135,6 +140,8 @@ th[aria-sort="descending"] button.ordena::after { content: " ▼"; }
 th a { color: var(--texto); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 td.lector { font-weight: 500; white-space: normal; min-width: 150px; }
+a.motor { color: inherit; text-decoration: underline dotted var(--linea-fuerte); text-underline-offset: 3px; }
+a.motor:hover { color: var(--acento); text-decoration-color: currentColor; }
 td.lector .autor { font-weight: 400; font-size: 12.5px; white-space: nowrap; }
 td.emoji { text-align: center; font-size: 22px; line-height: 1; cursor: help; }
 table.galeria td.emoji { font-size: 64px; }

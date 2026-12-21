@@ -14,6 +14,7 @@ window.ARENA = {
    "nombre": "PDFium 8206",
    "nota": "Chrome, Edge",
    "autor": null,
+   "repo": "https://pdfium.googlesource.com/pdfium/",
    "emoji": null,
    "semilla": 836952754
   },
@@ -22,6 +23,7 @@ window.ARENA = {
    "nombre": "MuPDF 1.28.7",
    "nota": "zathura",
    "autor": null,
+   "repo": "https://github.com/ArtifexSoftware/mupdf",
    "emoji": null,
    "semilla": 836952754
   },
@@ -30,6 +32,7 @@ window.ARENA = {
    "nombre": "ASSCII 0.9 / MuPDF 1.28.7",
    "nota": "MuPDF con dispositivo ASCII ANSI 256, hasta 80 × 40",
    "autor": "@LarryWalters_",
+   "repo": "https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/asscii",
    "emoji": null,
    "semilla": 836952754
   },
@@ -38,6 +41,7 @@ window.ARENA = {
    "nombre": "SumatraPDF 3.6.1",
    "nota": "su motor, compilado en macOS",
    "autor": null,
+   "repo": "https://github.com/sumatrapdfreader/sumatrapdf",
    "emoji": null,
    "semilla": 836952754
   },
@@ -46,6 +50,7 @@ window.ARENA = {
    "nombre": "pdf.js 6.5.438",
    "nota": "Firefox; medido en Node",
    "autor": null,
+   "repo": "https://github.com/mozilla/pdf.js",
    "emoji": null,
    "semilla": 836952754
   },
@@ -54,6 +59,7 @@ window.ARENA = {
    "nombre": "PDFKit macOS 26.6.2",
    "nota": "Vista Previa, Safari",
    "autor": null,
+   "repo": "https://developer.apple.com/documentation/pdfkit",
    "emoji": null,
    "semilla": 836952754
   },
@@ -62,6 +68,7 @@ window.ARENA = {
    "nombre": "Poppler 24.04.0",
    "nota": "Evince, Okular",
    "autor": null,
+   "repo": "https://gitlab.freedesktop.org/poppler/poppler",
    "emoji": null,
    "semilla": 836952754
   },
@@ -70,6 +77,7 @@ window.ARENA = {
    "nombre": "Ghostscript 10.08.1",
    "nota": "",
    "autor": null,
+   "repo": "https://github.com/ArtifexSoftware/ghostpdl",
    "emoji": null,
    "semilla": 836952754
   },
@@ -78,6 +86,7 @@ window.ARENA = {
    "nombre": "Xpdf 4.06",
    "nota": "un proceso nuevo por paso",
    "autor": null,
+   "repo": "https://www.xpdfreader.com/",
    "emoji": null,
    "semilla": 836952754
   },
@@ -86,6 +95,7 @@ window.ARENA = {
    "nombre": "El Puntillista 4 + MuPDF 1.28.7",
    "nota": "hecho a medida para la arena",
    "autor": "felipebasurto",
+   "repo": "https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/puntillista",
    "emoji": null,
    "semilla": 836952754
   },
@@ -94,6 +104,7 @@ window.ARENA = {
    "nombre": "LaminaPDF 0.5.0",
    "nota": "",
    "autor": "NachE",
+   "repo": "https://github.com/SecureCMD/laminapdf",
    "emoji": null,
    "semilla": 836952754
   },
@@ -102,6 +113,7 @@ window.ARENA = {
    "nombre": "kret-pdf-engine 0.1.0 (arena-5f0974a)",
    "nota": "",
    "autor": "no0bie",
+   "repo": "https://github.com/no0bie/kret-pdf-engine",
    "emoji": null,
    "semilla": 836952754
   },
@@ -110,6 +122,7 @@ window.ARENA = {
    "nombre": "BoquitaPDF 2.0.0",
    "nota": "",
    "autor": "AlekJulM",
+   "repo": "https://github.com/AlekJulM/BoquitaPDF",
    "emoji": null,
    "semilla": 836952754
   },
@@ -118,6 +131,7 @@ window.ARENA = {
    "nombre": "Quijote 2 + MuPDF 1.28.7",
    "nota": "MuPDF más motores propios contra los molinos de viento",
    "autor": "DVerdeV",
+   "repo": "https://github.com/DVerdeV/quijote",
    "emoji": null,
    "semilla": 836952754
   },
@@ -126,6 +140,7 @@ window.ARENA = {
    "nombre": "Sioyek 2.0.0",
    "nota": "su motor, MuPDF 1.20.0, con sus pasos",
    "autor": null,
+   "repo": "https://github.com/ahrm/sioyek",
    "emoji": null,
    "semilla": 836952754
   },
@@ -134,6 +149,7 @@ window.ARENA = {
    "nombre": "Churro 1 (PHP 8.6.0)",
    "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
    "autor": "williamgds",
+   "repo": "https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/churro",
    "emoji": null,
    "semilla": 836952754
   },
@@ -142,6 +158,7 @@ window.ARENA = {
    "nombre": "Anacleto 0.1.0",
    "nota": "motor propio, desde cero",
    "autor": "vgb95",
+   "repo": "https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/anacleto",
    "emoji": null,
    "semilla": 836952754
   },
@@ -150,6 +167,7 @@ window.ARENA = {
    "nombre": "vibe-pdf 1.0",
    "nota": "el mejor peor lector de PDFs del mundo",
    "autor": "vgb95",
+   "repo": "https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/vibepdf",
    "emoji": "💩",
    "semilla": null
   },
@@ -158,6 +176,7 @@ window.ARENA = {
    "nombre": "PDFinitivo 0.1.4",
    "nota": "motor propio en Rust",
    "autor": "WinixRunFun",
+   "repo": "https://github.com/WinixRunFun/PDFinitivo",
    "emoji": null,
    "semilla": 836952754
   },
@@ -166,6 +185,7 @@ window.ARENA = {
    "nombre": "Darkline 68cc830",
    "nota": "su motor, hayro, en Rust",
    "autor": null,
+   "repo": "https://github.com/anomalyco/darkline",
    "emoji": null,
    "semilla": 836952754
   },
@@ -174,6 +194,7 @@ window.ARENA = {
    "nombre": "ONLYOFFICE 10.0.0.169",
    "nota": "Desktop Editors y Docs",
    "autor": null,
+   "repo": "https://github.com/ONLYOFFICE/core",
    "emoji": null,
    "semilla": 836952754
   },
@@ -182,6 +203,7 @@ window.ARENA = {
    "nombre": "Galgo 0.1.0",
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "s-counago",
+   "repo": "https://github.com/s-counago/galgo",
    "emoji": null,
    "semilla": 836952754
   },
@@ -190,6 +212,7 @@ window.ARENA = {
    "nombre": "centollo-pdf 0.2.0",
    "nota": "Rust con Hayro y Vello CPU modificados",
    "autor": "kudedev",
+   "repo": "https://github.com/kudedev/centollo-pdf",
    "emoji": null,
    "semilla": 836952754
   },
@@ -198,6 +221,7 @@ window.ARENA = {
    "nombre": "tinta 0.2.0",
    "nota": "visor minimalista en Rust, sobre MuPDF",
    "autor": "ivanheral",
+   "repo": "https://github.com/ivanheral/tinta",
    "emoji": null,
    "semilla": 836952754
   },
@@ -206,6 +230,7 @@ window.ARENA = {
    "nombre": "Teseo 0.1.0",
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "aintoniodev",
+   "repo": "https://github.com/aintoniodev/teseo",
    "emoji": null,
    "semilla": 836952754
   },
@@ -214,6 +239,7 @@ window.ARENA = {
    "nombre": "goPDF 0.1.2",
    "nota": "motor propio en Go puro, sin cgo",
    "autor": "antooro",
+   "repo": "https://github.com/antooro/goPDF",
    "emoji": null,
    "semilla": 836952754
   }
