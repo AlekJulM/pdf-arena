@@ -57,5 +57,9 @@
   "tinta:guiones:1": "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco",
   "tinta:firmamento:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: las estrellas salen deformadas y cerca de la punta del cardioide hay zonas sin estrellas",
   "tinta:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
-  "tinta:ovillo:1": "Fondo negro: el adaptador (tinta --arena) dibuja la página con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco (su visor sí la pinta sobre papel blanco). En las demás pruebas el fondo está pintado y no se nota"
+  "tinta:ovillo:1": "Fondo negro: el adaptador (tinta --arena) dibuja la página con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco (su visor sí la pinta sobre papel blanco). En las demás pruebas el fondo está pintado y no se nota",
+  "reader-core:babel:1": "Llena toda la página con el patrón, sin el cuadro, el agujero ni las piezas lisas que lleva encima: su ruta rápida de patrones anidados no mira el path ni el resto del contenido (diferencia media 26,3)",
+  "anacleto:babel:1": "El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 50,7)",
+  "anacleto:babel:2": "El patrón sale a la mitad de su tamaño: le aplica la CTM con que se pinta el cuadro, y un patrón no depende de ella (diferencia media 62,8)",
+  "darkline:oraculo:1": "No abre el PDF: su lector no admite un comentario entre el número de generación y la R de una referencia (3 0 %… R), que la especificación trata como un espacio"
 }

@@ -819,13 +819,43 @@ def _rgb(txt):
     return np.array([float(v) * 255 for v in txt.split()])
 
 
+def _zona_lisa(a, dentro, fuera, e):
+    """¿Sale de un solo color la zona de la imagen `a` dentro del rectángulo `dentro` y fuera de los de `fuera`?
+    Rectángulos en píxeles (x0, y0, x1, y1); se dejan `e` píxeles de margen en todos los bordes. Es la regla de las
+    páginas de un solo color (`uniforme`), que con las piezas lisas de encima ya no salta sola."""
+    N = a.shape[0]
+    m = np.zeros(a.shape[:2], bool)
+    x0, y0, x1, y1 = dentro
+    m[max(0, round(y0) + e):round(y1) - e, max(0, round(x0) + e):round(x1) - e] = True
+    for x0, y0, x1, y1 in fuera:
+        m[max(0, round(y0) - e):round(y1) + e, max(0, round(x0) - e):round(x1) + e] = False
+    return bool(m.any()) and float(a[m].std(axis=0).max()) < TESTIGO_LISO
+
+
+def testigo_babel(img):
+    """El patrón (el cuadro menos el agujero, sin las piezas lisas) no sale de un solo color: lo pierde quien no
+    dibuja el patrón y solo pinta las piezas."""
+    g = _generar()
+    N = img.shape[0]
+    a = img.astype(float)
+    px = lambda x, y, w, h: ((x + 300) / 600 * N, (300 - y - h) / 600 * N, (x + w + 300) / 600 * N, (300 - y) / 600 * N)
+    fuera = [px(*g.BABEL_AGUJERO)] + [px(x, y, w, h) for x, y, w, h, _ in g.BABEL_PIEZAS]
+    if _zona_lisa(a, px(*g.BABEL_CUADRO), fuera, max(2, round(N * 0.008))):
+        return 'El patrón no sale: la zona que llena es de un solo color y solo se ven las piezas lisas de encima'
+    return None
+
+
 def testigo_gigapixel(img):
-    """El margen de la imagen sale del color del fondo y las piezas lisas de encima, del suyo."""
+    """El margen de la imagen sale del color del fondo y las piezas lisas de encima, del suyo, y la imagen no sale
+    de un solo color."""
     g = _generar()
     N = img.shape[0]
     a = img.astype(float)
     k = int(N * g.GIGAPIXEL_MARGEN)
     e = max(2, round(N * 0.008))  # lejos de los bordes, para cualquier suavizado
+    piezas = [(x * N, (1 - y - h) * N, (x + w) * N, (1 - y) * N) for x, y, w, h, _ in g.GIGAPIXEL_PIEZAS]
+    if _zona_lisa(a, (k, k, N - k, N - k), piezas, e):
+        return 'La imagen no sale: la zona que ocupa es de un solo color y solo se ven el fondo y las piezas lisas'
     fondo = _rgb(g.GIGAPIXEL_FONDO)
     zonas = [a[e:N - e, e:k - e], a[e:N - e, N - k + e:N - e], a[e:k - e, e:N - e], a[N - k + e:N - e, e:N - e]]
     colores = [fondo] * 4
@@ -872,8 +902,9 @@ def testigo_abismo(img):
 
 
 TESTIGO_UMBRAL = 16  # diferencia media por canal, como en conformidad.py
+TESTIGO_LISO = 3  # desviación típica por canal por debajo de la cual una zona es de un solo color
 ABISMO_LADO_PT = 14400
-TESTIGOS = {'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo}
+TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo}
 
 
 def nombre_motor(reg, lector):
