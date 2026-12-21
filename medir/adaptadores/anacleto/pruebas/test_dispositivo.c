@@ -241,9 +241,120 @@ static void prueba_mascara_de_grupo(void) {
     pdf_cerrar(doc);
 }
 
+static void escribe_pdf_patron_hueco(Buf *b, size_t off[7]) {
+    b_texto(b, "%PDF-1.4\n");
+    off[1] = b->n;
+    b_texto(b, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    off[2] = b->n;
+    b_texto(b, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    off[3] = b->n;
+    b_texto(b, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+               "/Resources << /Pattern << /P 5 0 R >> >> /Contents 4 0 R >>\nendobj\n");
+    static const char contenido[] =
+        "q 0.5 0 0 0.5 0 0 cm /Pattern cs /P scn "
+        "20 20 160 160 re 60 60 80 80 re f* Q";
+    off[4] = b->n;
+    b_printf(b, "4 0 obj\n<< /Length %zu >>\nstream\n%s\nendstream\nendobj\n",
+             sizeof contenido - 1, contenido);
+    static const char pat[] = "0 1 0 rg 0 0 10 10 re f";
+    off[5] = b->n;
+    b_printf(b, "5 0 obj\n<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2 "
+                "/BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >> "
+                "/Length %zu >>\nstream\n%s\nendstream\nendobj\n",
+             sizeof pat - 1, pat);
+    size_t inicio = b->n;
+    b_texto(b, "xref\n0 6\n0000000000 65535 f \n");
+    for (int i = 1; i <= 5; i++) b_printf(b, "%010zu 00000 n \n", off[i]);
+    b_printf(b, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%zu\n%%%%EOF\n", inicio);
+}
+
+static void prueba_patron_hueco_y_rect_y_guion(void) {
+    // 1. Patrón con agujero par-impar (f*) y CTM 0.5 en el stream.
+    Buf b = {0};
+    size_t off[7] = {0};
+    escribe_pdf_patron_hueco(&b, off);
+    char ruta[4096];
+    int listo = escribe_temporal(&b, ruta, sizeof ruta);
+    COMPROBAR(listo == 0, "patrón hueco: temporal");
+    free(b.p);
+    if (listo == 0) {
+        PdfDoc *doc = NULL;
+        AEstado e = pdf_abrir(ruta, &doc);
+        unlink(ruta);
+        COMPROBAR(e == A_OK && doc != NULL, "patrón hueco: abre PDF");
+        if (doc) {
+            PdfPagina *pag = pdf_pagina(doc, 1);
+            Lienzo *lz = pag ? lienzo_nuevo(100, 100) : NULL;
+            Dispositivo *disp = lz ? dispositivo_nuevo(lz, NULL) : NULL;
+            if (pag && lz && disp) {
+                dispositivo_documento(disp, doc);
+                dispositivo_matriz(disp, (Matriz){1, 0, 0, -1, 0, 100});
+                e = contenido_ejecutar(doc, pag, disp, disp);
+                dispositivo_reiniciar(disp, NULL);
+                COMPROBAR(e == A_OK, "patrón hueco: ejecuta");
+                const uint8_t *px = lienzo_datos_const(lz);
+                const uint8_t *borde = px + ((size_t)50 * 100 + 20) * 4;
+                const uint8_t *centro = px + ((size_t)50 * 100 + 50) * 4;
+                COMPROBAR(borde[1] > 240 && borde[0] < 10 && borde[3] > 240,
+                          "patrón hueco: anillo verde (%d %d %d %d)",
+                          borde[0], borde[1], borde[2], borde[3]);
+                COMPROBAR(centro[3] == 0, "patrón hueco: centro vacío (%d)", centro[3]);
+            }
+            if (disp) dispositivo_libre(disp);
+            if (lz) lienzo_libre(lz);
+            if (pag) pdf_pagina_libre(pag);
+            pdf_cerrar(doc);
+        }
+    }
+
+    // 2. Rectángulo opaco alineado a ejes (entero + fraccional) y
+    // 3. Dos franjas disjuntas adyacentes con micro-guiones (sin costura).
+    Lienzo *lz = lienzo_nuevo(40, 40);
+    Dispositivo *disp = lz ? dispositivo_nuevo(lz, NULL) : NULL;
+    COMPROBAR(lz && disp, "rect/guion: crea lienzo y dispositivo");
+    if (lz && disp) {
+        Segmento rs[5] = {
+            {SEG_MOVER, {5, 5}, {5, 5}, {5, 5}},
+            {SEG_LINEA, {15, 5}, {15, 5}, {15, 5}},
+            {SEG_LINEA, {15, 15}, {15, 15}, {15, 15}},
+            {SEG_LINEA, {5, 15}, {5, 15}, {5, 15}},
+            {SEG_CERRAR, {5, 5}, {5, 5}, {5, 5}},
+        };
+        RutaContenido rr = {rs, 5, 5, {5, 5, 15, 15}};
+        disp->rellenar(disp, &rr, REGLA_NO_CERO, (Color){1, 0, 0, 1}, 1.0, NULL);
+        const uint8_t *px = lienzo_datos_const(lz);
+        const uint8_t *in = px + ((size_t)10 * 40 + 10) * 4;
+        const uint8_t *out = px + ((size_t)2 * 40 + 2) * 4;
+        COMPROBAR(in[0] == 255 && in[1] == 0 && in[3] == 255 && out[3] == 0,
+                  "rect opaco entero: dentro=(%d %d %d %d) fuera=%d",
+                  in[0], in[1], in[2], in[3], out[3]);
+
+        // Micro-guiones adyacentes en y=20.5..25.5 y y=25.5..30.5, centrados en 23 y 28
+        // (misma familia, duty 0.5). En y=25 (py=25.5) ambas aportan 0.5*0.5=0.25:
+        // suma aditiva = 0.50 (~128), frente a Source-Over = 0.4375 (~112).
+        double gd[2] = {0.01, 0.01};
+        Segmento s1[2] = {{SEG_MOVER, {0, 23.0}, {0, 23.0}, {0, 23.0}},
+                          {SEG_LINEA, {40, 23.0}, {40, 23.0}, {40, 23.0}}};
+        Segmento s2[2] = {{SEG_MOVER, {0, 28.0}, {0, 28.0}, {0, 28.0}},
+                          {SEG_LINEA, {40, 28.0}, {40, 28.0}, {40, 28.0}}};
+        RutaContenido r1 = {s1, 2, 2, {0, 23.0, 40, 23.0}};
+        RutaContenido r2 = {s2, 2, 2, {0, 28.0, 40, 28.0}};
+        disp->trazar(disp, &r1, (Color){0, 0, 1, 1}, 1.0, 5.0, 0, 0, 10.0, gd, 2, 0.0, NULL);
+        disp->trazar(disp, &r2, (Color){0, 0, 1, 1}, 1.0, 5.0, 0, 0, 10.0, gd, 2, 0.0, NULL);
+        dispositivo_reiniciar(disp, NULL);
+        const uint8_t *seam = px + ((size_t)25 * 40 + 20) * 4;
+        const uint8_t *mid = px + ((size_t)22 * 40 + 20) * 4;
+        COMPROBAR(seam[3] == mid[3] && seam[3] >= 125 && seam[3] <= 130,
+                  "micro-guion costura: seam=%d mid=%d", seam[3], mid[3]);
+    }
+    if (disp) dispositivo_libre(disp);
+    if (lz) lienzo_libre(lz);
+}
+
 int main(void) {
     prueba_conversion();
     prueba_mascara_de_grupo();
+    prueba_patron_hueco_y_rect_y_guion();
     if (fallos) {
         fprintf(stderr, "%d fallo(s)\n", fallos);
         return 1;

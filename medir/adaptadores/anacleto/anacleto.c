@@ -205,6 +205,8 @@ int main(int argc, char **argv) {
 
     Pool *pool = pool_nuevo(0);  // todos los núcleos (respeta ANACLETO_HILOS)
     Dispositivo *disp = NULL;
+    Lienzo *lienzo_reuso = NULL;
+    int reuso_w = 0, reuso_h = 0;
     int fallos = 0;
     for (int i = 4; i < argc; i++) {
         if (senal_recibida) break;
@@ -290,8 +292,21 @@ int main(int argc, char **argv) {
         }
 
         // Lienzo transparente: el blanco del papel lo pone lienzo_a_rgb al
-        // volcar, así que una página sin contenido sale blanca.
-        Lienzo *lienzo = lienzo_nuevo(wpx, hpx);
+        // volcar, así que una página sin contenido sale blanca. Se reutiliza el
+        // lienzo de la página anterior si coincide en tamaño y es pequeño.
+        Lienzo *lienzo = NULL;
+        if (lienzo_reuso && reuso_w == wpx && reuso_h == hpx) {
+            lienzo = lienzo_reuso;
+            lienzo_reuso = NULL;
+            memset(lienzo_datos(lienzo), 0, (size_t)lienzo_paso(lienzo) * (size_t)hpx);
+        } else {
+            if (lienzo_reuso) {
+                if (disp) dispositivo_reiniciar(disp, NULL);
+                lienzo_libre(lienzo_reuso);
+                lienzo_reuso = NULL;
+            }
+            lienzo = lienzo_nuevo(wpx, hpx);
+        }
         if (!lienzo) {
             evento_error("pagina", p, mensaje_estado(A_ERR_MEMORIA));
             pdf_pagina_libre(pag);
@@ -302,7 +317,7 @@ int main(int argc, char **argv) {
             disp = pool ? dispositivo_nuevo(lienzo, pool) : NULL;
             if (disp) dispositivo_documento(disp, doc);
         } else {
-            // Reutiliza el dispositivo de la página anterior con el lienzo nuevo.
+            // Reutiliza el dispositivo de la página anterior con el lienzo.
             dispositivo_reiniciar(disp, lienzo);
         }
         if (!disp) {
@@ -315,15 +330,17 @@ int main(int argc, char **argv) {
         dispositivo_matriz(disp, matriz_pagina(caja, rotacion, (double)lado / (w > h ? w : h),
                                               userunit));
         AEstado dibujo = contenido_ejecutar(doc, pag, disp, disp);
-        // Vuelca el acumulador circular sobre `lienzo` y desvincula el lienzo
-        // del dispositivo: así se puede liberar ya (una página menos de RAM
-        // pico) y el volcado del PPM ve los anillos. Cuenta en el tiempo medido.
-        dispositivo_reiniciar(disp, NULL);
+        int conservar = (dibujo == A_OK && !senal_recibida &&
+                         (size_t)wpx * (size_t)hpx <= 4194304u);
+        // Vuelca los acumuladores sobre `lienzo`; si se conserva para la
+        // siguiente página, mantiene vivos el pincel y los pintores de banda.
+        dispositivo_reiniciar(disp, conservar ? lienzo : NULL);
         double tiempo = ahora() - t;
         pdf_pagina_libre(pag);
         if (senal_recibida) {
             dispositivo_libre(disp);
             lienzo_libre(lienzo);
+            lienzo_libre(lienzo_reuso);
             pool_libre(pool);
             arbol_cerrar(arbol);
             pdf_cerrar(doc);
@@ -355,9 +372,17 @@ int main(int argc, char **argv) {
         } else {
             motivo = mensaje_estado(A_ERR_MEMORIA);
         }
-        lienzo_libre(lienzo);
+        if (conservar && !senal_recibida) {
+            lienzo_reuso = lienzo;
+            reuso_w = wpx;
+            reuso_h = hpx;
+        } else {
+            if (conservar) dispositivo_reiniciar(disp, NULL);
+            lienzo_libre(lienzo);
+        }
         if (senal_recibida) {
             dispositivo_libre(disp);
+            lienzo_libre(lienzo_reuso);
             pool_libre(pool);
             arbol_cerrar(arbol);
             pdf_cerrar(doc);
@@ -369,6 +394,7 @@ int main(int argc, char **argv) {
         }
     }
     dispositivo_libre(disp);
+    lienzo_libre(lienzo_reuso);
     pool_libre(pool);
     arbol_cerrar(arbol);
     pdf_cerrar(doc);
