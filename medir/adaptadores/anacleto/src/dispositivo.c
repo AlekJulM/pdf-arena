@@ -31,6 +31,7 @@
 
 #include <limits.h>
 #include <stdint.h>
+#include <stdatomic.h>
 
 // contenido.h, fuente.h y raster.h tienen cada uno su tipo Ruta, y contenido.h
 // y raster.h su ReglaRelleno. Se incluyen con nombres distintos para que
@@ -956,6 +957,56 @@ static void textura_componer(DispositivoAnacleto *d, const Textura *t, Rect area
     free(tmp);
 }
 
+// Una franja de filas de la ruta rápida 1:1 de textura_componer_afin: cada
+// franja escribe filas de destino distintas, sin solaparse entre hilos.
+typedef struct {
+    const uint8_t *datos;
+    ptrdiff_t tpaso;
+    uint8_t *dst;
+    ptrdiff_t zancada;
+    int th, flip_y, dx0, dy0, fx0, fx1;
+    int fy_base, fy_count;
+} TexturaAfinaBanda;
+
+static void textura_afina_banda(void *ctx, int i, int n) {
+    TexturaAfinaBanda *t = (TexturaAfinaBanda *)ctx;
+    int r0 = t->fy_base + (int)(((long)i * t->fy_count) / n);
+    int r1 = t->fy_base + (int)(((long)(i + 1) * t->fy_count) / n);
+    for (int fy = r0; fy < r1; fy++) {
+        int sy = t->flip_y ? (t->th - 1 - fy) : fy;
+        const uint8_t *sr = t->datos + (size_t)sy * (size_t)t->tpaso;
+        uint8_t *dr = t->dst + (size_t)(t->dy0 + fy) * (size_t)t->zancada;
+        int fx = t->fx0;
+        while (fx < t->fx1) {
+            if (fx + 4 <= t->fx1) {
+                uint64_t z0, z1;
+                memcpy(&z0, sr + (size_t)fx * 4, 8);
+                memcpy(&z1, sr + (size_t)fx * 4 + 8, 8);
+                if ((z0 | z1) == 0u) {
+                    fx += 4;
+                    continue;
+                }
+            }
+            const uint8_t *s = sr + (size_t)fx * 4;
+            unsigned sa = s[3];
+            if (sa != 0u) {
+                uint8_t *dst = dr + (size_t)(t->dx0 + fx) * 4;
+                if (sa == 255u) {
+                    memcpy(dst, s, 4);
+                } else {
+                    unsigned inv = 255u - sa;
+                    for (int c = 0; c < 4; c++) {
+                        unsigned tt = (unsigned)dst[c] * inv + 128u;
+                        unsigned v = (unsigned)s[c] + ((tt + (tt >> 8)) >> 8);
+                        dst[c] = (uint8_t)(v > 255u ? 255u : v);
+                    }
+                }
+            }
+            fx++;
+        }
+    }
+}
+
 // Compone una textura renderizada en espacio local del Form (sin giro) sobre
 // el destino, aplicando la matriz afín local->dispositivo con muestreo bilineal.
 static void textura_componer_afin(DispositivoAnacleto *d, const uint8_t *datos,
@@ -992,62 +1043,39 @@ static void textura_componer_afin(DispositivoAnacleto *d, const uint8_t *datos,
             int fy1 = dy0 + h > destino.alto ? destino.alto - dy0 : h;
             int fx0 = dx0 < 0 ? -dx0 : 0;
             int fx1 = dx0 + w > destino.ancho ? destino.ancho - dx0 : w;
-            for (int fy = fy0; fy < fy1; fy++) {
-                int sy = flip_y ? (th - 1 - fy) : fy;
-                const uint8_t *sr = datos + (size_t)sy * (size_t)tpaso;
-                uint8_t *dr = destino.datos + (size_t)(dy0 + fy) * (size_t)destino.zancada;
-                int fx = fx0;
-                while (fx < fx1) {
-                    if (fx + 4 <= fx1) {
-                        uint64_t z0, z1;
-                        memcpy(&z0, sr + (size_t)fx * 4, 8);
-                        memcpy(&z1, sr + (size_t)fx * 4 + 8, 8);
-                        if ((z0 | z1) == 0u) {
-                            fx += 4;
-                            continue;
-                        }
-                    }
-                    const uint8_t *s = sr + (size_t)fx * 4;
-                    unsigned sa = s[3];
-                    if (sa != 0u) {
-                        uint8_t *dst = dr + (size_t)(dx0 + fx) * 4;
-                        if (sa == 255u) {
-                            memcpy(dst, s, 4);
-                        } else {
-                            unsigned inv = 255u - sa;
-                            for (int c = 0; c < 4; c++) {
-                                unsigned t = (unsigned)dst[c] * inv + 128u;
-                                unsigned v = (unsigned)s[c] + ((t + (t >> 8)) >> 8);
-                                dst[c] = (uint8_t)(v > 255u ? 255u : v);
-                            }
-                        }
-                    }
-                    fx++;
-                }
+            TexturaAfinaBanda tb = {datos, tpaso, destino.datos, destino.zancada,
+                                    th, flip_y, dx0, dy0, fx0, fx1,
+                                    fy0, fy1 - fy0};
+            if (d->pool && pool_nucleos(d->pool) >= 2 && (fy1 - fy0) >= 128) {
+                int n_strips = pool_nucleos(d->pool);
+                if (n_strips > 16) n_strips = 16;
+                pool_paralelo(d->pool, textura_afina_banda, &tb, n_strips);
+            } else {
+                textura_afina_banda(&tb, 0, 1);
             }
             return;
         }
     }
     uint8_t tmp_pila[4096 * 4];
     uint8_t *tmp;
-    int tmp_en_pila = (size_t)w * (size_t)h <= 4096;
+    size_t npix = (size_t)w * (size_t)h;
+    if (h > 0 && npix / (size_t)h != (size_t)w) return;
+    if (npix > SIZE_MAX / 4u) return;
+    size_t nbytes = npix * 4u;
+    int tmp_en_pila = nbytes <= sizeof tmp_pila;
     if (tmp_en_pila) {
         tmp = tmp_pila;
-        memset(tmp_pila, 0, (size_t)w * (size_t)h * 4);
+        if (nbytes <= sizeof tmp_pila) memset(tmp_pila, 0, nbytes);
     } else {
-        size_t npix = (size_t)w * (size_t)h;
-        if (h > 0 && npix / (size_t)h != (size_t)w) return;
-        if (npix > SIZE_MAX / 4u) return;
-        size_t need = npix * 4u;
-        if (need > d->afin_cap) {
-            uint8_t *nbuf = a_realloc(d->afin_buf, need);
+        if (nbytes > d->afin_cap) {
+            uint8_t *nbuf = a_realloc(d->afin_buf, nbytes);
             if (!nbuf) return;
             d->afin_buf = nbuf;
-            d->afin_cap = need;
+            d->afin_cap = nbytes;
         }
         tmp = d->afin_buf;
         if (!tmp) return;
-        memset(tmp, 0, need);
+        memset(tmp, 0, nbytes);
     }
     double sx_f = (double)tw / bw;
     double sy_f = (double)th / bh;
@@ -1635,6 +1663,39 @@ static int rellenar_pequeno(DispositivoAnacleto *d, Estado *e, const RutaConteni
         px[3] = (uint8_t)(a * 255.0f + ic * px[3] + 0.5f);
         return 1;
     }
+    // Straddling dentro de 1 px: el área exacta del cordón repartida por la
+    // intersección de la caja del camino con cada píxel ahorra las 16 muestras.
+    if (aw <= 1.0 && ah <= 1.0 && (ix1 - ix0) <= 1 && (iy1 - iy0) <= 1) {
+        double bx0 = pts[0].x - d->origen.x, bx1 = bx0;
+        double by0 = pts[0].y - d->origen.y, by1 = by0;
+        for (int i = 1; i < np; i++) {
+            double vx = pts[i].x - d->origen.x, vy = pts[i].y - d->origen.y;
+            if (vx < bx0) bx0 = vx;
+            if (vx > bx1) bx1 = vx;
+            if (vy < by0) by0 = vy;
+            if (vy > by1) by1 = vy;
+        }
+        double bw = bx1 - bx0, bh = by1 - by0, barea = bw * bh;
+        if (barea > 1e-9 && isfinite(barea)) {
+            for (int y = iy0; y <= iy1; y++) {
+                for (int x = ix0; x <= ix1; x++) {
+                    double ox = fmin(bx1, (double)x + 1.0) - fmax(bx0, (double)x);
+                    double oy = fmin(by1, (double)y + 1.0) - fmax(by0, (double)y);
+                    if (ox <= 0.0 || oy <= 0.0) continue;
+                    double cov = a_abs * ((ox * oy) / barea);
+                    if (cov > 1.0) cov = 1.0;
+                    float a = (float)(cov * (double)ca);
+                    uint8_t *px = datos + (size_t)y * (size_t)paso + (size_t)x * 4u;
+                    float ic = 1.0f - a;
+                    px[0] = (uint8_t)(a * cr * 255.0f + ic * px[0] + 0.5f);
+                    px[1] = (uint8_t)(a * cg * 255.0f + ic * px[1] + 0.5f);
+                    px[2] = (uint8_t)(a * cb * 255.0f + ic * px[2] + 0.5f);
+                    px[3] = (uint8_t)(a * 255.0f + ic * px[3] + 0.5f);
+                }
+            }
+            return 1;
+        }
+    }
     // Straddling 2..4 pixels: muestreo exacto 4x4 por píxel.
     for (int y = iy0; y <= iy1; y++) {
         for (int x = ix0; x <= ix1; x++) {
@@ -2035,6 +2096,92 @@ static void acumula_banda(float *cov, int w, int h, int x0, int y0,
     }
 }
 
+typedef struct {
+    const RutaContenido *r;
+    Matriz ml;
+    atomic_int *valido;
+} TrazoValidacion;
+
+// Valida una franja [lo, hi) de segmentos: rectos y horizontales o verticales.
+// Igual que el bucle en serie: para k > 0 el punto previo es seg[k-1].p0.
+static void trazo_validar_franja(void *ctx, int i, int n) {
+    TrazoValidacion *t = (TrazoValidacion *)ctx;
+    size_t lo = (size_t)i * t->r->n / (size_t)n;
+    size_t hi = (size_t)(i + 1) * t->r->n / (size_t)n;
+    for (size_t k = lo; k < hi; k++) {
+        const Segmento *s = &t->r->seg[k];
+        if (s->tipo == SEG_CURVA) {
+            atomic_store_explicit(t->valido, 0, memory_order_relaxed);
+            return;
+        }
+        if (s->tipo == SEG_MOVER) continue;
+        Punto prev = k == 0 ? t->r->seg[0].p0 : t->r->seg[k - 1].p0;
+        Punto a = punto_lienzo(t->ml, prev);
+        Punto b = punto_lienzo(t->ml, s->p0);
+        if (fabs(a.y - b.y) > 1e-4 && fabs(a.x - b.x) > 1e-4) {
+            atomic_store_explicit(t->valido, 0, memory_order_relaxed);
+            return;
+        }
+    }
+}
+
+typedef struct {
+    float *cov;
+    uint8_t *dest;
+    int paso;
+    int w, h, x0, y0;
+    const RutaContenido *r;
+    Matriz ml;
+    double mitad;
+    float cr, cg, cb, ca;
+} TrazoBanda;
+
+// Acumula y compone una franja de filas: cada franja escribe filas distintas de
+// cov y del destino, así que los hilos nunca comparten píxel.
+static void trazo_banda(void *ctx, int i, int n) {
+    TrazoBanda *t = (TrazoBanda *)ctx;
+    int ry0 = (int)(((long)i * t->h) / n);
+    int ry1 = (int)(((long)(i + 1) * t->h) / n);
+    int sh = ry1 - ry0;
+    if (sh <= 0) return;
+    double ylo = (double)(t->y0 + ry0), yhi = (double)(t->y0 + ry1);
+    float *cv = t->cov + (size_t)ry0 * (size_t)t->w;
+    for (size_t k = 0; k < t->r->n; k++) {
+        const Segmento *s = &t->r->seg[k];
+        if (s->tipo == SEG_MOVER) continue;
+        Punto prev = k == 0 ? t->r->seg[0].p0 : t->r->seg[k - 1].p0;
+        Punto a = punto_lienzo(t->ml, prev);
+        Punto b = punto_lienzo(t->ml, s->p0);
+        double vy0 = fmin(a.y, b.y) - t->mitad;
+        double vy1 = fmax(a.y, b.y) + t->mitad;
+        if (!(vy0 < yhi) || !(vy1 > ylo)) continue;
+        if (fabs(a.y - b.y) <= 1e-4) {
+            acumula_banda(cv, t->w, sh, t->x0, t->y0 + ry0, fmin(a.x, b.x),
+                          a.y - t->mitad, fmax(a.x, b.x), a.y + t->mitad);
+        } else {
+            acumula_banda(cv, t->w, sh, t->x0, t->y0 + ry0, a.x - t->mitad,
+                          fmin(a.y, b.y), a.x + t->mitad, fmax(a.y, b.y));
+        }
+    }
+    if (!(t->ca > 0.0f)) return;
+    for (int py = ry0; py < ry1; py++) {
+        const float *fila = t->cov + (size_t)py * (size_t)t->w;
+        uint8_t *df = t->dest + (size_t)(t->y0 + py) * (size_t)t->paso + (size_t)t->x0 * 4u;
+        for (int px = 0; px < t->w; px++) {
+            float cvv = fila[px];
+            if (!(cvv > 0.0f)) continue;
+            float a = (cvv > 1.0f ? 1.0f : cvv) * t->ca;
+            if (a > 1.0f) a = 1.0f;
+            float ic = 1.0f - a;
+            uint8_t *q = df + (size_t)px * 4u;
+            q[0] = (uint8_t)(a * t->cr * 255.0f + ic * q[0] + 0.5f);
+            q[1] = (uint8_t)(a * t->cg * 255.0f + ic * q[1] + 0.5f);
+            q[2] = (uint8_t)(a * t->cb * 255.0f + ic * q[2] + 0.5f);
+            q[3] = (uint8_t)(a * 255.0f + ic * q[3] + 0.5f);
+        }
+    }
+}
+
 static int recorte_es_rect_simple(const RutaContenido *r);
 
 // Atajo para trazos finísimos de caminos rectilíneos alineados con los ejes:
@@ -2056,19 +2203,30 @@ static int trazar_delgado_recto(DispositivoAnacleto *d, Estado *e,
     double w_px = grosor * matriz_escala(e->ctm);
     if (!(w_px > 0.0) || w_px > 0.5) return 0;
     Matriz ml = matriz_lienzo(d, e);
+    int paralelo = r->n >= 4096 && d->pool && pool_nucleos(d->pool) >= 2;
     // Primer pase: solo segmentos rectos y horizontales o verticales.
-    Punto prev = r->seg[0].p0;
-    for (size_t i = 0; i < r->n; i++) {
-        const Segmento *s = &r->seg[i];
-        if (s->tipo == SEG_CURVA) return 0;
-        if (s->tipo == SEG_MOVER) {
+    if (paralelo) {
+        atomic_int valido;
+        atomic_init(&valido, 1);
+        TrazoValidacion tv = {r, ml, &valido};
+        int n_h = pool_nucleos(d->pool);
+        if (n_h > 16) n_h = 16;
+        pool_paralelo(d->pool, trazo_validar_franja, &tv, n_h);
+        if (!atomic_load_explicit(&valido, memory_order_relaxed)) return 0;
+    } else {
+        Punto prev = r->seg[0].p0;
+        for (size_t i = 0; i < r->n; i++) {
+            const Segmento *s = &r->seg[i];
+            if (s->tipo == SEG_CURVA) return 0;
+            if (s->tipo == SEG_MOVER) {
+                prev = s->p0;
+                continue;
+            }
+            Punto a = punto_lienzo(ml, prev);
+            Punto b = punto_lienzo(ml, s->p0);
+            if (fabs(a.y - b.y) > 1e-4 && fabs(a.x - b.x) > 1e-4) return 0;
             prev = s->p0;
-            continue;
         }
-        Punto a = punto_lienzo(ml, prev);
-        Punto b = punto_lienzo(ml, s->p0);
-        if (fabs(a.y - b.y) > 1e-4 && fabs(a.x - b.x) > 1e-4) return 0;
-        prev = s->p0;
     }
     Rect dst_area = rect_pixeles(rect_interseca(
         rect_trasladar(area, -d->origen.x, -d->origen.y), rect_lienzo(d->destino)));
@@ -2077,11 +2235,29 @@ static int trazar_delgado_recto(DispositivoAnacleto *d, Estado *e,
     int w = pixeles_de(dst_area.x1 - dst_area.x0);
     int h = pixeles_de(dst_area.y1 - dst_area.y0);
     if (w <= 0 || h <= 0 || (int64_t)w * h > 16777216) return 0;
-    float *cov = (float *)a_calloc((size_t)w * (size_t)h, sizeof *cov);
-    if (!cov) return 0;
+    float cr = c.r < 0.0f ? 0.0f : (c.r > 1.0f ? 1.0f : c.r);
+    float cg = c.g < 0.0f ? 0.0f : (c.g > 1.0f ? 1.0f : c.g);
+    float cb = c.b < 0.0f ? 0.0f : (c.b > 1.0f ? 1.0f : c.b);
+    float ca = c.a < 0.0f ? 0.0f : (c.a > 1.0f ? 1.0f : c.a);
+    uint8_t *dest = lienzo_datos(d->destino);
+    int paso = lienzo_paso(d->destino);
     // Segundo pase: cada segmento es una banda de grosor w_px centrada en él.
     double mitad = w_px * 0.5;
-    prev = r->seg[0].p0;
+    if (paralelo && h >= 64) {
+        float *cov = (float *)a_calloc((size_t)w * (size_t)h, sizeof *cov);
+        if (!cov) return 0;
+        TrazoBanda tb = {cov, dest, paso, w, h, x0, y0, r, ml, mitad, cr, cg, cb, ca};
+        int n_b = pool_nucleos(d->pool);
+        if (n_b > 16) n_b = 16;
+        if (n_b > h) n_b = h;
+        pool_paralelo(d->pool, trazo_banda, &tb, n_b);
+        free(cov);
+        marcar_sucio(d, area);
+        return 1;
+    }
+    float *cov = (float *)a_calloc((size_t)w * (size_t)h, sizeof *cov);
+    if (!cov) return 0;
+    Punto prev = r->seg[0].p0;
     for (size_t i = 0; i < r->n; i++) {
         const Segmento *s = &r->seg[i];
         if (s->tipo == SEG_MOVER) {
@@ -2099,12 +2275,6 @@ static int trazar_delgado_recto(DispositivoAnacleto *d, Estado *e,
         }
         prev = s->p0;
     }
-    float cr = c.r < 0.0f ? 0.0f : (c.r > 1.0f ? 1.0f : c.r);
-    float cg = c.g < 0.0f ? 0.0f : (c.g > 1.0f ? 1.0f : c.g);
-    float cb = c.b < 0.0f ? 0.0f : (c.b > 1.0f ? 1.0f : c.b);
-    float ca = c.a < 0.0f ? 0.0f : (c.a > 1.0f ? 1.0f : c.a);
-    uint8_t *dest = lienzo_datos(d->destino);
-    int paso = lienzo_paso(d->destino);
     if (ca > 0.0f) {
         for (int py = 0; py < h; py++) {
             const float *fila = cov + (size_t)py * (size_t)w;
@@ -5616,7 +5786,7 @@ static void pat_dag_eval_punto(const PatDagNode *nodes, int n_nodes,
                 tiene_ret = 1;
             } else {
                 const PatDagNode *node = &nodes[cur_idx];
-                if (node->xstep < 0.60 * cur_scale && node->ystep < 0.60 * cur_scale) {
+                if (0.60 * node->xstep < cur_scale && 0.60 * node->ystep < cur_scale) {
                     ret_r = node->avg_rgb[0];
                     ret_g = node->avg_rgb[1];
                     ret_b = node->avg_rgb[2];
@@ -5691,7 +5861,7 @@ static void pat_dag_eval_punto(const PatDagNode *nodes, int n_nodes,
                 double sscale = f->scale * c->sub_scale;
                 if (sp >= PAT_DAG_MAX_DEPTH ||
                     !isfinite(sscale) || !(sscale > 0.0) ||
-                    (sub->xstep < 0.60 * sscale && sub->ystep < 0.60 * sscale)) {
+                    (0.60 * sub->xstep < sscale && 0.60 * sub->ystep < sscale)) {
                     f->cr += f->rem * sub->avg_rgb[0];
                     f->cg += f->rem * sub->avg_rgb[1];
                     f->cb += f->rem * sub->avg_rgb[2];
@@ -5810,7 +5980,7 @@ static void pat_dag_eval_tile(const PatDagTarea *t, int cur_idx, Matriz cur_m,
         if (!isfinite(cur_scale) || !(cur_scale > 0.0) || !pat_matriz_finita(cur_m))
             return;
         const PatDagNode *node = &t->nodes[cur_idx];
-        if (node->xstep < 0.60 * cur_scale && node->ystep < 0.60 * cur_scale) {
+        if (0.60 * node->xstep < cur_scale && 0.60 * node->ystep < cur_scale) {
             pat_dag_fill_tile(t, x0, y0, x1, y1, node->avg_rgb[0], node->avg_rgb[1],
                               node->avg_rgb[2], node->avg_a);
             return;
@@ -5896,7 +6066,7 @@ static void pat_dag_eval_tile(const PatDagTarea *t, int cur_idx, Matriz cur_m,
         if (!sub->opaque) break;
         double sscale = cur_scale * c->sub_scale;
         if (!isfinite(sscale) || !(sscale > 0.0) ||
-            (sub->xstep < 0.60 * sscale && sub->ystep < 0.60 * sscale)) {
+            (0.60 * sub->xstep < sscale && 0.60 * sub->ystep < sscale)) {
             pat_dag_fill_tile(t, x0, y0, x1, y1, sub->avg_rgb[0], sub->avg_rgb[1],
                               sub->avg_rgb[2], sub->avg_a);
             return;
