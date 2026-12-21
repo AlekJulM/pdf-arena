@@ -128,6 +128,7 @@ LECTORES = {
     'laminapdf': '',
     'kret-pdf-engine': '',
     'boquitapdf': '',
+    'kriptapdf': 'derivado de kret-pdf-engine',
     'quijote': 'MuPDF más motores propios contra los molinos de viento',
     'sioyek': 'su motor, MuPDF 1.20.0, con sus pasos',
     'churro': 'PHP puro: ni una extensión de dibujo, solo zlib',
@@ -154,6 +155,7 @@ AUTORES = {
     'kret-pdf-engine': 'no0bie',
     'anacleto': 'vgb95',
     'boquitapdf': 'AlekJulM',
+    'kriptapdf': 'Kripta-Studios',
     'vibepdf': 'vgb95',
     'pdfinitivo': 'WinixRunFun',
     'galgo': 's-counago',
@@ -219,8 +221,8 @@ def comando(lector, fichero, prefijo, paginas):
     """Línea de comandos del adaptador, o None si el lector no está instalado."""
     pags = [str(p) for p in paginas]
     if lector in ('pdfium', 'mupdf', 'asscii', 'sumatrapdf', 'poppler', 'pdfkit', 'puntillista', 'laminapdf',
-                  'kret-pdf-engine', 'boquitapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo', 'darkline',
-                  'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf'):
+                  'kret-pdf-engine', 'boquitapdf', 'kriptapdf', 'quijote', 'sioyek', 'anacleto', 'vibepdf', 'pdfinitivo',
+                  'darkline', 'onlyoffice', 'galgo', 'centollo', 'teseo', 'gopdf'):
         exe = os.path.join(BIN, lector)
         return [exe, fichero, str(LADO), prefijo, *pags] if os.path.exists(exe) else None
     if lector == 'tinta':
@@ -347,6 +349,12 @@ def compilar(_args):
             cmake, '-S', os.path.join(ADAPT, 'boquitapdf'), '-B', dir_boquita, '-DCMAKE_BUILD_TYPE=Release',
             f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
             cmake, '--build', dir_boquita, '--parallel'])]))
+        # KriptaPDF: derivado de kret-pdf-engine, con el mismo adaptador; CMake lo descarga en la etiqueta fijada.
+        dir_kripta = os.path.join(LECT, 'kriptapdf')
+        trabajos.append(('kriptapdf', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
+            cmake, '-S', os.path.join(ADAPT, 'kriptapdf'), '-B', dir_kripta, '-DCMAKE_BUILD_TYPE=Release',
+            f'-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={BIN}']) + ' && ' + ' '.join(shlex.quote(x) for x in [
+            cmake, '--build', dir_kripta, '--parallel'])]))
         if mupdf and os.path.exists(os.path.join(mupdf, 'build/release/libmupdf.a')):
             dir_quijote = os.path.join(LECT, 'quijote')
             trabajos.append(('quijote', ['sh', '-c', ' '.join(shlex.quote(x) for x in [
@@ -685,6 +693,7 @@ TEXTO_LECTORES = """\
 - **Sioyek**: su versión publicada (2.0.0) usa MuPDF 1.20.0. Se mide con los pasos que da la aplicación al abrir (la página central, el índice) y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer todo el texto, y calculan el MD5 del fichero.
 - **[El Puntillista](medir/adaptadores/puntillista/README.md)**: no es un visor de uso general. Reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF.
 - **[LaminaPDF](https://github.com/SecureCMD/laminapdf)**, **[kret-pdf-engine](https://github.com/no0bie/kret-pdf-engine)** y **[BoquitaPDF](https://github.com/AlekJulM/BoquitaPDF)**: motores propios (kret-pdf-engine y BoquitaPDF en C11 desde cero, sin MuPDF ni PDFium) que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador. Todos dibujan con todos los núcleos.
+- **[KriptaPDF](https://github.com/Kripta-Studios/KriptaPDF)**: motor en C11 (AGPL-3.0) de Kripta Studios, obra derivada de [kret-pdf-engine](https://github.com/no0bie/kret-pdf-engine), de no0bie: parte de su v0.1.0, adapta piezas de su etiqueta `arena-5f0974a` y conserva su API y su adaptador; encima añade capas propias de rendimiento, cada una detrás de una macro `KRIPTA_*`, e incorpora ideas de otros proyectos (una de ellas, de BoquitaPDF), acreditadas en su `NOTICE`. Trae libdeflate 1.24 (MIT). CMake lo descarga y compila desde su repositorio, en la versión fijada en su adaptador. Dibuja con todos los núcleos.
 - **[Quijote](https://github.com/DVerdeV/quijote)**: motor propio sobre MuPDF 1.28.7, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador. Dibuja con motores propios lo que a un rasterizador corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, imágenes y mallas enormes) y deja el resto a MuPDF. Reparte el trabajo entre todos los núcleos.
 - **[Churro](medir/adaptadores/churro/README.md)**: PHP puro, sin librerías de dibujo (solo el zlib de PHP), con analizador, rasterizador e intérprete propios. Se mide con PHP 8.6.0 compilado desde su código fuente, con el JIT activado, y reparte los sombreados caros entre los núcleos con procesos (`pcntl_fork`).
 - **[Anacleto](medir/adaptadores/anacleto/README.md)**: motor propio en C11 desde cero, sin MuPDF, sin PDFium y sin dependencias externas: analizador, intérprete, descompresor Inflate paralelo, rasterizador, sombreados, transparencia y pool de hilos propios; se compila con `cc -std=c11 -O3 -pthread` desde su código fuente.
