@@ -25,7 +25,10 @@ bien los nueve PDF monstruo y ser el más rápido en cada prueba.
 2. **Compila sin avisos** con `cc -std=c11 -Wall -Wextra -O2 -I include -I src`.
 3. **Solo se tocan los ficheros del módulo asignado.** Nada de `arena.py`, `generar.py`,
    `medir/resultados.jsonl`, `docs/` ni el PR de `vibe-pdf`.
-4. **Sin menciones a otros lectores** en código, comentarios ni documentación.
+4. **Atribución**: sin menciones innecesarias a otros lectores, pero lo copiado se
+   cita. Si una técnica o un trozo de código viene de otro lector o de
+   `medir/referencia.py`, se anota en `CREDITOS.md` (con su origen y licencia) y en el
+   punto del código donde esté.
 5. **Generalidad**: prohibido mirar nombres de fichero, semillas o constantes de
    `generar.py` para hacer atajos. Las optimizaciones deben valer para cualquier PDF
    (subpíxel, celdas menores que el píxel, bloques repetidos, área cubierta).

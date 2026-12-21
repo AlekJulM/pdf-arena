@@ -382,6 +382,109 @@ static void prueba_compuesto_acotado(void) {
               "expansión con segmentos acotada");
 }
 
+static void t1_cifra(uint8_t *p, size_t n, uint16_t r) {
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = (uint8_t)(p[i] ^ (r >> 8));
+        r = (uint16_t)(((uint32_t)c + r) * 52845u + 22719u);
+        p[i] = c;
+    }
+}
+
+// Type 1 mínimo: .notdef y /A (cuadrado), eexec en hexadecimal.
+static size_t t1_minima(uint8_t *out, size_t cap) {
+    static const uint8_t cs_notdef[] = {139, 248, 136, 13, 14};  // 0 500 hsbw endchar
+    // 0 700 hsbw; 50 0 rmoveto; 400 0 rlineto; 0 400 rlineto; -400 0 rlineto; close; endchar
+    static const uint8_t cs_a[] = {139, 249, 80, 13,  189, 139, 21, 248, 36, 139,
+                                   5,   139, 248, 36, 5,   252, 36,  139, 5,  9,
+                                   14};
+
+    uint8_t nd[16], ag[32];
+    memcpy(nd, "\x01\x02\x03\x04", 4);
+    memcpy(nd + 4, cs_notdef, sizeof cs_notdef);
+    size_t nnd = 4 + sizeof cs_notdef;
+    t1_cifra(nd, nnd, 4330);
+    memcpy(ag, "\x05\x06\x07\x08", 4);
+    memcpy(ag + 4, cs_a, sizeof cs_a);
+    size_t nag = 4 + sizeof cs_a;
+    t1_cifra(ag, nag, 4330);
+
+    char claro[256];
+    int nc = snprintf(claro, sizeof claro,
+                      "%%!PS-AdobeFont-1.0: Tiny\n"
+                      "/FontMatrix [0.001 0 0 0.001 0 0] def\n"
+                      "currentfile eexec\n");
+    if (nc < 0) return 0;
+
+    char priv[768];
+    int np = snprintf(priv, sizeof priv,
+                      "xxxx"
+                      "dup /Private 8 dict dup begin\n"
+                      "/lenIV 4 def\n"
+                      "/CharStrings 2 dict dup begin\n"
+                      "/.notdef %zu RD ",
+                      nnd);
+    if (np < 0 || (size_t)np + nnd + nag + 32 >= sizeof priv) return 0;
+    memcpy(priv + np, nd, nnd);
+    np += (int)nnd;
+    np += snprintf(priv + np, sizeof priv - (size_t)np, " ND\n/A %zu RD ", nag);
+    memcpy(priv + np, ag, nag);
+    np += (int)nag;
+    np += snprintf(priv + np, sizeof priv - (size_t)np, " ND\nend\nend\n");
+
+    uint8_t eexec[768];
+    memcpy(eexec, priv, (size_t)np);
+    t1_cifra(eexec, (size_t)np, 55665);
+
+    size_t total = (size_t)nc + (size_t)np * 2;
+    if (total > cap) return 0;
+    memcpy(out, claro, (size_t)nc);
+    static const char hexd[] = "0123456789ABCDEF";
+    for (int i = 0; i < np; i++) {
+        out[nc + 2 * i] = (uint8_t)hexd[eexec[i] >> 4];
+        out[nc + 2 * i + 1] = (uint8_t)hexd[eexec[i] & 15];
+    }
+    return total;
+}
+
+static void prueba_cff_type1_gid(void) {
+    static const uint8_t basura[] = {0, 1, 2, 3, 4, 5, 6, 7};
+    comprueba(fuente_cff(NULL, 0) == NULL, "CFF nulo");
+    comprueba(fuente_cff(basura, sizeof basura) == NULL, "CFF basura");
+    comprueba(fuente_type1(NULL, 0) == NULL, "Type1 nulo");
+    comprueba(fuente_type1(basura, sizeof basura) == NULL, "Type1 basura");
+
+    Fuente *h = fuente_estandar14("Helvetica");
+    comprueba(h != NULL, "Helvetica para GID");
+    if (h) {
+        RutaGlifo g;
+        Rect caja;
+        comprueba(fuente_glifo_gid(h, 1, &g, &caja) == 0, "estándar sin GID");
+        comprueba(fuente_avance_gid(h, 1) == 1.0, "avance GID sin hmtx");
+        fuente_libre(h);
+    }
+
+    uint8_t t1[1024];
+    size_t n = t1_minima(t1, sizeof t1);
+    comprueba(n > 0, "Type1 mínima construida");
+    Fuente *f = fuente_type1(t1, n);
+    comprueba(f != NULL, "carga Type1 mínima");
+    if (!f) return;
+    comprueba(fuente_avance_gid(f, 1) == 1.0, "avance Type1");
+
+    RutaGlifo g, g2;
+    Rect caja = rect_vacio(), caja2 = rect_vacio();
+    comprueba(fuente_glifo_gid(f, 1, &g, &caja) == 1, "Type1 GID 1");
+    comprueba(!rect_vacio_p(caja), "caja Type1 GID 1");
+    comprueba(caja.x1 > 0 && caja.x1 < 1.5 && caja.y1 > 0 && caja.y1 < 1.5, "caja Type1 en em");
+    comprueba(fuente_glifo_nombre(f, "A", &g2, &caja2) == 1, "Type1 por nombre A");
+    comprueba(misma_ruta(&g, &g2), "nombre A coincide con GID");
+    glifo_libre(&g);
+    glifo_libre(&g2);
+    comprueba(fuente_glifo_gid(f, 0, &g, &caja) == 0, "GID 0 rechazado");
+    comprueba(fuente_glifo_nombre(f, "NoExiste", &g, &caja) == 0, "nombre ausente");
+    fuente_libre(f);
+}
+
 static void prueba_incrustada(void) {
     static const char *const candidatas[] = {
         "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -444,6 +547,7 @@ int main(void) {
     prueba_tope_segmentos();
     prueba_tope_operaciones();
     prueba_compuesto_acotado();
+    prueba_cff_type1_gid();
     prueba_incrustada();
     if (fallos) {
         fprintf(stderr, "%d fallo(s)\n", fallos);

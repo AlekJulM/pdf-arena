@@ -191,7 +191,8 @@ static int filtro_ya_decodificado(const char *n) {
            strcmp(n, "ASCIIHexDecode") == 0 || strcmp(n, "AHx") == 0 ||
            strcmp(n, "ASCII85Decode") == 0 || strcmp(n, "A85") == 0 ||
            strcmp(n, "RunLengthDecode") == 0 || strcmp(n, "RL") == 0 ||
-           strcmp(n, "LZWDecode") == 0 || strcmp(n, "LZW") == 0;
+           strcmp(n, "LZWDecode") == 0 || strcmp(n, "LZW") == 0 ||
+           strcmp(n, "CCITTFaxDecode") == 0 || strcmp(n, "CCF") == 0;
 }
 
 static ImFiltro filtro_pendiente(const char *n) {

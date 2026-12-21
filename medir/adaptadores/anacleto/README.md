@@ -52,6 +52,10 @@ El protocolo del adaptador es el de `medir/adaptadores/comun.h`.
 - No hay cifrado ni firmas digitales.
 - El texto de las fuentes estándar 14 se dibuja con una fuente del sistema o, si no hay, con cajas de tinta media.
 
+## Créditos
+
+Lo que no es original y su licencia: ver [CREDITOS.md](CREDITOS.md).
+
 ## Fardón
 
 Esto es lo que dice [vgb95](https://github.com/vgb95) de Anacleto. Consulta la [tabla de resultados](https://devruso-php-caca.github.io/pdf-arena/) para ver qué pasa realmente con el Winnie the Pooh y su lector.

@@ -922,28 +922,32 @@ static void prueba_borde_cobertura(void) {
 
 // ---------------------------------------------------------------- tipos 6 y 7
 
-// Escribe un parche: un flag y luego los vértices (x, y, r, g, b) ya dados.
+// Escribe un parche en el formato de ISO 32000-1 §8.7.4.5.7-8: un flag, los
+// nvert puntos (x, y) y los 4 colores de esquina c00, c01, c11, c10.
 static void parche(FlujoBits *f, int flag, int nvert, const double (*pts)[2]) {
     flujo_bits(f, (unsigned)flag, 2);
     for (int i = 0; i < nvert; i++) {
         flujo_bits(f, (unsigned)(pts[i][0] / 100.0 * 255.0 + 0.5), 8);
         flujo_bits(f, (unsigned)(pts[i][1] / 100.0 * 255.0 + 0.5), 8);
-        flujo_bits(f, (unsigned)(pts[i][0] / 100.0 * 255.0 + 0.5), 8);
-        flujo_bits(f, (unsigned)(pts[i][1] / 100.0 * 255.0 + 0.5), 8);
-        flujo_bits(f, 128, 8);
     }
+    static const unsigned col[4][3] = {
+        {0, 0, 128}, {0, 255, 128}, {255, 255, 128}, {255, 0, 128},
+    };
+    for (int i = 0; i < 4; i++)
+        for (int k = 0; k < 3; k++) flujo_bits(f, col[i][k], 8);
 }
 
 static void prueba_tipo6(void) {
     Lienzo *l = lienzo_nuevo(100, 100, 3);
     FlujoBits f;
     flujo_init(&f);
-    // Control en la superficie bilineal (100u, 100v), color (u, v, 0.5).
+    // Cuadrado de 100x100 con los 12 puntos de borde en orden ISO: el color se
+    // interpola de las esquinas (c00, c10, c01, c11).
     const double pts[12][2] = {
-        {0, 0},           {100.0 / 3, 0}, {200.0 / 3, 0}, {100, 0},
-        {100, 100.0 / 3}, {100, 200.0 / 3}, {100, 100},
-        {200.0 / 3, 100}, {100.0 / 3, 100}, {0, 100},
-        {0, 200.0 / 3},   {0, 100.0 / 3},
+        {0, 0},           {0, 100.0 / 3}, {0, 200.0 / 3}, {0, 100},
+        {100.0 / 3, 100}, {200.0 / 3, 100}, {100, 100},
+        {100, 200.0 / 3}, {100, 100.0 / 3}, {100, 0},
+        {200.0 / 3, 0},   {100.0 / 3, 0},
     };
     parche(&f, 0, 12, pts);
     SombraDef def = {0};
@@ -968,14 +972,16 @@ static void prueba_tipo7(void) {
     Lienzo *l = lienzo_nuevo(100, 100, 3);
     FlujoBits f;
     flujo_init(&f);
-    // Rejilla 4x4 de la misma superficie bilineal: p[4*j + i].
-    double pts[16][2];
-    for (int j = 0; j < 4; j++)
-        for (int i = 0; i < 4; i++) {
-            pts[4 * j + i][0] = 100.0 * i / 3.0;
-            pts[4 * j + i][1] = 100.0 * j / 3.0;
-        }
-    parche(&f, 0, 16, (const double(*)[2])pts);
+    // Los 12 puntos de borde del cuadrado más los 4 internos, en orden ISO.
+    const double pts[16][2] = {
+        {0, 0},           {0, 100.0 / 3},   {0, 200.0 / 3},   {0, 100},
+        {100.0 / 3, 100}, {200.0 / 3, 100}, {100, 100},
+        {100, 200.0 / 3}, {100, 100.0 / 3}, {100, 0},
+        {200.0 / 3, 0},   {100.0 / 3, 0},
+        {100.0 / 3, 100.0 / 3}, {100.0 / 3, 200.0 / 3},
+        {200.0 / 3, 200.0 / 3}, {200.0 / 3, 100.0 / 3},
+    };
+    parche(&f, 0, 16, pts);
     SombraDef def = {0};
     def.tipo = SOMBRA_PARCHE_TENSOR;
     def.ncomp = 3;

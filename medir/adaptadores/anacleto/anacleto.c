@@ -203,6 +203,8 @@ int main(int argc, char **argv) {
         return codigo_senal();
     }
 
+    Pool *pool = pool_nuevo(0);  // todos los núcleos (respeta ANACLETO_HILOS)
+    Dispositivo *disp = NULL;
     int fallos = 0;
     for (int i = 4; i < argc; i++) {
         if (senal_recibida) break;
@@ -258,6 +260,8 @@ int main(int argc, char **argv) {
         // si llegó una señal mientras, no se empieza a dibujar.
         if (senal_recibida) {
             pdf_pagina_libre(pag);
+            dispositivo_libre(disp);
+            pool_libre(pool);
             arbol_cerrar(arbol);
             pdf_cerrar(doc);
             return codigo_senal();
@@ -294,26 +298,33 @@ int main(int argc, char **argv) {
             fallos++;
             continue;
         }
-        Pool *pool = pool_nuevo(0);  // todos los núcleos (respeta ANACLETO_HILOS)
-        Dispositivo *disp = pool ? dispositivo_nuevo(lienzo, pool) : NULL;
+        if (!disp) {
+            disp = pool ? dispositivo_nuevo(lienzo, pool) : NULL;
+            if (disp) dispositivo_documento(disp, doc);
+        } else {
+            // Reutiliza el dispositivo de la página anterior con el lienzo nuevo.
+            dispositivo_reiniciar(disp, lienzo);
+        }
         if (!disp) {
             evento_error("pagina", p, mensaje_estado(A_ERR_MEMORIA));
-            pool_libre(pool);
             lienzo_libre(lienzo);
             pdf_pagina_libre(pag);
             fallos++;
             continue;
         }
-        dispositivo_documento(disp, doc);
         dispositivo_matriz(disp, matriz_pagina(caja, rotacion, (double)lado / (w > h ? w : h),
                                               userunit));
         AEstado dibujo = contenido_ejecutar(doc, pag, disp, disp);
+        // Vuelca el acumulador circular sobre `lienzo` y desvincula el lienzo
+        // del dispositivo: así se puede liberar ya (una página menos de RAM
+        // pico) y el volcado del PPM ve los anillos. Cuenta en el tiempo medido.
+        dispositivo_reiniciar(disp, NULL);
         double tiempo = ahora() - t;
-        dispositivo_libre(disp);  // no libera el lienzo, que es de la página
-        pool_libre(pool);
         pdf_pagina_libre(pag);
         if (senal_recibida) {
+            dispositivo_libre(disp);
             lienzo_libre(lienzo);
+            pool_libre(pool);
             arbol_cerrar(arbol);
             pdf_cerrar(doc);
             return codigo_senal();
@@ -346,6 +357,8 @@ int main(int argc, char **argv) {
         }
         lienzo_libre(lienzo);
         if (senal_recibida) {
+            dispositivo_libre(disp);
+            pool_libre(pool);
             arbol_cerrar(arbol);
             pdf_cerrar(doc);
             return codigo_senal();
@@ -355,6 +368,8 @@ int main(int argc, char **argv) {
             fallos++;
         }
     }
+    dispositivo_libre(disp);
+    pool_libre(pool);
     arbol_cerrar(arbol);
     pdf_cerrar(doc);
     if (senal_recibida) return codigo_senal();

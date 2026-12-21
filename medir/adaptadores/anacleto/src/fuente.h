@@ -60,6 +60,18 @@ typedef struct Fuente Fuente;
 // Devuelve NULL si el fichero no es una fuente válida o no tiene cmap.
 Fuente *fuente_ttf(const uint8_t *datos, size_t n);
 
+// CFF suelto (FontFile3 /Type1C o /CIDFontType0C sin envoltorio sfnt) y Type 1
+// (FontFile: PFA, PFB o el flujo claro+eexec del PDF). `datos` se toma prestado.
+Fuente *fuente_cff(const uint8_t *datos, size_t n);
+Fuente *fuente_type1(const uint8_t *datos, size_t n);
+
+// Contorno y avance por GID (1 <= gid < num_glifos) o por nombre de glifo
+// (charset CFF o diccionario CharStrings de Type 1). Misma normalización y
+// códigos de retorno que fuente_glifo.
+int fuente_glifo_gid(Fuente *f, int gid, RutaGlifo *salida, Rect *caja);
+double fuente_avance_gid(Fuente *f, int gid);
+int fuente_glifo_nombre(Fuente *f, const char *nombre, RutaGlifo *salida, Rect *caja);
+
 // Crea una de las 14 fuentes estándar de PDF por su nombre base ("Helvetica",
 // "Times-Bold", "Courier-Oblique", "Symbol", "ZapfDingbats"...). El nombre puede
 // llevar prefijo de subconjunto ("ABCDEF+Helvetica"): se busca la familia dentro

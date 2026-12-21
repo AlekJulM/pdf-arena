@@ -203,6 +203,14 @@ static void convertir(const ColorEspacio *cs, const float *e, float *rgb, int pr
         xyz[1] = yr * cs->blanco[1];
         xyz[2] = zr * cs->blanco[2];
         xyz_a_rgb_espacio(cs, xyz, rgb);
+        // Transferencia sRGB (IEC 61966-2-1) solo para Lab: CalGray/CalRGB se
+        // contrastan lineales en test_color.c.
+        for (i = 0; i < 3; i++) {
+            float c = rgb[i];
+            if (c <= 0.0f) rgb[i] = 0.0f;
+            else if (c <= 0.0031308f) rgb[i] = 12.92f * c;
+            else rgb[i] = 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
+        }
         break;
     }
     case CE_INDEXADO: {

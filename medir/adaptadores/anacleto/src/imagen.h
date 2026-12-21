@@ -123,6 +123,8 @@ AEstado imagen_dibujar_reducida(const ImagenReducida *im, Lienzo *l, Matriz m, R
 
 // Dibuja un objeto de imagen PDF en el lienzo.
 AEstado imagen_dibujar(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect clip);
+AEstado imagen_dibujar_color(PdfDoc *d, const PdfObj *obj, Lienzo *l, Matriz m, Rect clip,
+                             Color relleno);
 
 // Puente con el analizador: rellena f con el diccionario y el flujo de obj
 // (resolviendo referencias, /SMask, /Mask, ICCBased -> /Alternate, etc.). Lo

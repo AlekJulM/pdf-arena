@@ -89,6 +89,8 @@ typedef struct {
     const char *filtro;       // filtro inline ("Fl", "AHx"...) o NULL
     int con_mascara;          // /IM true
     Matriz matriz;            // cuadrado unidad -> página
+    Color color;              // color de relleno para /ImageMask
+    double opacidad;          // opacidad de relleno (/ca) para /ImageMask
 } ImagenPintada;
 
 typedef struct {
@@ -149,6 +151,9 @@ typedef struct Dispositivo {
     // Opcional: devuelve distinto de 0 cuando el dispositivo está omitiendo el
     // contenido de un grupo cacheado, permitiendo saltar subárboles enteros.
     int (*saltando)(void *ctx);
+    // Opcional: escala máxima del dispositivo (píxeles / unidad de página),
+    // para que el salto rápido de texto subpíxel conozca el tamaño real en px.
+    double (*escala_dispositivo)(void *ctx);
 } Dispositivo;
 
 // ------------------------------------------------------------------ límites

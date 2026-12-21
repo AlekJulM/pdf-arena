@@ -528,22 +528,28 @@ Rect ruta_caja(const Ruta *r) { return r ? r->caja : rect_vacio(); }
 #define APLANAR_NIVEL_MAX 12
 
 // Presupuesto de segmentos de curva por ruta dibujada: acota el trabajo total
-// aunque la ruta traiga muchas curvas degeneradas. Al agotarse, el aplanado se
-// corta y el dibujo se descarta entero, como cuando la ruta se trunca: nunca se
-// pinta a medias.
-#define APLANAR_SEGMENTOS_TOPE ((int64_t)1 << 20)
+// de aplanado sin truncar rutas legítimas grandes (p. ej. con cientos de miles
+// de cúbicas colineales). Las hojas que agotan APLANAR_NIVEL_MAX sin volverse
+// planas tienen además su propio tope más estricto para cortar enseguida las
+// rutas con muchas curvas degeneradas. Al agotarse cualquiera de los dos, el
+// dibujo se descarta entero: nunca se pinta a medias.
+#define APLANAR_SEGMENTOS_TOPE ((int64_t)1 << 24)
+#define APLANAR_NO_PLANAS_TOPE ((int64_t)1 << 20)
 
 // Estado compartido por el aplanado de una ruta: segmentos que quedan por
 // entregar y marca de corte. Se gasta un segmento por cada uno que se entrega
 // al receptor y el aplanado deja de subdividir en cuanto está cortado.
 typedef struct {
-    int64_t restante;  // segmentos que se pueden entregar todavía
-    int rota;          // el destino se truncó o el presupuesto se agotó
+    int64_t restante;            // segmentos que se pueden entregar todavía
+    int64_t restante_no_planas;  // hojas agotadas sin ser planas que aún caben
+    int rota;                    // el destino se truncó o el presupuesto se agotó
 } Presupuesto;
+
+#define PRESUPUESTO_INICIAL {APLANAR_SEGMENTOS_TOPE, APLANAR_NO_PLANAS_TOPE, 0}
 
 static inline int presupuesto_cortado(const Presupuesto *pr) { return pr->rota; }
 
-// Gasta un segmento; 0 si ya no queda (y deja la ruta marcada como cortada).
+// Gasta un segmento plano; 0 si ya no queda (y deja la ruta marcada como cortada).
 static inline int presupuesto_gasta(Presupuesto *pr) {
     if (pr->rota) return 0;
     if (pr->restante <= 0) {
@@ -551,6 +557,18 @@ static inline int presupuesto_gasta(Presupuesto *pr) {
         return 0;
     }
     pr->restante--;
+    return 1;
+}
+
+// Gasta una hoja que alcanzó APLANAR_NIVEL_MAX sin cumplir planitud ni colinealidad.
+static inline int presupuesto_gasta_no_plana(Presupuesto *pr) {
+    if (pr->rota) return 0;
+    if (pr->restante <= 0 || pr->restante_no_planas <= 0) {
+        pr->rota = 1;
+        return 0;
+    }
+    pr->restante--;
+    pr->restante_no_planas--;
     return 1;
 }
 
@@ -592,6 +610,33 @@ static inline int curva_plana(Punto p0, Punto p1, Punto p2, Punto p3, double tol
     return fabs(ux) <= limite && fabs(uy) <= limite && fabs(vx) <= limite && fabs(vy) <= limite;
 }
 
+// Prueba rápida de colinealidad: comprueba que p1 y p2 queden a distancia <= tol
+// de la recta (p0, p3) y dentro de su caja extendida [min-tol, max+tol] para no
+// colapsar picos que sobresalen más allá de los extremos. Por la envolvente
+// convexa, toda la cúbica permanece entonces a distancia <= tol del segmento.
+static inline int curva_colineal(Punto p0, Punto p1, Punto p2, Punto p3, double tol) {
+    double minx = (p0.x < p3.x ? p0.x : p3.x) - tol;
+    double maxx = (p0.x > p3.x ? p0.x : p3.x) + tol;
+    double miny = (p0.y < p3.y ? p0.y : p3.y) - tol;
+    double maxy = (p0.y > p3.y ? p0.y : p3.y) + tol;
+    if (p1.x < minx || p1.x > maxx || p1.y < miny || p1.y > maxy ||
+        p2.x < minx || p2.x > maxx || p2.y < miny || p2.y > maxy)
+        return 0;
+    double dx = p3.x - p0.x, dy = p3.y - p0.y;
+    double adx = fabs(dx), ady = fabs(dy);
+    double maxd = adx > ady ? adx : ady;
+    if (!isfinite(maxd)) return 0;
+    if (maxd == 0.0) return 1;
+    // Escalado por 1/maxd para no desbordar ni con coordenadas de orden 1e150.
+    double inv = 1.0 / maxd;
+    if (!isfinite(inv)) return tol > 0.0;
+    double ndx = dx * inv, ndy = dy * inv;
+    double cross1 = fabs((p1.x - p0.x) * ndy - (p1.y - p0.y) * ndx);
+    double cross2 = fabs((p2.x - p0.x) * ndy - (p2.y - p0.y) * ndx);
+    double lim = tol * sqrt(ndx * ndx + ndy * ndy);
+    return cross1 <= lim && cross2 <= lim;
+}
+
 static void aplanar_curva(const Receptor *rec, Punto p0, Punto p1, Punto p2, Punto p3,
                           double tol, int nivel, const Banda *banda, Presupuesto *pr) {
     if (presupuesto_cortado(pr)) return;
@@ -606,8 +651,12 @@ static void aplanar_curva(const Receptor *rec, Punto p0, Punto p1, Punto p2, Pun
     // Solo en la curva entera: saltar una subcurva intermedia cambiaría la
     // dirección de la unión (trazo) o la fase del guion.
     if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;
-    if (nivel >= APLANAR_NIVEL_MAX || curva_plana(p0, p1, p2, p3, tol)) {
+    if (curva_plana(p0, p1, p2, p3, tol)) {
         if (presupuesto_gasta(pr)) rec->linea(rec->u, p3);
+        return;
+    }
+    if (nivel >= APLANAR_NIVEL_MAX) {
+        if (presupuesto_gasta_no_plana(pr)) rec->linea(rec->u, p3);
         return;
     }
     Punto p01 = {(p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5};
@@ -689,8 +738,15 @@ static void aplanar_ruta(const Ruta *r, Matriz m, double tol, const Receptor *re
             return;                                                                  \
         }                                                                            \
         if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;  \
-        if (nivel >= APLANAR_NIVEL_MAX || curva_plana(p0, p1, p2, p3, tol)) {         \
+        if (curva_plana(p0, p1, p2, p3, tol)) {                                      \
             if (presupuesto_gasta(pr)) {                                              \
+                LINEA(u, p3);                                                        \
+                if (ROTA(u)) pr->rota = 1;                                            \
+            }                                                                        \
+            return;                                                                  \
+        }                                                                            \
+        if (nivel >= APLANAR_NIVEL_MAX) {                                            \
+            if (presupuesto_gasta_no_plana(pr)) {                                     \
                 LINEA(u, p3);                                                        \
                 if (ROTA(u)) pr->rota = 1;                                            \
             }                                                                        \
@@ -707,7 +763,7 @@ static void aplanar_ruta(const Ruta *r, Matriz m, double tol, const Receptor *re
     }                                                                                \
     static void NOMBRE(const Ruta *r, Matriz m, double tol, TIPO *u,                  \
                        const Banda *banda) {                                         \
-        Presupuesto pr = {APLANAR_SEGMENTOS_TOPE, 0};                                \
+        Presupuesto pr = PRESUPUESTO_INICIAL;                                        \
         Punto actual = {0, 0}, inicio = {0, 0};                                       \
         int hay = 0;                                                                 \
         int k = 0;                                                                   \
@@ -782,7 +838,7 @@ static void mezclar_u8_escalar(uint8_t *d, const uint8_t *a, int n, uint32_t s) 
     int sb = (int)((s >> 16) & 255), sa = (int)(s >> 24);
     for (int i = 0; i < n; i++) {
         int aa = a[i];
-        int inv = 255 - aa;
+        int inv = 255 - div255(sa * aa);  // la opacidad que tapa es sa*cobertura, no la cobertura
         d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
         d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
         d[2] = (uint8_t)div255(sb * aa + d[2] * inv);
@@ -798,6 +854,7 @@ static void mezclar_u8_neon(uint8_t *d, const uint8_t *a, int n, uint32_t s) {
     uint16x8_t col = vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(s)));
     uint16x8_t c255 = vdupq_n_u16(255);
     uint16x8_t c1 = vdupq_n_u16(1);
+    uint16x8_t vsa = vdupq_n_u16((uint16_t)(s >> 24));
     int i = 0;
     for (; i + 4 <= n; i += 4) {
         uint32_t c4 = (uint32_t)a[i] | ((uint32_t)a[i + 1] << 8) |
@@ -807,8 +864,13 @@ static void mezclar_u8_neon(uint8_t *d, const uint8_t *a, int n, uint32_t s) {
         uint8x8x2_t zz = vzip_u8(z.val[0], z.val[0]);
         uint16x8_t alo = vmovl_u8(zz.val[0]);
         uint16x8_t ahi = vmovl_u8(zz.val[1]);
-        uint16x8_t ilo = vsubq_u16(c255, alo);
-        uint16x8_t ihi = vsubq_u16(c255, ahi);
+        // La opacidad que tapa es sa*cobertura (redondeada), no la cobertura sola.
+        uint16x8_t slo = vmulq_u16(alo, vsa);
+        uint16x8_t shi = vmulq_u16(ahi, vsa);
+        slo = vshrq_n_u16(vaddq_u16(slo, vaddq_u16(c1, vshrq_n_u16(slo, 8))), 8);
+        shi = vshrq_n_u16(vaddq_u16(shi, vaddq_u16(c1, vshrq_n_u16(shi, 8))), 8);
+        uint16x8_t ilo = vsubq_u16(c255, slo);
+        uint16x8_t ihi = vsubq_u16(c255, shi);
         uint16x8_t dlo = vmovl_u8(vld1_u8(d));
         uint16x8_t dhi = vmovl_u8(vld1_u8(d + 8));
         uint16x8_t tlo = vaddq_u16(vmulq_u16(col, alo), vmulq_u16(dlo, ilo));
@@ -1289,7 +1351,7 @@ static void cache_construye(Ruta *r, CacheAristas *c) {
     x.c = c;
     x.fila_min = INT_MAX;
     x.fila_max = INT_MIN;
-    Presupuesto pr = {APLANAR_SEGMENTOS_TOPE, 0};
+    Presupuesto pr = PRESUPUESTO_INICIAL;
     Receptor rec = {ca_mover, ca_linea, ca_cerrar, &x};
 #ifdef ANACLETO_PRUEBAS
     atomic_fetch_add(&pruebas_aplanados, 1);
@@ -2025,7 +2087,8 @@ static int rects_alineados_banda(Relleno *rz, ReglaRelleno regla, const Ruta *r,
 // de devanados. Aquí cada aguja se proyecta a espacio de dispositivo y su área
 // esperada se acumula por DDA en una malla flotante recortada a la banda, con
 // cobertura de solapamiento aleatorio 1 - exp(-área / área_píxel). Es un modelo
-// puramente geométrico: no mira nombres, semillas ni tamaños de página.
+// puramente geométrico: no mira nombres, semillas ni tamaños de página. El
+// modelo de cobertura viene de medir/referencia.py (ver CREDITOS.md).
 #define AGUJAS_MIN 1000
 #define AGUJAS_GROSOR_MAX 0.5
 #define AGUJAS_ASPECTO_MIN 4.0
@@ -2079,7 +2142,9 @@ static int aguja_de_triangulo(const Punto q[3], Punto *a, Punto *b, double *anch
 }
 
 // Acumula una aguja precalculada en punto flotante sobre las filas [r0, r1) y
-// columnas [c0, c1] mediante recorrido DDA exacto por celdas.
+// columnas [c0, c1] avanzando por el eje mayor (1 píxel por fila si |dy|>=|dx|,
+// 1 píxel por columna si |dx|>|dy|), conservando el área total de la aguja y
+// el recorte exacto al rectángulo [c0, c1] x [r0, r1).
 static void aguja_acumula_f(float *area, int ancho_buf, int r0, int r1, int c0, int c1,
                             const Aguja *a) {
     float t0 = 0.0f, t1 = 1.0f;
@@ -2104,45 +2169,131 @@ static void aguja_acumula_f(float *area, int ancho_buf, int r0, int r1, int c0, 
         if (t0 >= t1) return;
     }
 
-    float sx = a->ax + a->dx * t0;
-    float sy = a->ay + a->dy * t0;
-    int ix = (int)floorf(sx);
-    int iy = (int)floorf(sy);
-    if (ix < c0) ix = c0;
-    else if (ix > c1) ix = c1;
-    if (iy < r0) iy = r0;
-    else if (iy >= r1) iy = r1 - 1;
-
-    float tdx = a->step_x ? fabsf(a->inv_dx) : 1e30f;
-    float tdy = a->step_y ? fabsf(a->inv_dy) : 1e30f;
-    float tnx = a->step_x > 0 ? ((float)(ix + 1) - a->ax) * a->inv_dx
-              : (a->step_x < 0 ? ((float)ix - a->ax) * a->inv_dx : 1e30f);
-    float tny = a->step_y > 0 ? ((float)(iy + 1) - a->ay) * a->inv_dy
-              : (a->step_y < 0 ? ((float)iy - a->ay) * a->inv_dy : 1e30f);
-    if (tnx < t0) tnx = t0;
-    if (tny < t0) tny = t0;
-
-    float t = t0;
-    float factor = a->factor;
-    int max_pasos = (r1 - r0) + (c1 - c0 + 1) + 4;
-    for (int paso = 0; paso < max_pasos && t < t1; paso++) {
-        float tsig = tnx < tny ? tnx : tny;
-        if (tsig > t1) tsig = t1;
-        float dt = tsig - t;
-        if (dt > 0.0f && ix >= c0 && ix <= c1 && iy >= r0 && iy < r1) {
-            float peso = 1.0f - 0.5f * (t + tsig);
-            if (peso > 0.0f)
-                area[(size_t)(iy - r0) * (size_t)ancho_buf + (size_t)(ix - c0)] +=
-                    factor * dt * peso;
+    if (fabsf(a->dy) >= fabsf(a->dx)) {
+        if (a->step_y == 0) return;
+        float sy0 = a->ay + a->dy * t0;
+        float sy1 = a->ay + a->dy * t1;
+        float ylo = sy0 < sy1 ? sy0 : sy1;
+        float yhi = sy0 < sy1 ? sy1 : sy0;
+        int iy0 = (int)floorf(ylo);
+        int iy1 = (int)ceilf(yhi) - 1;
+        if (iy0 < r0) iy0 = r0;
+        if (iy1 >= r1) iy1 = r1 - 1;
+        if (iy1 < iy0) {
+            int iy_s = (int)floorf(0.5f * (ylo + yhi));
+            if (iy_s < r0 || iy_s >= r1) return;
+            iy0 = iy1 = iy_s;
         }
-        t = tsig;
-        if (tnx <= tny) {
-            ix += a->step_x;
-            tnx += tdx;
-        } else {
-            iy += a->step_y;
-            tny += tdy;
+        if (iy0 == iy1) {
+            float tm = 0.5f * (t0 + t1);
+            float wt = 1.0f - tm;
+            int ix = (int)floorf(a->ax + a->dx * tm) - c0;
+            if ((unsigned)ix < (unsigned)ancho_buf && wt > 0.0f)
+                area[(size_t)(iy0 - r0) * (size_t)ancho_buf + (size_t)ix] +=
+                    a->factor * (t1 - t0) * wt;
+            return;
         }
+        float inv_dy = a->inv_dy;
+        float x_step = a->dx * inv_dy;
+        float w_per_row = a->factor * fabsf(inv_dy);
+        float f_top = (float)(iy0 + 1) - ylo;
+        if (f_top > 1.0f) f_top = 1.0f;
+        if (f_top > 0.0f) {
+            float ym_top = (float)(iy0 + 1) - 0.5f * f_top;
+            float tt = (ym_top - a->ay) * inv_dy;
+            float wt = 1.0f - tt;
+            int ix = (int)floorf(a->ax + a->dx * tt) - c0;
+            if ((unsigned)ix < (unsigned)ancho_buf && wt > 0.0f)
+                area[(size_t)(iy0 - r0) * (size_t)ancho_buf + (size_t)ix] +=
+                    w_per_row * f_top * wt;
+        }
+        if (iy0 + 1 < iy1) {
+            float t_cur = ((float)(iy0 + 1) + 0.5f - a->ay) * inv_dy;
+            float x_cur = a->ax + a->dx * t_cur;
+            float *row = area + (size_t)(iy0 + 1 - r0) * (size_t)ancho_buf;
+            for (int iy = iy0 + 1; iy < iy1; iy++, row += ancho_buf) {
+                int ix = (int)floorf(x_cur) - c0;
+                float wt = 1.0f - t_cur;
+                if ((unsigned)ix < (unsigned)ancho_buf && wt > 0.0f)
+                    row[ix] += w_per_row * wt;
+                x_cur += x_step;
+                t_cur += inv_dy;
+            }
+        }
+        float f_bot = yhi - (float)iy1;
+        if (f_bot > 1.0f) f_bot = 1.0f;
+        if (f_bot > 0.0f) {
+            float ym_bot = (float)iy1 + 0.5f * f_bot;
+            float tt = (ym_bot - a->ay) * inv_dy;
+            float wt = 1.0f - tt;
+            int ix = (int)floorf(a->ax + a->dx * tt) - c0;
+            if ((unsigned)ix < (unsigned)ancho_buf && wt > 0.0f)
+                area[(size_t)(iy1 - r0) * (size_t)ancho_buf + (size_t)ix] +=
+                    w_per_row * f_bot * wt;
+        }
+        return;
+    }
+
+    if (a->step_x == 0) return;
+    float sx0 = a->ax + a->dx * t0;
+    float sx1 = a->ax + a->dx * t1;
+    float xlo = sx0 < sx1 ? sx0 : sx1;
+    float xhi = sx0 < sx1 ? sx1 : sx0;
+    int ix0 = (int)floorf(xlo);
+    int ix1 = (int)ceilf(xhi) - 1;
+    if (ix0 < c0) ix0 = c0;
+    if (ix1 > c1) ix1 = c1;
+    if (ix1 < ix0) {
+        int ix_s = (int)floorf(0.5f * (xlo + xhi));
+        if (ix_s < c0 || ix_s > c1) return;
+        ix0 = ix1 = ix_s;
+    }
+    int alto_buf = r1 - r0;
+    if (ix0 == ix1) {
+        float tm = 0.5f * (t0 + t1);
+        float wt = 1.0f - tm;
+        int iy = (int)floorf(a->ay + a->dy * tm) - r0;
+        if ((unsigned)iy < (unsigned)alto_buf && wt > 0.0f)
+            area[(size_t)iy * (size_t)ancho_buf + (size_t)(ix0 - c0)] +=
+                a->factor * (t1 - t0) * wt;
+        return;
+    }
+    float inv_dx = a->inv_dx;
+    float y_step = a->dy * inv_dx;
+    float w_per_col = a->factor * fabsf(inv_dx);
+    float f_izq = (float)(ix0 + 1) - xlo;
+    if (f_izq > 1.0f) f_izq = 1.0f;
+    if (f_izq > 0.0f) {
+        float xm_izq = (float)(ix0 + 1) - 0.5f * f_izq;
+        float tt = (xm_izq - a->ax) * inv_dx;
+        float wt = 1.0f - tt;
+        int iy = (int)floorf(a->ay + a->dy * tt) - r0;
+        if ((unsigned)iy < (unsigned)alto_buf && wt > 0.0f)
+            area[(size_t)iy * (size_t)ancho_buf + (size_t)(ix0 - c0)] +=
+                w_per_col * f_izq * wt;
+    }
+    if (ix0 + 1 < ix1) {
+        float t_cur = ((float)(ix0 + 1) + 0.5f - a->ax) * inv_dx;
+        float y_cur = a->ay + a->dy * t_cur;
+        for (int ix = ix0 + 1; ix < ix1; ix++) {
+            int iy = (int)floorf(y_cur) - r0;
+            float wt = 1.0f - t_cur;
+            if ((unsigned)iy < (unsigned)alto_buf && wt > 0.0f)
+                area[(size_t)iy * (size_t)ancho_buf + (size_t)(ix - c0)] += w_per_col * wt;
+            y_cur += y_step;
+            t_cur += inv_dx;
+        }
+    }
+    float f_der = xhi - (float)ix1;
+    if (f_der > 1.0f) f_der = 1.0f;
+    if (f_der > 0.0f) {
+        float xm_der = (float)ix1 + 0.5f * f_der;
+        float tt = (xm_der - a->ax) * inv_dx;
+        float wt = 1.0f - tt;
+        int iy = (int)floorf(a->ay + a->dy * tt) - r0;
+        if ((unsigned)iy < (unsigned)alto_buf && wt > 0.0f)
+            area[(size_t)iy * (size_t)ancho_buf + (size_t)(ix1 - c0)] +=
+                w_per_col * f_der * wt;
     }
 }
 
@@ -2152,6 +2303,11 @@ static int nucleos_sistema(void) {
 #if defined(__APPLE__)
     int n = 0;
     size_t tam = sizeof n;
+    // Apple Silicon: los núcleos de rendimiento (P). En un Mac Intel no existe
+    // hw.perflevel0 y se usa hw.ncpu.
+    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
+    n = 0;
+    tam = sizeof n;
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
 #else
 #ifdef _SC_NPROCESSORS_ONLN
@@ -2159,6 +2315,32 @@ static int nucleos_sistema(void) {
     if (n > 0) return (int)n;
 #endif
 #endif
+    return 1;
+}
+
+// Construye un registro Aguja desde los tres vértices en espacio de dispositivo.
+static int aguja_desde_triangulo(const Punto q[3], Aguja *item) {
+    Punto a, b;
+    double w;
+    if (!aguja_de_triangulo(q, &a, &b, &w)) return 0;
+    double dx = b.x - a.x, dy = b.y - a.y;
+    double largo = sqrt(dx * dx + dy * dy);
+    double factor = largo * w;
+    if (!(factor > 0.0) || !isfinite(factor)) return 0;
+    float ax = (float)a.x, ay = (float)a.y;
+    float bx = (float)b.x, by = (float)b.y;
+    float wf = (float)w;
+    item->ax = ax; item->ay = ay;
+    item->dx = (float)dx; item->dy = (float)dy;
+    item->step_x = fabs(dx) < 1e-12 ? 0 : (dx > 0 ? 1 : -1);
+    item->step_y = fabs(dy) < 1e-12 ? 0 : (dy > 0 ? 1 : -1);
+    item->inv_dx = item->step_x ? (float)(1.0 / dx) : 0.0f;
+    item->inv_dy = item->step_y ? (float)(1.0 / dy) : 0.0f;
+    item->factor = (float)factor;
+    item->xmin = (ax < bx ? ax : bx) - wf;
+    item->xmax = (ax > bx ? ax : bx) + wf;
+    item->ymin = (ay < by ? ay : by) - wf;
+    item->ymax = (ay > by ? ay : by) + wf;
     return 1;
 }
 
@@ -2184,33 +2366,13 @@ static void agujas_tramo(TareaConstruir *t, int cmd0, int t0, int t1) {
     int cmd_idx = cmd0;
     int pt_idx = t0 * 3;
     for (int idx = t0; idx < t1; idx++) {
-        Punto q[3], a, b;
-        double w;
+        Punto q[3];
+        Aguja item;
         t->ag[idx].factor = 0.0f;  // por defecto, omitida
         int paso = tri_subcamino(r, cmd_idx, &pt_idx, t->m, q);
         if (!paso) break;  // la validación previa lo impide dentro del tramo
         cmd_idx += paso;
-        if (!aguja_de_triangulo(q, &a, &b, &w)) continue;
-        double dx = b.x - a.x, dy = b.y - a.y;
-        double largo = sqrt(dx * dx + dy * dy);
-        double factor = largo * w;
-        if (!(factor > 0.0) || !isfinite(factor)) continue;
-        float ax = (float)a.x, ay = (float)a.y;
-        float bx = (float)b.x, by = (float)b.y;
-        float wf = (float)w;
-        Aguja item;
-        item.ax = ax; item.ay = ay;
-        item.dx = (float)dx; item.dy = (float)dy;
-        item.step_x = fabs(dx) < 1e-12 ? 0 : (dx > 0 ? 1 : -1);
-        item.step_y = fabs(dy) < 1e-12 ? 0 : (dy > 0 ? 1 : -1);
-        item.inv_dx = item.step_x ? (float)(1.0 / dx) : 0.0f;
-        item.inv_dy = item.step_y ? (float)(1.0 / dy) : 0.0f;
-        item.factor = (float)factor;
-        item.xmin = (ax < bx ? ax : bx) - wf;
-        item.xmax = (ax > bx ? ax : bx) + wf;
-        item.ymin = (ay < by ? ay : by) - wf;
-        item.ymax = (ay > by ? ay : by) + wf;
-        t->ag[idx] = item;
+        if (aguja_desde_triangulo(q, &item)) t->ag[idx] = item;
     }
 }
 
@@ -2306,57 +2468,956 @@ static int agujas_construir(const Ruta *r, Matriz m, Aguja **out, int *out_n) {
     }
     k = 0;
     for (int i = 0; i < r->n; ) {
-        Punto q[3], a, b;
-        double w;
+        Punto q[3];
+        Aguja item;
         int paso = tri_subcamino(r, i, &k, m, q);
         if (!paso) break;
         i += paso;
-        if (aguja_de_triangulo(q, &a, &b, &w)) {
-            double dx = b.x - a.x, dy = b.y - a.y;
-            double largo = sqrt(dx * dx + dy * dy);
-            double factor = largo * w;
-            if (!(factor > 0.0) || !isfinite(factor)) continue;
-            float ax = (float)a.x, ay = (float)a.y;
-            float bx = (float)b.x, by = (float)b.y;
-            float wf = (float)w;
-            Aguja item;
-            item.ax = ax; item.ay = ay;
-            item.dx = (float)dx; item.dy = (float)dy;
-            item.step_x = fabs(dx) < 1e-12 ? 0 : (dx > 0 ? 1 : -1);
-            item.step_y = fabs(dy) < 1e-12 ? 0 : (dy > 0 ? 1 : -1);
-            item.inv_dx = item.step_x ? (float)(1.0 / dx) : 0.0f;
-            item.inv_dy = item.step_y ? (float)(1.0 / dy) : 0.0f;
-            item.factor = (float)factor;
-            item.xmin = (ax < bx ? ax : bx) - wf;
-            item.xmax = (ax > bx ? ax : bx) + wf;
-            item.ymin = (ay < by ? ay : by) - wf;
-            item.ymax = (ay > by ? ay : by) + wf;
-            ag[n_ag++] = item;
-        }
+        if (aguja_desde_triangulo(q, &item)) ag[n_ag++] = item;
     }
     *out = ag;
     *out_n = n_ag;
     return 1;
 }
 
-// Datos compartidos de solo lectura por las franjas de agujas de una banda.
+// ---------------------------------------------- agujas con puentes reversos
+//
+// Algunos generadores encadenan miles de triángulos finísimos en pocos
+// subcaminos uniéndolos con aristas puente recorridas exactamente en ambos
+// sentidos (y a veces codificando tramos rectos como cúbicas colineales). Dos
+// aristas bit-idénticas con sentidos opuestos se anulan exactamente en la
+// integral de devanado no nulo: tras cancelarlas, si todas las aristas
+// supervivientes forman triángulos cerrados finos, se reutiliza el mismo
+// rasterizador de agujas.
+
+#define PUENTES_MIN_CMD 49152
+#define PUENTES_ARISTAS_TOPE ((size_t)1 << 24)
+#define PUENTES_SONDAS_MAX 128u
+#define PUENTES_GRADO_MAX 64
+
+typedef struct {
+    float x0, y0, x1, y1;
+} AristaDir;
+
+typedef struct {
+    uint32_t e0, e1, e2;
+} TriIdx;
+
+static inline uint32_t f32_bits_canon(float v) {
+    uint32_t b;
+    memcpy(&b, &v, sizeof b);
+    return b == 0x80000000u ? 0u : b;
+}
+
+static inline void arista_canon(AristaDir e, uint32_t *ax, uint32_t *ay,
+                                uint32_t *bx, uint32_t *by, int8_t *dir) {
+    uint32_t x0 = f32_bits_canon(e.x0), y0 = f32_bits_canon(e.y0);
+    uint32_t x1 = f32_bits_canon(e.x1), y1 = f32_bits_canon(e.y1);
+    if (x0 < x1 || (x0 == x1 && y0 < y1)) {
+        *ax = x0; *ay = y0; *bx = x1; *by = y1; *dir = 1;
+    } else {
+        *ax = x1; *ay = y1; *bx = x0; *by = y0; *dir = -1;
+    }
+}
+
+static inline uint32_t hash_arista(uint32_t ax, uint32_t ay, uint32_t bx, uint32_t by) {
+    uint32_t h = ax * 0x9e3779b1u;
+    h ^= ay * 0x85ebca77u;
+    h = (h << 13) | (h >> 19);
+    h ^= bx * 0xc2b2ae3du;
+    h = (h << 17) | (h >> 15);
+    h ^= by * 0x27d4eb2fu;
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    return h;
+}
+
+static inline uint32_t hash_vert(uint32_t vx, uint32_t vy) {
+    uint32_t h = vx * 0x9e3779b1u;
+    h ^= vy * 0x85ebca77u;
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    return h;
+}
+
+// Cancela pares bit-idénticos de aristas dirigidas opuestas (A->B con B->A)
+// usando una tabla hash abierta (0 = vacío, UINT32_MAX = lápida, idx+1 = viva).
+// Compacta en sitio las supervivientes y devuelve su cantidad.
+static size_t cancelar_aristas_opuestas(AristaDir *edges, size_t ne, int *ok) {
+    *ok = 0;
+    if (ne == 0) {
+        *ok = 1;
+        return 0;
+    }
+    if (ne > PUENTES_ARISTAS_TOPE || ne > (size_t)UINT32_MAX - 2u) return ne;
+    size_t ht_sz = 16;
+    while (ht_sz < ne * 2) {
+        if (ht_sz >= ((size_t)1 << 25)) return ne;
+        ht_sz *= 2;
+    }
+    if (ht_sz > SIZE_MAX / sizeof(uint32_t)) return ne;
+    uint32_t *ht = a_calloc(ht_sz, sizeof *ht);
+    int8_t *dirs = a_malloc(ne * sizeof *dirs);
+    if (!ht || !dirs) {
+        free(ht);
+        free(dirs);
+        return ne;
+    }
+    size_t mask = ht_sz - 1;
+    size_t max_sondas = ht_sz < PUENTES_SONDAS_MAX ? ht_sz : PUENTES_SONDAS_MAX;
+    for (size_t i = 0; i < ne; i++) {
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(edges[i], &ax, &ay, &bx, &by, &dir);
+        dirs[i] = dir;
+        size_t pos = (size_t)hash_arista(ax, ay, bx, by) & mask;
+        size_t primera_lapida = ht_sz;
+        for (size_t sonda = 0; sonda < max_sondas; sonda++) {
+            uint32_t entry = ht[pos];
+            if (entry == 0) {
+                size_t dst = primera_lapida < ht_sz ? primera_lapida : pos;
+                ht[dst] = (uint32_t)(i + 1);
+                break;
+            }
+            if (entry == UINT32_MAX) {
+                if (primera_lapida == ht_sz) primera_lapida = pos;
+            } else {
+                size_t idx = (size_t)(entry - 1);
+                uint32_t eax, eay, ebx, eby;
+                int8_t edir;
+                arista_canon(edges[idx], &eax, &eay, &ebx, &eby, &edir);
+                if (eax == ax && eay == ay && ebx == bx && eby == by && edir == -dir) {
+                    dirs[idx] = 0;
+                    dirs[i] = 0;
+                    ht[pos] = UINT32_MAX;
+                    break;
+                }
+            }
+            pos = (pos + 1) & mask;
+        }
+    }
+    size_t out = 0;
+    for (size_t i = 0; i < ne; i++) {
+        if (dirs[i] != 0) edges[out++] = edges[i];
+    }
+    free(ht);
+    free(dirs);
+    *ok = 1;
+    return out;
+}
+
+// ------------------------------------------- cancelación de aristas en paralelo
+//
+// La cancelación serie es O(n) pero con una sola tabla hash grande y un solo
+// hilo. A partir de PUENTES_PAR_MIN aristas se reparte el trabajo: cada arista
+// va a uno de PUENTES_BUCKETS cubos según los 4 bits ALTOS de su hash, así que
+// una arista y su opuesta (misma forma canónica, mismo hash) caen siempre en el
+// mismo cubo y la cancelación sigue siendo exacta. Dentro de cada cubo se usa
+// una tabla pequeña con los bits bajos del hash, que en un cubo son uniformes.
+
+#define PUENTES_BUCKETS 16
+#define PUENTES_PAR_MIN 131072
+#define PUENTES_HT_TOPE ((size_t)1 << 25)
+
+static inline uint32_t bucket_arista(uint32_t ax, uint32_t ay, uint32_t bx, uint32_t by) {
+    return (hash_arista(ax, ay, bx, by) >> 28) & (PUENTES_BUCKETS - 1u);
+}
+
+typedef struct {
+    const AristaDir *edges;
+    size_t s0, s1;
+    uint32_t *counts;  // PUENTES_BUCKETS contadores propios de este hilo
+} TareaContarAristas;
+
+static void contar_aristas_tramo(TareaContarAristas *t) {
+    uint32_t local[PUENTES_BUCKETS] = {0};
+    for (size_t i = t->s0; i < t->s1; i++) {
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        local[bucket_arista(ax, ay, bx, by)]++;
+    }
+    for (int b = 0; b < PUENTES_BUCKETS; b++) t->counts[b] = local[b];
+}
+
+static void *contar_aristas_hilo(void *u) {
+    contar_aristas_tramo((TareaContarAristas *)u);
+    return NULL;
+}
+
+typedef struct {
+    const AristaDir *edges;
+    size_t s0, s1;
+    uint32_t *part_idx;
+    uint32_t *off;  // PUENTES_BUCKETS posiciones de escritura de este hilo
+} TareaDispersarAristas;
+
+static void dispersar_aristas_tramo(TareaDispersarAristas *t) {
+    uint32_t pos[PUENTES_BUCKETS];
+    for (int b = 0; b < PUENTES_BUCKETS; b++) pos[b] = t->off[b];
+    for (size_t i = t->s0; i < t->s1; i++) {
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        uint32_t b = bucket_arista(ax, ay, bx, by);
+        t->part_idx[pos[b]++] = (uint32_t)i;
+    }
+    for (int b = 0; b < PUENTES_BUCKETS; b++) t->off[b] = pos[b];
+}
+
+static void *dispersar_aristas_hilo(void *u) {
+    dispersar_aristas_tramo((TareaDispersarAristas *)u);
+    return NULL;
+}
+
+typedef struct {
+    const AristaDir *edges;
+    const uint32_t *part_idx;
+    const uint32_t *bucket_off;
+    const uint32_t *bucket_tot;
+    uint8_t *alive;
+    _Atomic int *next_b;
+    _Atomic int *error;
+} TareaCancelarCubos;
+
+// Cancela un cubo con su propia tabla hash. Escribe alive[] solo en índices de
+// este cubo, que ningún otro hilo toca, así que no hay carreras.
+static void cancelar_cubo(TareaCancelarCubos *t, int b) {
+    size_t nb = t->bucket_tot[b];
+    if (nb < 2) return;
+    if (nb > SIZE_MAX / 2) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    size_t ht_sz = 16;
+    while (ht_sz < nb * 2) {
+        if (ht_sz >= PUENTES_HT_TOPE) {
+            atomic_store_explicit(t->error, 1, memory_order_relaxed);
+            return;
+        }
+        ht_sz *= 2;
+    }
+    if (ht_sz > SIZE_MAX / sizeof(uint32_t)) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    uint32_t *ht = a_calloc(ht_sz, sizeof *ht);
+    if (!ht) {
+        atomic_store_explicit(t->error, 1, memory_order_relaxed);
+        return;
+    }
+    size_t mask = ht_sz - 1;
+    size_t max_sondas = ht_sz < PUENTES_SONDAS_MAX ? ht_sz : PUENTES_SONDAS_MAX;
+    const uint32_t *part = t->part_idx + t->bucket_off[b];
+    for (size_t li = 0; li < nb; li++) {
+        size_t i = (size_t)part[li];
+        uint32_t ax, ay, bx, by;
+        int8_t dir;
+        arista_canon(t->edges[i], &ax, &ay, &bx, &by, &dir);
+        size_t pos = (size_t)hash_arista(ax, ay, bx, by) & mask;
+        size_t primera_lapida = ht_sz;
+        for (size_t sonda = 0; sonda < max_sondas; sonda++) {
+            uint32_t entry = ht[pos];
+            if (entry == 0) {
+                size_t dst = primera_lapida < ht_sz ? primera_lapida : pos;
+                ht[dst] = (uint32_t)(li + 1);
+                break;
+            }
+            if (entry == UINT32_MAX) {
+                if (primera_lapida == ht_sz) primera_lapida = pos;
+            } else {
+                size_t j = (size_t)part[(size_t)(entry - 1)];
+                uint32_t eax, eay, ebx, eby;
+                int8_t edir;
+                arista_canon(t->edges[j], &eax, &eay, &ebx, &eby, &edir);
+                if (eax == ax && eay == ay && ebx == bx && eby == by && edir == -dir) {
+                    t->alive[j] = 0;
+                    t->alive[i] = 0;
+                    ht[pos] = UINT32_MAX;
+                    break;
+                }
+            }
+            pos = (pos + 1) & mask;
+        }
+    }
+    free(ht);
+}
+
+static void cancelar_cubos_tramo(TareaCancelarCubos *t) {
+    for (;;) {
+        int b = atomic_fetch_add_explicit(t->next_b, 1, memory_order_relaxed);
+        if (b >= PUENTES_BUCKETS) break;
+        cancelar_cubo(t, b);
+    }
+}
+
+static void *cancelar_cubos_hilo(void *u) {
+    cancelar_cubos_tramo((TareaCancelarCubos *)u);
+    return NULL;
+}
+
+// Igual que cancelar_aristas_opuestas pero repartida entre n_h hilos. Si algo
+// no cabe o falla una reserva deja ok = 0 (y edges intactas) para que el
+// llamador recurra a la versión serie.
+static size_t cancelar_aristas_opuestas_par(AristaDir *edges, size_t ne, int n_h, int *ok) {
+    *ok = 0;
+    if (ne == 0) {
+        *ok = 1;
+        return 0;
+    }
+    if (ne > (size_t)UINT32_MAX || ne > SIZE_MAX / sizeof(uint32_t)) return ne;
+    if (n_h < 1) n_h = 1;
+    if (n_h > 16) n_h = 16;
+    uint32_t *counts = a_calloc((size_t)n_h * PUENTES_BUCKETS, sizeof *counts);
+    uint32_t *escritura = a_malloc((size_t)n_h * PUENTES_BUCKETS * sizeof *escritura);
+    uint32_t *part_idx = a_malloc(ne * sizeof *part_idx);
+    uint8_t *alive = a_malloc(ne);
+    if (!counts || !escritura || !part_idx || !alive) {
+        free(counts);
+        free(escritura);
+        free(part_idx);
+        free(alive);
+        return ne;
+    }
+
+    // Recuento por cubo y tramo.
+    {
+        TareaContarAristas tc[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            tc[h].edges = edges;
+            tc[h].s0 = (size_t)(((uint64_t)h * (uint64_t)ne) / (uint64_t)n_h);
+            tc[h].s1 = (size_t)(((uint64_t)(h + 1) * (uint64_t)ne) / (uint64_t)n_h);
+            tc[h].counts = counts + (size_t)h * PUENTES_BUCKETS;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, contar_aristas_hilo, &tc[h]) == 0;
+        contar_aristas_tramo(&tc[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else contar_aristas_tramo(&tc[h]);
+        }
+    }
+
+    // Desplazamientos por cubo y por hilo (sumas de prefijos).
+    uint32_t bucket_off[PUENTES_BUCKETS];
+    uint32_t bucket_tot[PUENTES_BUCKETS];
+    uint32_t acumulado = 0;
+    for (int b = 0; b < PUENTES_BUCKETS; b++) {
+        uint32_t total = 0;
+        for (int h = 0; h < n_h; h++) total += counts[(size_t)h * PUENTES_BUCKETS + b];
+        bucket_off[b] = acumulado;
+        bucket_tot[b] = total;
+        acumulado += total;
+        uint32_t off = bucket_off[b];
+        for (int h = 0; h < n_h; h++) {
+            escritura[(size_t)h * PUENTES_BUCKETS + b] = off;
+            off += counts[(size_t)h * PUENTES_BUCKETS + b];
+        }
+    }
+
+    // Reparto de índices por cubo, conservando el orden original dentro de él.
+    {
+        TareaDispersarAristas td[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            td[h].edges = edges;
+            td[h].s0 = (size_t)(((uint64_t)h * (uint64_t)ne) / (uint64_t)n_h);
+            td[h].s1 = (size_t)(((uint64_t)(h + 1) * (uint64_t)ne) / (uint64_t)n_h);
+            td[h].part_idx = part_idx;
+            td[h].off = escritura + (size_t)h * PUENTES_BUCKETS;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, dispersar_aristas_hilo, &td[h]) == 0;
+        dispersar_aristas_tramo(&td[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else dispersar_aristas_tramo(&td[h]);
+        }
+    }
+
+    // Cancelación por cubos con reparto dinámico.
+    memset(alive, 1, ne);
+    _Atomic int next_b;
+    _Atomic int error;
+    atomic_init(&next_b, 0);
+    atomic_init(&error, 0);
+    {
+        TareaCancelarCubos tk[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < n_h; h++) {
+            tk[h].edges = edges;
+            tk[h].part_idx = part_idx;
+            tk[h].bucket_off = bucket_off;
+            tk[h].bucket_tot = bucket_tot;
+            tk[h].alive = alive;
+            tk[h].next_b = &next_b;
+            tk[h].error = &error;
+        }
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, cancelar_cubos_hilo, &tk[h]) == 0;
+        cancelar_cubos_tramo(&tk[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else cancelar_cubos_tramo(&tk[h]);
+        }
+    }
+    if (atomic_load_explicit(&error, memory_order_relaxed)) {
+        free(counts);
+        free(escritura);
+        free(part_idx);
+        free(alive);
+        return ne;
+    }
+
+    // Compactación lineal en el orden original.
+    size_t out = 0;
+    for (size_t i = 0; i < ne; i++)
+        if (alive[i]) edges[out++] = edges[i];
+    free(counts);
+    free(escritura);
+    free(part_idx);
+    free(alive);
+    *ok = 1;
+    return out;
+}
+
+static inline void emitir_arista_dir(AristaDir *out, size_t *ne, size_t cap,
+                                     double x0, double y0, double x1, double y1,
+                                     int *aborto) {
+    if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1)) {
+        *aborto = 1;
+        return;
+    }
+    float fx0 = (float)x0, fy0 = (float)y0;
+    float fx1 = (float)x1, fy1 = (float)y1;
+    if (!isfinite(fx0) || !isfinite(fy0) || !isfinite(fx1) || !isfinite(fy1)) {
+        *aborto = 1;
+        return;
+    }
+    uint32_t bx0 = f32_bits_canon(fx0), by0 = f32_bits_canon(fy0);
+    uint32_t bx1 = f32_bits_canon(fx1), by1 = f32_bits_canon(fy1);
+    if (bx0 == bx1 && by0 == by1) {
+        // Dos puntos distintos separados más de 1e-4 px no deben colapsar en float.
+        if (fabs(x1 - x0) > 1e-4 || fabs(y1 - y0) > 1e-4) *aborto = 1;
+        return;
+    }
+    if (*ne >= cap) {
+        *aborto = 1;
+        return;
+    }
+    AristaDir e = {fx0, fy0, fx1, fy1};
+    out[(*ne)++] = e;
+}
+
+typedef struct {
+    const Ruta *r;
+    Matriz m;
+    int cmd0, cmd1, pt0;
+    AristaDir *edges;
+    size_t ne, cap;
+    int aborto;
+} TramoPuentes;
+
+static void puentes_aplanar_tramo(TramoPuentes *tr) {
+    const Ruta *r = tr->r;
+    Matriz m = tr->m;
+    Punto actual = {0, 0}, inicio = {0, 0};
+    int hay = 0;
+    int k = tr->pt0;
+    for (int i = tr->cmd0; i < tr->cmd1; i++) {
+        uint8_t c = r->cmd[i];
+        switch (c) {
+        case CMD_MOVER: {
+            if (hay) {
+                emitir_arista_dir(tr->edges, &tr->ne, tr->cap,
+                                  actual.x, actual.y, inicio.x, inicio.y, &tr->aborto);
+                if (tr->aborto) return;
+            }
+            Punto q = matriz_aplica(m, ruta_punto(r, k++));
+            actual = q;
+            inicio = q;
+            hay = 1;
+            break;
+        }
+        case CMD_LINEA: {
+            Punto q = matriz_aplica(m, ruta_punto(r, k++));
+            if (!hay) {
+                tr->aborto = 1;
+                return;
+            }
+            emitir_arista_dir(tr->edges, &tr->ne, tr->cap,
+                              actual.x, actual.y, q.x, q.y, &tr->aborto);
+            if (tr->aborto) return;
+            actual = q;
+            break;
+        }
+        case CMD_CURVA: {
+            Punto c1 = matriz_aplica(m, ruta_punto(r, k));
+            Punto c2 = matriz_aplica(m, ruta_punto(r, k + 1));
+            Punto q = matriz_aplica(m, ruta_punto(r, k + 2));
+            k += 3;
+            if (!hay || !isfinite(actual.x) || !isfinite(actual.y) ||
+                !isfinite(c1.x) || !isfinite(c1.y) || !isfinite(c2.x) || !isfinite(c2.y) ||
+                !isfinite(q.x) || !isfinite(q.y) || !curva_colineal(actual, c1, c2, q, 1e-3)) {
+                tr->aborto = 1;
+                return;
+            }
+            emitir_arista_dir(tr->edges, &tr->ne, tr->cap,
+                              actual.x, actual.y, q.x, q.y, &tr->aborto);
+            if (tr->aborto) return;
+            actual = q;
+            break;
+        }
+        case CMD_CERRAR:
+            if (hay) {
+                emitir_arista_dir(tr->edges, &tr->ne, tr->cap,
+                                  actual.x, actual.y, inicio.x, inicio.y, &tr->aborto);
+                if (tr->aborto) return;
+            }
+            actual = inicio;
+            break;
+        default:
+            tr->aborto = 1;
+            return;
+        }
+    }
+    if (hay)
+        emitir_arista_dir(tr->edges, &tr->ne, tr->cap,
+                          actual.x, actual.y, inicio.x, inicio.y, &tr->aborto);
+}
+
+static void *puentes_aplanar_hilo(void *u) {
+    puentes_aplanar_tramo((TramoPuentes *)u);
+    return NULL;
+}
+
+// head guarda local + 1 y map[local] es el índice real de la arista en edges:
+// en la reconstrucción de sobrantes la tabla solo cubre las n_rem aristas que no
+// formaron parte de un triángulo contiguo.
+static int vert_buscar_o_insertar(const uint32_t *head, size_t mask,
+                                  const AristaDir *edges, const uint32_t *map,
+                                  uint32_t vx, uint32_t vy, size_t *out_slot) {
+    size_t pos = (size_t)hash_vert(vx, vy) & mask;
+    for (size_t sonda = 0; sonda <= mask; sonda++) {
+        uint32_t e = head[pos];
+        if (e == 0) {
+            *out_slot = pos;
+            return 0;
+        }
+        size_t h = (size_t)(e - 1);
+        if (f32_bits_canon(edges[map[h]].x0) == vx &&
+            f32_bits_canon(edges[map[h]].y0) == vy) {
+            *out_slot = pos;
+            return 1;
+        }
+        pos = (pos + 1) & mask;
+    }
+    return -1;
+}
+
+static uint32_t vert_buscar(const uint32_t *head, size_t mask, const AristaDir *edges,
+                            const uint32_t *map, uint32_t vx, uint32_t vy) {
+    size_t pos = (size_t)hash_vert(vx, vy) & mask;
+    for (size_t sonda = 0; sonda <= mask; sonda++) {
+        uint32_t e = head[pos];
+        if (e == 0) return 0;
+        size_t h = (size_t)(e - 1);
+        if (f32_bits_canon(edges[map[h]].x0) == vx &&
+            f32_bits_canon(edges[map[h]].y0) == vy)
+            return e;
+        pos = (pos + 1) & mask;
+    }
+    return 0;
+}
+
+typedef struct {
+    const AristaDir *edges;
+    const TriIdx *tris;
+    Aguja *ag;
+} TareaPuentesAgujas;
+
+typedef struct {
+    TareaPuentesAgujas *t;
+    size_t t0, t1;
+} TramoPuentesAgujas;
+
+static void puentes_agujas_tramo(TareaPuentesAgujas *t, size_t t0, size_t t1) {
+    for (size_t idx = t0; idx < t1; idx++) {
+        const AristaDir *e0 = &t->edges[t->tris[idx].e0];
+        const AristaDir *e1 = &t->edges[t->tris[idx].e1];
+        const AristaDir *e2 = &t->edges[t->tris[idx].e2];
+        Punto q[3] = {
+            {e0->x0, e0->y0},
+            {e1->x0, e1->y0},
+            {e2->x0, e2->y0},
+        };
+        Aguja item;
+        t->ag[idx].factor = 0.0f;
+        if (aguja_desde_triangulo(q, &item)) t->ag[idx] = item;
+    }
+}
+
+static void *puentes_agujas_hilo(void *u) {
+    TramoPuentesAgujas *tr = u;
+    puentes_agujas_tramo(tr->t, tr->t0, tr->t1);
+    return NULL;
+}
+
+static int agujas_puentes_construir(const Ruta *r, Matriz m, Aguja **out, int *out_n) {
+    *out = NULL;
+    *out_n = 0;
+    if (r->n < PUENTES_MIN_CMD || r->np < AGUJAS_MIN * 3 || r->rota) return -1;
+    if ((size_t)r->n > PUENTES_ARISTAS_TOPE) return -1;
+    if (r->cmd[0] != CMD_MOVER) return -1;
+
+    // 1. Escaneo rápido: valida comandos, cuenta subcaminos y confirma que hay
+    //    cadenas o curvas (si todo son triángulos directos ya los probó agujas_construir).
+    int pt_idx = 0;
+    int n_subs = 0;
+    int sub_dibujos = 0;
+    int tiene_cadena = 0;
+    for (int i = 0; i < r->n; i++) {
+        uint8_t c = r->cmd[i];
+        switch (c) {
+        case CMD_MOVER:
+            if (pt_idx >= r->np) return -1;
+            pt_idx++;
+            n_subs++;
+            sub_dibujos = 0;
+            break;
+        case CMD_LINEA:
+            if (pt_idx >= r->np) return -1;
+            pt_idx++;
+            sub_dibujos++;
+            if (sub_dibujos > 2) tiene_cadena = 1;
+            break;
+        case CMD_CURVA:
+            if (pt_idx > r->np - 3) return -1;
+            pt_idx += 3;
+            tiene_cadena = 1;
+            break;
+        case CMD_CERRAR:
+            break;
+        default:
+            return -1;
+        }
+    }
+    if (n_subs <= 0 || !tiene_cadena) return -1;
+
+    AristaDir *edges = NULL;
+    uint32_t *head = NULL;
+    uint32_t *next = NULL;
+    uint8_t *used = NULL;
+    uint32_t *rem_idx = NULL;
+    TriIdx *tris = NULL;
+    Aguja *ag = NULL;
+    TramoPuentes tramos[16];
+    memset(tramos, 0, sizeof tramos);
+
+    int n_h = n_subs >= 16 ? nucleos_sistema() : 1;
+    if (n_h > 16) n_h = 16;
+    if (n_h > n_subs) n_h = n_subs;
+    if (n_h < 1) n_h = 1;
+
+    int seg_cmd[17] = {0};
+    int seg_pt[17] = {0};
+    if (n_h == 1) {
+        seg_cmd[0] = 0;
+        seg_pt[0] = 0;
+        seg_cmd[1] = r->n;
+        seg_pt[1] = pt_idx;
+    } else {
+        int prox_s = 0, vista = 0, k = 0;
+        for (int i = 0; i < r->n; i++) {
+            uint8_t c = r->cmd[i];
+            if (c == CMD_MOVER) {
+                while (prox_s < n_h && vista == (int)(((int64_t)prox_s * n_subs) / n_h)) {
+                    seg_cmd[prox_s] = i;
+                    seg_pt[prox_s] = k;
+                    prox_s++;
+                }
+                vista++;
+                k++;
+            } else if (c == CMD_LINEA) {
+                k++;
+            } else if (c == CMD_CURVA) {
+                k += 3;
+            }
+        }
+        while (prox_s <= n_h) {
+            seg_cmd[prox_s] = r->n;
+            seg_pt[prox_s] = k;
+            prox_s++;
+        }
+    }
+
+    // 2. Aplanado paralelo en vectores de aristas propios de cada hilo.
+    for (int h = 0; h < n_h; h++) {
+        size_t cap = (size_t)(seg_cmd[h + 1] - seg_cmd[h]);
+        if (cap == 0) cap = 1;
+        if (cap > SIZE_MAX / sizeof(AristaDir)) goto fallo;
+        tramos[h].r = r;
+        tramos[h].m = m;
+        tramos[h].cmd0 = seg_cmd[h];
+        tramos[h].cmd1 = seg_cmd[h + 1];
+        tramos[h].pt0 = seg_pt[h];
+        tramos[h].cap = cap;
+        tramos[h].edges = a_malloc(cap * sizeof(AristaDir));
+        if (!tramos[h].edges) goto fallo;
+    }
+    if (n_h > 1) {
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 1; h < n_h; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, puentes_aplanar_hilo, &tramos[h]) == 0;
+        puentes_aplanar_tramo(&tramos[0]);
+        for (int h = 1; h < n_h; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else puentes_aplanar_tramo(&tramos[h]);
+        }
+    } else {
+        puentes_aplanar_tramo(&tramos[0]);
+    }
+
+    size_t total_ne = 0;
+    for (int h = 0; h < n_h; h++) {
+        if (tramos[h].aborto) goto fallo;
+        if (tramos[h].ne > PUENTES_ARISTAS_TOPE - total_ne) goto fallo;
+        total_ne += tramos[h].ne;
+    }
+    if (total_ne < (size_t)AGUJAS_MIN * 3) goto fallo;
+    if (n_h == 1) {
+        edges = tramos[0].edges;
+        tramos[0].edges = NULL;
+    } else {
+        if (total_ne > SIZE_MAX / sizeof(AristaDir)) goto fallo;
+        edges = a_malloc(total_ne * sizeof *edges);
+        if (!edges) goto fallo;
+        size_t off = 0;
+        for (int h = 0; h < n_h; h++) {
+            if (tramos[h].ne > 0)
+                memcpy(edges + off, tramos[h].edges, tramos[h].ne * sizeof *edges);
+            off += tramos[h].ne;
+            free(tramos[h].edges);
+            tramos[h].edges = NULL;
+        }
+    }
+
+    // 3. Cancelación exacta de aristas puente opuestas (en paralelo si hay
+    //    bastantes; la serie queda como respaldo si el reparto no cabe o falla).
+    int cancel_ok = 0;
+    size_t ns;
+    if (total_ne >= (size_t)PUENTES_PAR_MIN && n_h > 1) {
+        ns = cancelar_aristas_opuestas_par(edges, total_ne, n_h, &cancel_ok);
+        if (!cancel_ok) ns = cancelar_aristas_opuestas(edges, total_ne, &cancel_ok);
+    } else {
+        ns = cancelar_aristas_opuestas(edges, total_ne, &cancel_ok);
+    }
+    if (!cancel_ok || ns < (size_t)AGUJAS_MIN * 3 || (ns % 3) != 0) goto fallo;
+
+    // 4. Triángulos contiguos y, para lo que sobre, tabla de adyacencia
+    //    vértice->aristas salientes y reconstrucción exacta.
+    //
+    //    Los puentes encadenados dejan las tres aristas dirigidas de cada
+    //    triángulo seguidas, así que primero se reconocen de un vistazo (sin
+    //    tabla hash). Solo si queda algo se monta la tabla, y solo sobre esos
+    //    índices sobrantes.
+    size_t max_tri = ns / 3;
+    if (max_tri > (size_t)INT_MAX || max_tri > SIZE_MAX / sizeof(TriIdx)) goto fallo;
+    tris = a_malloc(max_tri * sizeof *tris);
+    if (!tris) goto fallo;
+
+    size_t nt = 0;
+    size_t n_rem = 0;
+    for (size_t i = 0; i < ns; ) {
+        if (i + 2 < ns) {
+            const AristaDir *e0 = &edges[i];
+            const AristaDir *e1 = &edges[i + 1];
+            const AristaDir *e2 = &edges[i + 2];
+            if (f32_bits_canon(e0->x1) == f32_bits_canon(e1->x0) &&
+                f32_bits_canon(e0->y1) == f32_bits_canon(e1->y0) &&
+                f32_bits_canon(e1->x1) == f32_bits_canon(e2->x0) &&
+                f32_bits_canon(e1->y1) == f32_bits_canon(e2->y0) &&
+                f32_bits_canon(e2->x1) == f32_bits_canon(e0->x0) &&
+                f32_bits_canon(e2->y1) == f32_bits_canon(e0->y0) &&
+                !(f32_bits_canon(e1->x1) == f32_bits_canon(e0->x0) &&
+                  f32_bits_canon(e1->y1) == f32_bits_canon(e0->y0))) {
+                if (nt >= max_tri) goto fallo;
+                tris[nt].e0 = (uint32_t)i;
+                tris[nt].e1 = (uint32_t)(i + 1);
+                tris[nt].e2 = (uint32_t)(i + 2);
+                nt++;
+                i += 3;
+                continue;
+            }
+        }
+        if (!rem_idx) {
+            if (ns > SIZE_MAX / sizeof *rem_idx) goto fallo;
+            rem_idx = a_malloc(ns * sizeof *rem_idx);
+            if (!rem_idx) goto fallo;
+        }
+        rem_idx[n_rem++] = (uint32_t)i;
+        i++;
+    }
+
+    if (n_rem > 0) {
+        if (n_rem > SIZE_MAX / 2) goto fallo;
+        size_t vht_sz = 16;
+        while (vht_sz < n_rem * 2) {
+            if (vht_sz >= ((size_t)1 << 25)) goto fallo;
+            vht_sz *= 2;
+        }
+        if (vht_sz > SIZE_MAX / sizeof(uint32_t)) goto fallo;
+        size_t vmask = vht_sz - 1;
+        head = a_calloc(vht_sz, sizeof *head);
+        next = a_malloc(n_rem * sizeof *next);
+        used = a_calloc(n_rem, sizeof *used);
+        if (!head || !next || !used) goto fallo;
+        for (size_t l = 0; l < n_rem; l++) {
+            uint32_t vx = f32_bits_canon(edges[rem_idx[l]].x0);
+            uint32_t vy = f32_bits_canon(edges[rem_idx[l]].y0);
+            size_t slot = 0;
+            if (vert_buscar_o_insertar(head, vmask, edges, rem_idx, vx, vy, &slot) < 0)
+                goto fallo;
+            next[l] = head[slot];
+            head[slot] = (uint32_t)(l + 1);
+        }
+        for (size_t l = 0; l < n_rem; l++) {
+            if (used[l]) continue;
+            size_t i = rem_idx[l];
+            uint32_t ax = f32_bits_canon(edges[i].x0);
+            uint32_t ay = f32_bits_canon(edges[i].y0);
+            uint32_t bx = f32_bits_canon(edges[i].x1);
+            uint32_t by = f32_bits_canon(edges[i].y1);
+            int hallado = 0;
+            int pasos_b = 0;
+            for (uint32_t eb = vert_buscar(head, vmask, edges, rem_idx, bx, by);
+                 eb != 0 && pasos_b < PUENTES_GRADO_MAX; eb = next[eb - 1], pasos_b++) {
+                size_t lj = (size_t)(eb - 1);
+                if (used[lj] || lj == l) continue;
+                size_t j = rem_idx[lj];
+                uint32_t cx = f32_bits_canon(edges[j].x1);
+                uint32_t cy = f32_bits_canon(edges[j].y1);
+                if (cx == ax && cy == ay) continue;
+                int pasos_c = 0;
+                for (uint32_t ec = vert_buscar(head, vmask, edges, rem_idx, cx, cy);
+                     ec != 0 && pasos_c < PUENTES_GRADO_MAX; ec = next[ec - 1], pasos_c++) {
+                    size_t lk = (size_t)(ec - 1);
+                    if (used[lk] || lk == l || lk == lj) continue;
+                    size_t k = rem_idx[lk];
+                    if (f32_bits_canon(edges[k].x1) == ax &&
+                        f32_bits_canon(edges[k].y1) == ay) {
+                        if (nt >= max_tri) goto fallo;
+                        used[l] = used[lj] = used[lk] = 1;
+                        tris[nt].e0 = (uint32_t)i;
+                        tris[nt].e1 = (uint32_t)j;
+                        tris[nt].e2 = (uint32_t)k;
+                        nt++;
+                        hallado = 1;
+                        break;
+                    }
+                }
+                if (hallado) break;
+            }
+            if (!hallado) goto fallo;
+        }
+    }
+    if (nt != max_tri || nt < (size_t)AGUJAS_MIN) goto fallo;
+    free(head); head = NULL;
+    free(next); next = NULL;
+    free(used); used = NULL;
+    free(rem_idx); rem_idx = NULL;
+
+    // 5. Construcción paralela de Aguja[] con el mismo criterio que el camino directo.
+    if (nt > SIZE_MAX / sizeof(Aguja)) goto fallo;
+    ag = a_malloc(nt * sizeof *ag);
+    if (!ag) goto fallo;
+    int nh_ag = nt >= 32768 ? nucleos_sistema() : 1;
+    if (nh_ag > 16) nh_ag = 16;
+    if (nh_ag > 1) {
+        TareaPuentesAgujas ta = {edges, tris, ag};
+        TramoPuentesAgujas tr_ag[16];
+        pthread_t hilos[16] = {0};
+        int creados[16] = {0};
+        for (int h = 0; h < nh_ag; h++) {
+            tr_ag[h].t = &ta;
+            tr_ag[h].t0 = (size_t)(((uint64_t)h * (uint64_t)nt) / (uint64_t)nh_ag);
+            tr_ag[h].t1 = (size_t)(((uint64_t)(h + 1) * (uint64_t)nt) / (uint64_t)nh_ag);
+        }
+        for (int h = 1; h < nh_ag; h++)
+            creados[h] = pthread_create(&hilos[h], NULL, puentes_agujas_hilo, &tr_ag[h]) == 0;
+        puentes_agujas_tramo(&ta, tr_ag[0].t0, tr_ag[0].t1);
+        for (int h = 1; h < nh_ag; h++) {
+            if (creados[h]) pthread_join(hilos[h], NULL);
+            else puentes_agujas_tramo(&ta, tr_ag[h].t0, tr_ag[h].t1);
+        }
+    } else {
+        TareaPuentesAgujas ta = {edges, tris, ag};
+        puentes_agujas_tramo(&ta, 0, nt);
+    }
+
+    size_t n_ag = 0;
+    for (size_t idx = 0; idx < nt; idx++) {
+        if (ag[idx].factor > 0.0f) ag[n_ag++] = ag[idx];
+    }
+    if (n_ag < (size_t)AGUJAS_MIN || n_ag * 10 < nt * 9) goto fallo;
+
+    free(edges);
+    free(tris);
+    free(rem_idx);
+    *out = ag;
+    *out_n = (int)n_ag;
+    return 1;
+
+fallo:
+    for (int h = 0; h < n_h; h++) free(tramos[h].edges);
+    free(edges);
+    free(head);
+    free(next);
+    free(used);
+    free(tris);
+    free(rem_idx);
+    free(ag);
+    return -1;
+}
+
+static int agujas_construir_todo(const Ruta *r, Matriz m, int es_directo, int es_puentes,
+                                 Aguja **out, int *out_n, int *definitivo) {
+    *out = NULL;
+    *out_n = 0;
+    *definitivo = 1;
+    if (es_directo && agujas_construir(r, m, out, out_n) == 1) return 1;
+    if (es_puentes && agujas_puentes_construir(r, m, out, out_n) == 1) return 1;
+    if (!es_puentes && r->n >= PUENTES_MIN_CMD) *definitivo = 0;
+    return -1;
+}
+
+// Datos compartidos por los trabajadores de franjas de agujas (reparto dinámico).
 typedef struct {
     const Aguja *ag;
     int n_ag;
     int ancho;
     int c0, c1;
+    int r0, alto;
+    int n_franjas;
+    _Atomic int next_franja;
     Lienzo *lienzo;
     float opacidad;
     uint32_t srgb;
     Color color;
 } TareaAgujas;
 
-// Una franja horizontal disjunta [by0, by1) y su área propia.
+// Cada trabajador reutiliza un único búfer flotante del alto máximo de franja.
 typedef struct {
     TareaAgujas *t;
-    int by0, by1;
     float *area;
-} FranjaAgujas;
+} TrabajadorAgujas;
 
 // Acumula en area (ancho columnas por by1-by0 filas) las agujas que tocan la
 // franja [by0, by1) y mezcla solo esas filas en el lienzo. Cada franja escribe
@@ -2406,18 +3467,29 @@ static void agujas_franja(const Aguja *ag, int n_ag, int ancho, int c0, int c1,
     }
 }
 
-static void *agujas_franja_hilo(void *u) {
-    FranjaAgujas *f = u;
-    TareaAgujas *t = f->t;
-    agujas_franja(t->ag, t->n_ag, t->ancho, t->c0, t->c1, f->by0, f->by1, f->area,
-                  t->lienzo, t->opacidad, t->srgb, t->color, NULL, 0);
+static void *agujas_trabajador_hilo(void *u) {
+    TrabajadorAgujas *w = u;
+    TareaAgujas *t = w->t;
+    for (;;) {
+        int s = atomic_fetch_add_explicit(&t->next_franja, 1, memory_order_relaxed);
+        if (s >= t->n_franjas) break;
+        int by0 = t->r0 + (int)(((int64_t)s * t->alto) / t->n_franjas);
+        int by1 = t->r0 + (int)(((int64_t)(s + 1) * t->alto) / t->n_franjas);
+        if (by1 <= by0) continue;
+        size_t n_floats = (size_t)t->ancho * (size_t)(by1 - by0);
+        memset(w->area, 0, n_floats * sizeof(float));
+        agujas_franja(t->ag, t->n_ag, t->ancho, t->c0, t->c1, by0, by1, w->area,
+                      t->lienzo, t->opacidad, t->srgb, t->color, NULL, 0);
+    }
     return NULL;
 }
 
 static int agujas_banda(Relleno *rz, const Ruta *r, Matriz m, int r0, int r1, int c0, int c1,
                         int pagina_entera) {
     if (rz->destino) return 0;
-    if (r->np < AGUJAS_MIN * 3 || (r->np % 3) != 0) return 0;
+    int es_directo = (r->np >= AGUJAS_MIN * 3 && (r->np % 3) == 0);
+    int es_puentes = (!rz->mascara && r->n >= PUENTES_MIN_CMD);
+    if (!es_directo && !es_puentes) return 0;
 
     Ruta *rc = (Ruta *)r;
     const Aguja *ag = NULL;
@@ -2442,8 +3514,10 @@ static int agujas_banda(Relleno *rz, const Ruta *r, Matriz m, int r0, int r1, in
             free(rc->agujas);
             rc->agujas = NULL;
             rc->agujas_n = 0;
-            int est = agujas_construir(r, m, &rc->agujas, &rc->agujas_n);
-            rc->agujas_ok = est;
+            int definitivo = 1;
+            int est = agujas_construir_todo(r, m, es_directo, es_puentes,
+                                            &rc->agujas, &rc->agujas_n, &definitivo);
+            rc->agujas_ok = (est == 1) ? 1 : (definitivo ? -1 : 0);
             rc->agujas_gen = rc->generacion;
             rc->agujas_m = m;
             if (est != 1) {
@@ -2460,7 +3534,9 @@ static int agujas_banda(Relleno *rz, const Ruta *r, Matriz m, int r0, int r1, in
         }
     }
     if (!prestado) {
-        if (agujas_construir(r, m, &propio, &n_ag) != 1) {
+        int definitivo = 1;
+        if (agujas_construir_todo(r, m, es_directo, es_puentes,
+                                  &propio, &n_ag, &definitivo) != 1) {
             free(propio);
             return 0;
         }
@@ -2487,56 +3563,62 @@ static int agujas_banda(Relleno *rz, const Ruta *r, Matriz m, int r0, int r1, in
         free(propio);
         return 0;
     }
-    // Muchas agujas y banda alta: se reparte en franjas horizontales disjuntas.
-    // Cada franja acumula en su área (en total, la misma memoria que el área
-    // única) y mezcla solo sus filas, así que no hay carreras ni atomics. Si la
+    // Muchas agujas y banda alta: reparto dinámico de hasta 32 franjas
+    // horizontales disjuntas entre los núcleos disponibles (cada trabajador
+    // reutiliza un único búfer flotante del alto máximo de franja). Si la
     // reserva falla antes de mezclar nada, se sigue por el camino secuencial.
     if (n_ag >= 16384 && alto >= 64 && !rz->mascara && pagina_entera) {
-        int n_franjas = nucleos_sistema();
+        int n_nucleos = nucleos_sistema();
+        if (n_nucleos > 16) n_nucleos = 16;
+        int n_franjas = n_nucleos * 2;
         if (alto / 16 < n_franjas) n_franjas = alto / 16;
-        if (n_franjas > 16) n_franjas = 16;
-        if (n_franjas > 1) {
-            FranjaAgujas franjas[16];
+        if (n_franjas > 32) n_franjas = 32;
+        int n_hilos = n_nucleos;
+        if (n_franjas < n_hilos) n_hilos = n_franjas;
+        if (n_hilos > 16) n_hilos = 16;
+        if (n_franjas > 1 && n_hilos > 1) {
+            TrabajadorAgujas trab[16];
             pthread_t hilos[16] = {0};
             int creados[16] = {0};
-            memset(franjas, 0, sizeof franjas);
+            memset(trab, 0, sizeof trab);
             TareaAgujas t;
             t.ag = ag;
             t.n_ag = n_ag;
             t.ancho = ancho;
             t.c0 = c0;
             t.c1 = c1;
+            t.r0 = r0;
+            t.alto = alto;
+            t.n_franjas = n_franjas;
+            atomic_init(&t.next_franja, 0);
             t.lienzo = rz->lienzo;
             t.opacidad = rz->opacidad;
             t.srgb = rz->srgb;
             t.color = rz->color;
+            int max_h = (alto + n_franjas - 1) / n_franjas;
+            size_t area_bytes = (size_t)ancho * (size_t)max_h * sizeof(float);
             int reservado = 1;
-            for (int i = 0; i < n_franjas; i++) {
-                franjas[i].t = &t;
-                franjas[i].by0 = r0 + (int)(((int64_t)i * alto) / n_franjas);
-                franjas[i].by1 = r0 + (int)(((int64_t)(i + 1) * alto) / n_franjas);
-                franjas[i].area = a_calloc(
-                    (size_t)ancho * (size_t)(franjas[i].by1 - franjas[i].by0), sizeof(float));
-                if (!franjas[i].area) {
+            for (int i = 0; i < n_hilos; i++) {
+                trab[i].t = &t;
+                trab[i].area = a_malloc(area_bytes);
+                if (!trab[i].area) {
                     reservado = 0;
                     break;
                 }
             }
             if (reservado) {
-                for (int i = 0; i < n_franjas; i++) {
+                // El hilo llamador actúa de trabajador 0; el resto se lanza aparte.
+                for (int i = 1; i < n_hilos; i++)
                     creados[i] =
-                        pthread_create(&hilos[i], NULL, agujas_franja_hilo, &franjas[i]) == 0;
-                    // Sin hilo nuevo, la franja se hace aquí: es disjunta de las
-                    // demás y el resultado no cambia.
-                    if (!creados[i]) agujas_franja_hilo(&franjas[i]);
-                }
-                for (int i = 0; i < n_franjas; i++)
+                        pthread_create(&hilos[i], NULL, agujas_trabajador_hilo, &trab[i]) == 0;
+                agujas_trabajador_hilo(&trab[0]);
+                for (int i = 1; i < n_hilos; i++)
                     if (creados[i]) pthread_join(hilos[i], NULL);
             }
-            for (int i = 0; i < n_franjas; i++) free(franjas[i].area);
+            for (int i = 0; i < n_hilos; i++) free(trab[i].area);
             if (reservado) {
-                // Agujas prestadas o propias solo se sueltan con todas las
-                // franjas terminadas: los hilos las leían.
+                // Agujas prestadas o propias solo se sueltan con todos los
+                // trabajadores terminados: los hilos las leían.
                 if (prestado) {
                     pthread_mutex_lock(&rc->cache_cerrojo);
                     rc->agujas_usos--;
@@ -3389,7 +4471,7 @@ static void mezclar_u8_const(uint8_t *d, int n, uint32_t s, int aa) {
         llenar_u8(d, n, s);
         return;
     }
-    int inv = 255 - aa;
+    int inv = 255 - div255(((int)(s >> 24) & 255) * aa);  // opacidad real = sa*cobertura
     int sr = (int)(s & 255) * aa;
     int sg = (int)((s >> 8) & 255) * aa;
     int sb = (int)((s >> 16) & 255) * aa;
@@ -3597,6 +4679,115 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
         return 1;
     }
 
+    // Paralelogramo rotado: intersección O(1) incremental por fila con los dos
+    // pares de bordes paralelos (tapas y laterales), evitando 8 divisiones por
+    // fila. Solo los extremos oblicuos pagan cobertura por píxel; el tramo
+    // interior lleno pasa por mezclar_u8_const (NEON en ARM64).
+    if (fabs(ux) > 1e-6 && fabs(nx) > 1e-6) {
+        double ancho2 = 2.0 * mitad;
+        double inv_ux = 1.0 / ux;
+        double inv_nx = 1.0 / nx;
+        double py0 = (double)r0 + 0.5;
+        double k0_r = uy * py0 + k0_c;
+        double k3_r = ny * py0 + k3_c;
+        double xc0 = (-0.5 - k0_r) * inv_ux;
+        double xc1 = (len + 0.5 - k0_r) * inv_ux;
+        double xs0 = (-0.5 - k3_r) * inv_nx;
+        double xs1 = (ancho2 + 0.5 - k3_r) * inv_nx;
+        if (isfinite(xc0) && isfinite(xc1) && isfinite(xs0) && isfinite(xs1)) {
+            double cap_l = ux > 0.0 ? xc0 : xc1;
+            double cap_r = ux > 0.0 ? xc1 : xc0;
+            double side_l = nx > 0.0 ? xs0 : xs1;
+            double side_r = nx > 0.0 ? xs1 : xs0;
+            double d_cap = -uy * inv_ux;
+            double d_side = -ny * inv_nx;
+            double pad_cap = fabs(inv_ux);
+            double pad_side = fabs(inv_nx);
+            double cxmin = (double)c0 + 0.5, cxmax = (double)c1 + 0.5;
+            for (int y = r0; y < r1; y++, cap_l += d_cap, cap_r += d_cap,
+                                         side_l += d_side, side_r += d_side,
+                                         k0_r += uy, k3_r += ny) {
+                double xl = cap_l > side_l ? cap_l : side_l;
+                double xr = cap_r < side_r ? cap_r : side_r;
+                if (xl > xr) continue;
+                if (xl < cxmin) xl = cxmin;
+                if (xr > cxmax) xr = cxmax;
+                if (xl > xr) continue;
+                int ix0 = (int)ceil(xl - 0.5);
+                int ix1 = (int)floor(xr - 0.5);
+                if (ix0 < c0) ix0 = c0;
+                if (ix1 > c1) ix1 = c1;
+                if (ix0 > ix1) continue;
+
+                double fl = (cap_l + pad_cap) > (side_l + pad_side)
+                                ? (cap_l + pad_cap) : (side_l + pad_side);
+                double fr = (cap_r - pad_cap) < (side_r - pad_side)
+                                ? (cap_r - pad_cap) : (side_r - pad_side);
+                int hay_lleno = 0;
+                int fx0 = ix1 + 1, fx1 = ix0 - 1;
+                if (fl <= fr) {
+                    double ixmin = (double)ix0 + 0.5, ixmax = (double)ix1 + 0.5;
+                    if (fl < ixmin) fl = ixmin;
+                    if (fr > ixmax) fr = ixmax;
+                    if (fl <= fr) {
+                        fx0 = (int)ceil(fl - 0.5);
+                        fx1 = (int)floor(fr - 0.5);
+                        if (fx0 < ix0) fx0 = ix0;
+                        if (fx1 > ix1) fx1 = ix1;
+                        hay_lleno = fx0 <= fx1;
+                    }
+                }
+
+                uint8_t *fila = datos + (size_t)y * (size_t)paso;
+                int izq_fin = hay_lleno ? fx0 : (ix1 + 1);
+                double d0 = ux * ((double)ix0 + 0.5) + k0_r;
+                double d3 = nx * ((double)ix0 + 0.5) + k3_r;
+                for (int x = ix0; x < izq_fin; x++, d0 += ux, d3 += nx) {
+                    double d1 = len - d0;
+                    double d2 = ancho2 - d3;
+                    double m0 = d0 < d1 ? d0 : d1;
+                    double m1 = d3 < d2 ? d3 : d2;
+                    double m = m0 < m1 ? m0 : m1;
+                    if (m <= -0.5) continue;
+                    float cov = m >= 0.5 ? 1.0f : (float)(m + 0.5);
+                    int aa = (int)(cov * 255.0f * op + 0.5f);
+                    if (aa <= 0) continue;
+                    if (aa > 255) aa = 255;
+                    int inv = 255 - div255(sa * aa);
+                    uint8_t *d = fila + (size_t)x * 4u;
+                    d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
+                    d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
+                    d[2] = (uint8_t)div255(sb * aa + d[2] * inv);
+                    d[3] = (uint8_t)div255(sa * aa + d[3] * inv);
+                }
+                if (hay_lleno) {
+                    mezclar_u8_const(fila + (size_t)fx0 * 4u, fx1 - fx0 + 1, srgb, alfa_lleno);
+                    d0 = ux * ((double)(fx1 + 1) + 0.5) + k0_r;
+                    d3 = nx * ((double)(fx1 + 1) + 0.5) + k3_r;
+                    for (int x = fx1 + 1; x <= ix1; x++, d0 += ux, d3 += nx) {
+                        double d1 = len - d0;
+                        double d2 = ancho2 - d3;
+                        double m0 = d0 < d1 ? d0 : d1;
+                        double m1 = d3 < d2 ? d3 : d2;
+                        double m = m0 < m1 ? m0 : m1;
+                        if (m <= -0.5) continue;
+                        float cov = m >= 0.5 ? 1.0f : (float)(m + 0.5);
+                        int aa = (int)(cov * 255.0f * op + 0.5f);
+                        if (aa <= 0) continue;
+                        if (aa > 255) aa = 255;
+                        int inv = 255 - div255(sa * aa);
+                        uint8_t *d = fila + (size_t)x * 4u;
+                        d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
+                        d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
+                        d[2] = (uint8_t)div255(sb * aa + d[2] * inv);
+                        d[3] = (uint8_t)div255(sa * aa + d[3] * inv);
+                    }
+                }
+            }
+            return 1;
+        }
+    }
+
     for (int y = r0; y < r1; y++) {
         double py = (double)y + 0.5;
         double k0 = b0 * py + k0_c;
@@ -3642,7 +4833,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
             int aa = (int)(cov * 255.0f * op + 0.5f);
             if (aa <= 0) continue;
             if (aa > 255) aa = 255;
-            int inv = 255 - aa;
+            int inv = 255 - div255(sa * aa);
             uint8_t *d = fila + (size_t)x * 4u;
             d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
             d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -3662,7 +4853,7 @@ static int trazo_recto_u8(Pintor *p, const Ruta *r, int y0, int y1, double mitad
                 int aa = (int)(cov * 255.0f * op + 0.5f);
                 if (aa <= 0) continue;
                 if (aa > 255) aa = 255;
-                int inv = 255 - aa;
+                int inv = 255 - div255(sa * aa);
                 uint8_t *d = fila + (size_t)x * 4u;
                 d[0] = (uint8_t)div255(sr * aa + d[0] * inv);
                 d[1] = (uint8_t)div255(sg * aa + d[1] * inv);
@@ -3808,7 +4999,7 @@ static int trazo_segs_eje_finos_u8(Pintor *p, const Ruta *r, int y0, int y1, dou
                 int aa = (int)(c * 255.0f * op + 0.5f);
                 if (aa <= 0) continue;
                 if (aa > 255) aa = 255;
-                int inv = 255 - aa;
+                int inv = 255 - div255(sa * aa);
                 df[0] = (uint8_t)div255(sr * aa + df[0] * inv);
                 df[1] = (uint8_t)div255(sg * aa + df[1] * inv);
                 df[2] = (uint8_t)div255(sb * aa + df[2] * inv);
@@ -3892,7 +5083,7 @@ void pintor_trazar_rango(Pintor *p, const Ruta *r, int y0, int y1) {
         rc.tz.limite = p->limite;
         rc.tz.union_ = p->union_;
         rc.tz.extremo = p->extremo;
-        Presupuesto pr = {APLANAR_SEGMENTOS_TOPE, 0};
+        Presupuesto pr = PRESUPUESTO_INICIAL;
         rc.presupuesto = &pr;
         Receptor rec = {rc_mover, rc_linea, rc_cerrar, &rc};
         aplanar_ruta(r, p->m, 0.2, &rec, &banda, &pr);
@@ -3911,7 +5102,7 @@ void pintor_trazar_rango(Pintor *p, const Ruta *r, int y0, int y1) {
         g.fase = fmod(p->fase, g.total);
         if (g.fase < 0) g.fase += g.total;
         // Sin descarte por banda: saltar una curva cambiaría la fase del guion.
-        Presupuesto pr = {APLANAR_SEGMENTOS_TOPE, 0};
+        Presupuesto pr = PRESUPUESTO_INICIAL;
         g.presupuesto = &pr;
         Receptor rec = {rg_mover, rg_linea, rg_cerrar, &g};
         aplanar_ruta(r, p->m, 0.2, &rec, NULL, &pr);

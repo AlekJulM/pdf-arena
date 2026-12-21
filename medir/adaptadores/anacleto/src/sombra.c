@@ -12,8 +12,18 @@
 //
 // Los gradientes (tipos 2 y 3) y las mallas de parches (tipos 4, 6 y 7) van por
 // el mismo camino general.
+#if defined(__APPLE__)
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#endif
+
 #include "sombra.h"
 #include "hilos.h"
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 
 // ---------------------------------------------------------------- constantes
 
@@ -207,20 +217,31 @@ static inline void lb_alinear(LectorBits *lb) {
     lb->bits -= lb->bits & 7;  // descarta los bits que sobran del byte en curso
 }
 
-// Lee un vértice de malla: x, y y los componentes de color, decodificados.
-static int leer_vertice(LectorBits *lb, const SombraDef *def, float *dst) {
-    int bc = def->bits_coord, bm = def->bits_comp;
+// Lee una coordenada (x, y) de una malla, decodificada.
+static void leer_coord(LectorBits *lb, const SombraDef *def, float *dst) {
+    int bc = def->bits_coord;
     uint32_t vx = lb_leer(lb, bc);
     uint32_t vy = lb_leer(lb, bc);
     double mx = (double)(((uint64_t)1 << bc) - 1);
     dst[0] = (float)(def->decode[0] + (double)vx * (def->decode[1] - def->decode[0]) / mx);
     dst[1] = (float)(def->decode[2] + (double)vy * (def->decode[3] - def->decode[2]) / mx);
+}
+
+// Lee un color de ncomp componentes, decodificado.
+static void leer_color(LectorBits *lb, const SombraDef *def, float *dst) {
+    int bm = def->bits_comp;
     double mc = (double)(((uint64_t)1 << bm) - 1);
     for (int k = 0; k < def->ncomp; k++) {
         uint32_t v = lb_leer(lb, bm);
-        dst[2 + k] = (float)(def->decode[4 + 2 * k] +
-                            (double)v * (def->decode[5 + 2 * k] - def->decode[4 + 2 * k]) / mc);
+        dst[k] = (float)(def->decode[4 + 2 * k] +
+                         (double)v * (def->decode[5 + 2 * k] - def->decode[4 + 2 * k]) / mc);
     }
+}
+
+// Lee un vértice de malla: x, y y los componentes de color, decodificados.
+static int leer_vertice(LectorBits *lb, const SombraDef *def, float *dst) {
+    leer_coord(lb, def, dst);
+    leer_color(lb, def, dst + 2);
     return !lb->fin;
 }
 
@@ -650,7 +671,7 @@ typedef struct {
     FuncEval fn;
     void *fnctx;
     int ix0, ix1, iy0, iy1;
-    int n_bandas;
+    int banda_h;  // filas por franja de trabajo (CELDA, o 8 en lienzos grandes)
     double xmin, xmax, ymin, ymax;
 } TareaTipo1;
 
@@ -747,13 +768,28 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
     float rgb[3];
     const SombraDef *def = t->def;
     if (def->fn_lote) {
-        // Ruta directa por lotes (16 píxeles por llamada): evita las sondas de
-        // suavidad en funciones con alta frecuencia (p. ej. cifrados por píxel)
-        // y aprovecha evaluación vectorizada.
+        // Ruta directa por fila completa (hasta 2048 píxeles por llamada):
+        // evita trocear la fila en lotes de 32 y aprovecha la evaluación SIMD
+        // y el tiling de rondas en L1D. Si falta memoria cae a pila de 32.
         int ncomp = def->ncomp;
-        double in_b[32 * 2];
-        double out_b[32 * SOMBRA_MAX_COMP];
-        int xs[32];
+        int cap = t->ix1 - t->ix0 + 1;
+        if (cap < 32) cap = 32;
+        if (cap > 2048) cap = 2048;
+        double in_pil[32 * 2];
+        double out_pil[32 * SOMBRA_MAX_COMP];
+        int xs_pil[32];
+        double *in_b = a_malloc((size_t)cap * 2u * sizeof *in_b);
+        double *out_b = a_malloc((size_t)cap * (size_t)ncomp * sizeof *out_b);
+        int *xs = a_malloc((size_t)cap * sizeof *xs);
+        if (!in_b || !out_b || !xs) {
+            free(in_b);
+            free(out_b);
+            free(xs);
+            in_b = in_pil;
+            out_b = out_pil;
+            xs = xs_pil;
+            cap = 32;
+        }
         for (int y = y_ini; y <= y_fin; y++) {
             int nb = 0;
             for (int x = t->ix0; x <= t->ix1; x++) {
@@ -763,9 +799,9 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
                     in_b[nb * 2 + 1] = p.y;
                     xs[nb] = x;
                     nb++;
-                    if (nb == 32) {
-                        def->fn_lote(t->fnctx, in_b, out_b, 32);
-                        for (int k = 0; k < 32; k++) {
+                    if (nb == cap) {
+                        def->fn_lote(t->fnctx, in_b, out_b, cap);
+                        for (int k = 0; k < cap; k++) {
                             aplicar_color(def, out_b + k * ncomp, rgb);
                             lienzo_poner(t->l, xs[k], y, rgb);
                         }
@@ -780,6 +816,11 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
                     lienzo_poner(t->l, xs[k], y, rgb);
                 }
             }
+        }
+        if (in_b != in_pil) {
+            free(in_b);
+            free(out_b);
+            free(xs);
         }
         return;
     }
@@ -797,8 +838,9 @@ static void tipo1_rango(const TareaTipo1 *t, int y_ini, int y_fin) {
 static void tipo1_banda(void *ctx, int i, int n) {
     (void)n;
     const TareaTipo1 *t = ctx;
-    int y0 = t->iy0 + i * CELDA;
-    int y1 = y0 + CELDA - 1;
+    int bh = t->banda_h > 0 ? t->banda_h : CELDA;
+    int y0 = t->iy0 + i * bh;
+    int y1 = y0 + bh - 1;
     if (y1 > t->iy1) y1 = t->iy1;
     if (y0 <= y1) tipo1_rango(t, y0, y1);
 }
@@ -808,16 +850,33 @@ static AEstado pintar_tipo1(LienzoSombra *l, const SombraDef *def, Matriz inv,
                             int n_hilos) {
     if (def->ncomp < 1 || def->ncomp > SOMBRA_MAX_COMP) return A_ERR_FORMATO;
     TareaTipo1 t = {
-        l, def, inv, fn, fnctx, ix0, ix1, iy0, iy1, 0,
+        l, def, inv, fn, fnctx, ix0, ix1, iy0, iy1, CELDA,
         fmin(def->dominio[0], def->dominio[1]),
         fmax(def->dominio[0], def->dominio[1]),
         fmin(def->dominio[2], def->dominio[3]),
         fmax(def->dominio[2], def->dominio[3]),
     };
-    int64_t area = (int64_t)(ix1 - ix0 + 1) * (int64_t)(iy1 - iy0 + 1);
-    int n_bandas = (iy1 - iy0) / CELDA + 1;
+    int alto_r = iy1 - iy0 + 1;
+    int64_t area = (int64_t)(ix1 - ix0 + 1) * (int64_t)alto_r;
+    // Franjas de 8 filas en lienzos grandes con varios hilos: más unidades de
+    // trabajo que núcleos, para que el robo de trabajo equilibre núcleos
+    // rápidos y lentos. tipo1_celda no asume CELDA: tipo1_rango recorta cy1
+    // a y_fin, así que una franja de 8 filas es una celda de altura 8.
+    if (def->fn_lote && n_hilos >= 4 && area >= 262144 && alto_r >= 128) t.banda_h = 4;
+    else if (n_hilos >= 4 && area >= 262144 && alto_r >= 128) t.banda_h = 8;
+    int n_bandas = (iy1 - iy0) / t.banda_h + 1;
     if (n_hilos > 1 && area >= 65536 && n_bandas >= 2) {
-        Pool *pool = pool_nuevo(n_hilos);
+        int n_pool = n_hilos;
+#if defined(__APPLE__)
+        if (def->fn_lote) {
+            int ncpu = 0;
+            size_t sz = sizeof ncpu;
+            if (sysctlbyname("hw.ncpu", &ncpu, &sz, NULL, 0) == 0 && ncpu > n_pool)
+                n_pool = ncpu;
+            if (n_pool > 16) n_pool = 16;
+        }
+#endif
+        Pool *pool = pool_nuevo(n_pool);
         if (pool) {
             pool_paralelo(pool, tipo1_banda, &t, n_bandas);
             pool_libre(pool);
@@ -1124,6 +1183,9 @@ static void tipo5_franja(void *ctx, int i, int n) {
     t->estados[i] = est;
 }
 
+typedef struct { float x, y; } VertXY;
+typedef struct { float x0, y0, x1, y1; } GrpBox;
+
 // Parámetros inmutables del camino rápido de oclusión inversa, compartidos por
 // las franjas. `dest` lo reserva quien llama una sola vez; cada franja escribe
 // únicamente sus filas.
@@ -1137,8 +1199,97 @@ typedef struct {
     uint64_t n_filas;
     float ma, mb, mc, md, me, mf;  // decodificación y matriz compuestas
     int n_franjas;
-    AEstado estados[16];
+    AEstado estados[64];
+    VertXY *verts;          // n_filas * cols, solo lectura en el pase 2
+    float *row_ymin, *row_ymax;
+    GrpBox *grp_box;        // n_filas * n_grupos
+    int n_grupos;
+    int n_pre;
 } TareaTipo5Rev;
+
+// Vértice ya decodificado y llevado al lienzo: dos filas caben en L1/L2.
+typedef struct {
+    float x, y;
+    uint8_t r, g, b;
+} VertRev;
+
+// Decodifica una fila de vértices de 7 bytes (x, y de 16 bits BE y RGB de 8)
+// y aplica la afín compuesta. El orden de las operaciones es el mismo que el
+// de la decodificación directa, para conservar el redondeo.
+static void decodificar_fila_rev(const uint8_t *raw, int cols, float ma, float mb,
+                                 float mc, float md, float me, float mf, VertRev *out) {
+    for (int c = 0; c < cols; c++) {
+        const uint8_t *v = raw + (size_t)c * 7u;
+        float vx = (float)(((unsigned)v[0] << 8) | v[1]);
+        float vy = (float)(((unsigned)v[2] << 8) | v[3]);
+        out[c].x = ma * vx + mc * vy + me;
+        out[c].y = mb * vx + md * vy + mf;
+        out[c].r = v[4];
+        out[c].g = v[5];
+        out[c].b = v[6];
+    }
+}
+
+static void tipo5_rev_soltar(TareaTipo5Rev *t) {
+    free(t->verts);
+    free(t->row_ymin);
+    free(t->row_ymax);
+    free(t->grp_box);
+    t->verts = NULL;
+    t->row_ymin = NULL;
+    t->row_ymax = NULL;
+    t->grp_box = NULL;
+}
+
+// Pase 1: decodifica un tramo disjunto de filas una sola vez y deja las cajas
+// de cada fila y de cada grupo de GRUPO_COL columnas.
+static void tipo5_predec_franja(void *ctx, int i, int n) {
+    (void)n;
+    TareaTipo5Rev *t = ctx;
+    uint64_t r_ini = (uint64_t)i * t->n_filas / (uint64_t)t->n_pre;
+    uint64_t r_fin = (uint64_t)(i + 1) * t->n_filas / (uint64_t)t->n_pre;
+    const unsigned char *base = t->def->datos;
+    for (uint64_t r = r_ini; r < r_fin; r++) {
+        const unsigned char *raw = base + (size_t)r * t->fila_bytes;
+        VertXY *fila = t->verts + (size_t)r * (size_t)t->cols;
+        float ymin = 0.0f, ymax = 0.0f;
+        for (int c = 0; c < t->cols; c++) {
+            const unsigned char *v = raw + (size_t)c * 7u;
+            float vx = (float)(((unsigned)v[0] << 8) | v[1]);
+            float vy = (float)(((unsigned)v[2] << 8) | v[3]);
+            float x = t->ma * vx + t->mc * vy + t->me;
+            float y = t->mb * vx + t->md * vy + t->mf;
+            fila[c].x = x;
+            fila[c].y = y;
+            if (c == 0) {
+                ymin = ymax = y;
+            } else {
+                if (y < ymin) ymin = y;
+                if (y > ymax) ymax = y;
+            }
+        }
+        t->row_ymin[r] = ymin;
+        t->row_ymax[r] = ymax;
+        for (int g = 0; g < t->n_grupos; g++) {
+            int c0 = g * GRUPO_COL;
+            int c1 = c0 + GRUPO_COL < t->cols ? c0 + GRUPO_COL : t->cols - 1;
+            float x0 = fila[c0].x, x1 = x0;
+            float y0 = fila[c0].y, y1 = y0;
+            for (int c = c0; c <= c1; c++) {
+                float x = fila[c].x, y = fila[c].y;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+            GrpBox *gb = &t->grp_box[(size_t)r * (size_t)t->n_grupos + (size_t)g];
+            gb->x0 = x0;
+            gb->y0 = y0;
+            gb->x1 = x1;
+            gb->y1 = y1;
+        }
+    }
+}
 
 // Rasteriza la franja de filas de tiles [ty_ini, ty_fin) del camino rápido de
 // oclusión inversa. Cada franja tiene sus propios pend, viva y vértices, y
@@ -1154,19 +1305,20 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
     int y_fin = ty_fin << 4;
     if (y_fin > t->h) y_fin = t->h;
     int th_loc = ty_fin - ty_ini;
+    int usa_pre = t->verts != NULL;
     uint16_t *pend = a_malloc((size_t)th_loc * (size_t)t->tw * sizeof(uint16_t));
     uint64_t *viva = a_calloc((size_t)th_loc, sizeof(uint64_t));
-    float *xa = a_malloc((size_t)t->cols * sizeof(float));
-    float *ya = a_malloc((size_t)t->cols * sizeof(float));
-    float *xb = a_malloc((size_t)t->cols * sizeof(float));
-    float *yb = a_malloc((size_t)t->cols * sizeof(float));
-    if (!pend || !viva || !xa || !ya || !xb || !yb) {
+    VertRev *row_a = NULL;
+    VertRev *row_b = NULL;
+    if (!usa_pre && t->cols > 0 && (size_t)t->cols <= SIZE_MAX / sizeof(VertRev)) {
+        row_a = a_malloc((size_t)t->cols * sizeof(VertRev));
+        row_b = a_malloc((size_t)t->cols * sizeof(VertRev));
+    }
+    if (!pend || !viva || (!usa_pre && (!row_a || !row_b))) {
         free(pend);
         free(viva);
-        free(xa);
-        free(ya);
-        free(xb);
-        free(yb);
+        free(row_a);
+        free(row_b);
         t->estados[i] = A_ERR_MEMORIA;
         return;
     }
@@ -1185,41 +1337,67 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
     }
     int pix_rest = (y_fin - y_ini) * t->w;
     const unsigned char *base_b = t->def->datos;
-    const unsigned char *ptr_a = base_b + (t->n_filas - 1) * t->fila_bytes;
-    for (int c = 0; c < t->cols; c++) {
-        const unsigned char *v = ptr_a + (size_t)c * 7u;
-        float vx = (float)(((unsigned)v[0] << 8) | v[1]);
-        float vy = (float)(((unsigned)v[2] << 8) | v[3]);
-        xa[c] = t->ma * vx + t->mc * vy + t->me;
-        ya[c] = t->mb * vx + t->md * vy + t->mf;
+    VertRev *row_lo = row_a;
+    VertRev *row_hi = row_b;
+    // Respaldo: fila n_filas-1 una sola vez; cada fila interior se decodifica
+    // una vez y el intercambio de punteros la reutiliza como fila inferior.
+    if (!usa_pre) {
+        decodificar_fila_rev(base_b + (size_t)(t->n_filas - 1) * t->fila_bytes, t->cols,
+                             t->ma, t->mb, t->mc, t->md, t->me, t->mf, row_lo);
     }
     for (uint64_t r = t->n_filas - 1; r > 0 && pix_rest > 0; r--) {
-        const unsigned char *ptr_b = base_b + (r - 1) * t->fila_bytes;
-        // Transforma la fila anterior (solo coordenadas, sin color).
-        for (int c = 0; c < t->cols; c++) {
-            const unsigned char *v = ptr_b + (size_t)c * 7u;
-            float vx = (float)(((unsigned)v[0] << 8) | v[1]);
-            float vy = (float)(((unsigned)v[2] << 8) | v[3]);
-            xb[c] = t->ma * vx + t->mc * vy + t->me;
-            yb[c] = t->mb * vx + t->md * vy + t->mf;
+        int hay_viva = 0;
+        for (int ty_l = 0; ty_l < th_loc; ty_l++) {
+            if (viva[ty_l]) { hay_viva = 1; break; }
+        }
+        if (!hay_viva) break;
+        if (usa_pre) {
+            float by0 = fminf(t->row_ymin[r], t->row_ymin[r - 1]);
+            float by1 = fmaxf(t->row_ymax[r], t->row_ymax[r - 1]);
+            if (by1 < (float)y_ini || by0 >= (float)y_fin) continue;
+        } else {
+            decodificar_fila_rev(base_b + (size_t)(r - 1) * t->fila_bytes, t->cols,
+                                 t->ma, t->mb, t->mc, t->md, t->me, t->mf, row_hi);
         }
         // Recorre columnas de derecha a izquierda en grupos de GRUPO_COL.
-        for (int c1 = t->cols - 1; c1 > 0 && pix_rest > 0; c1 -= GRUPO_COL) {
-            int c0 = c1 - GRUPO_COL;
-            if (c0 < 0) c0 = 0;
-            float gx0 = xa[c0], gx1 = gx0;
-            float gy0 = ya[c0], gy1 = gy0;
-            for (int c = c0; c <= c1; c++) {
-                float px0 = xa[c], py0 = ya[c];
-                float px1 = xb[c], py1 = yb[c];
-                if (px0 < gx0) gx0 = px0;
-                if (px0 > gx1) gx1 = px0;
-                if (px1 < gx0) gx0 = px1;
-                if (px1 > gx1) gx1 = px1;
-                if (py0 < gy0) gy0 = py0;
-                if (py0 > gy1) gy1 = py0;
-                if (py1 < gy0) gy0 = py1;
-                if (py1 > gy1) gy1 = py1;
+        int g = usa_pre ? t->n_grupos - 1 : 0;
+        int c1_fb = t->cols - 1;
+        for (;;) {
+            int c0, c1;
+            float gx0, gx1, gy0, gy1;
+            if (usa_pre) {
+                if (g < 0 || pix_rest <= 0) break;
+                c0 = g * GRUPO_COL;
+                c1 = c0 + GRUPO_COL < t->cols ? c0 + GRUPO_COL : t->cols - 1;
+                const GrpBox *b_lo = &t->grp_box[(size_t)r * (size_t)t->n_grupos + (size_t)g];
+                const GrpBox *b_hi = &t->grp_box[(size_t)(r - 1) * (size_t)t->n_grupos + (size_t)g];
+                gx0 = b_lo->x0 < b_hi->x0 ? b_lo->x0 : b_hi->x0;
+                gx1 = b_lo->x1 > b_hi->x1 ? b_lo->x1 : b_hi->x1;
+                gy0 = b_lo->y0 < b_hi->y0 ? b_lo->y0 : b_hi->y0;
+                gy1 = b_lo->y1 > b_hi->y1 ? b_lo->y1 : b_hi->y1;
+                g--;
+            } else {
+                if (c1_fb <= 0 || pix_rest <= 0) break;
+                c1 = c1_fb;
+                c0 = c1 - GRUPO_COL;
+                if (c0 < 0) c0 = 0;
+                c1_fb -= GRUPO_COL;
+                gx0 = row_lo[c0].x;
+                gx1 = gx0;
+                gy0 = row_lo[c0].y;
+                gy1 = gy0;
+                for (int c = c0; c <= c1; c++) {
+                    float px0 = row_lo[c].x, py0 = row_lo[c].y;
+                    float px1 = row_hi[c].x, py1 = row_hi[c].y;
+                    if (px0 < gx0) gx0 = px0;
+                    if (px0 > gx1) gx1 = px0;
+                    if (px1 < gx0) gx0 = px1;
+                    if (px1 > gx1) gx1 = px1;
+                    if (py0 < gy0) gy0 = py0;
+                    if (py0 > gy1) gy1 = py0;
+                    if (py1 < gy0) gy0 = py1;
+                    if (py1 > gy1) gy1 = py1;
+                }
             }
             int igx0 = (int)gx0;
             if (igx0 > gx0) igx0--;
@@ -1249,39 +1427,58 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
 
             // Pinta los quads del grupo en orden estrictamente inverso.
             for (int c = c1 - 1; c >= c0 && pix_rest > 0; c--) {
-                const unsigned char *va0 = ptr_b + (size_t)c * 7u;
-                const unsigned char *va1 = va0 + 7u;
-                const unsigned char *vb0 = ptr_a + (size_t)c * 7u;
-                const unsigned char *vb1 = vb0 + 7u;
+                float x00, y00, x10, y10, x01, y01, x11, y11;
+                const uint8_t *k00, *k10, *k01, *k11;
+                if (usa_pre) {
+                    const VertXY *hi = t->verts + (size_t)(r - 1) * (size_t)t->cols;
+                    const VertXY *lo = t->verts + (size_t)r * (size_t)t->cols;
+                    x00 = hi[c].x; y00 = hi[c].y;
+                    x10 = hi[c + 1].x; y10 = hi[c + 1].y;
+                    x01 = lo[c].x; y01 = lo[c].y;
+                    x11 = lo[c + 1].x; y11 = lo[c + 1].y;
+                    k00 = base_b + (size_t)(r - 1) * t->fila_bytes + (size_t)c * 7u + 4u;
+                    k10 = k00 + 7u;
+                    k01 = base_b + (size_t)r * t->fila_bytes + (size_t)c * 7u + 4u;
+                    k11 = k01 + 7u;
+                } else {
+                    x00 = row_hi[c].x; y00 = row_hi[c].y;
+                    x10 = row_hi[c + 1].x; y10 = row_hi[c + 1].y;
+                    x01 = row_lo[c].x; y01 = row_lo[c].y;
+                    x11 = row_lo[c + 1].x; y11 = row_lo[c + 1].y;
+                    k00 = &row_hi[c].r;
+                    k10 = &row_hi[c + 1].r;
+                    k01 = &row_lo[c].r;
+                    k11 = &row_lo[c + 1].r;
+                }
                 // Vértices de la celda (a0=r-1,c; b0=r,c; a1=r-1,c+1; b1=r,c+1)
                 // Orden original del quad: (a0,b0,a1) y luego (a1,b0,b1).
                 // En inverso: primero (a1,b0,b1), después (a0,b0,a1).
                 float p_x[2][3] = {
-                    {xb[c + 1], xa[c], xa[c + 1]},
-                    {xb[c],     xa[c], xb[c + 1]},
+                    {x10, x01, x11},
+                    {x00, x01, x10},
                 };
                 float p_y[2][3] = {
-                    {yb[c + 1], ya[c], ya[c + 1]},
-                    {yb[c],     ya[c], yb[c + 1]},
+                    {y10, y01, y11},
+                    {y00, y01, y10},
                 };
-                const unsigned char *vc[2][3] = {
-                    {va1, vb0, vb1},
-                    {va0, vb0, va1},
+                const uint8_t *vc[2][3] = {
+                    {k10, k01, k11},
+                    {k00, k01, k10},
                 };
                 for (int t_i = 0; t_i < 2; t_i++) {
                     float ax = p_x[t_i][0], ay = p_y[t_i][0];
                     float bx = p_x[t_i][1], by = p_y[t_i][1];
                     float cx = p_x[t_i][2], cy = p_y[t_i][2];
-                    const unsigned char *ca = vc[t_i][0];
-                    const unsigned char *cb = vc[t_i][1];
-                    const unsigned char *cc = vc[t_i][2];
+                    const uint8_t *ca = vc[t_i][0];
+                    const uint8_t *cb = vc[t_i][1];
+                    const uint8_t *cc = vc[t_i][2];
                     float area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
                     if (!(area > 1e-6f || area < -1e-6f)) continue;
                     if (area < 0.0f) {
                         float tf;
                         tf = bx; bx = cx; cx = tf;
                         tf = by; by = cy; cy = tf;
-                        const unsigned char *tc = cb; cb = cc; cc = tc;
+                        const uint8_t *tc = cb; cb = cc; cc = tc;
                         area = -area;
                     }
                     float fx0 = ax < bx ? ax : bx;
@@ -1331,9 +1528,9 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
                         if (!(e2 >= 0.0f)) continue;
                         float ia = 1.0f / area;
                         float l0 = e0 * ia, l1 = e1 * ia, l2 = e2 * ia;
-                        float rf = l0 * ca[4] + l1 * cb[4] + l2 * cc[4] + 0.5f;
-                        float gf = l0 * ca[5] + l1 * cb[5] + l2 * cc[5] + 0.5f;
-                        float bf = l0 * ca[6] + l1 * cb[6] + l2 * cc[6] + 0.5f;
+                        float rf = l0 * (float)ca[0] + l1 * (float)cb[0] + l2 * (float)cc[0] + 0.5f;
+                        float gf = l0 * (float)ca[1] + l1 * (float)cb[1] + l2 * (float)cc[1] + 0.5f;
+                        float bf = l0 * (float)ca[2] + l1 * (float)cb[2] + l2 * (float)cc[2] + 0.5f;
                         unsigned rb = rf < 0.0f ? 0u : (rf > 255.0f ? 255u : (unsigned)rf);
                         unsigned gb = gf < 0.0f ? 0u : (gf > 255.0f ? 255u : (unsigned)gf);
                         unsigned bb = bf < 0.0f ? 0u : (bf > 255.0f ? 255u : (unsigned)bf);
@@ -1370,9 +1567,9 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
                             for (int x = ix0; x <= ix1; x++) {
                                 if (!df[x] && e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
                                     float l0 = e0 * ia, l1 = e1 * ia, l2 = e2 * ia;
-                                    float rf = l0 * ca[4] + l1 * cb[4] + l2 * cc[4] + 0.5f;
-                                    float gf = l0 * ca[5] + l1 * cb[5] + l2 * cc[5] + 0.5f;
-                                    float bf = l0 * ca[6] + l1 * cb[6] + l2 * cc[6] + 0.5f;
+                                    float rf = l0 * (float)ca[0] + l1 * (float)cb[0] + l2 * (float)cc[0] + 0.5f;
+                                    float gf = l0 * (float)ca[1] + l1 * (float)cb[1] + l2 * (float)cc[1] + 0.5f;
+                                    float bf = l0 * (float)ca[2] + l1 * (float)cb[2] + l2 * (float)cc[2] + 0.5f;
                                     unsigned rb = rf < 0.0f ? 0u : (rf > 255.0f ? 255u : (unsigned)rf);
                                     unsigned gb = gf < 0.0f ? 0u : (gf > 255.0f ? 255u : (unsigned)gf);
                                     unsigned bb = bf < 0.0f ? 0u : (bf > 255.0f ? 255u : (unsigned)bf);
@@ -1392,16 +1589,16 @@ static void tipo5_rev_franja(void *ctx, int i, int n) {
                 }
             }
         }
-        ptr_a = ptr_b;
-        float *txp = xa; xa = xb; xb = txp;
-        float *typ = ya; ya = yb; yb = typ;
+        if (!usa_pre) {
+            VertRev *tmp = row_lo;
+            row_lo = row_hi;
+            row_hi = tmp;
+        }
     }
     free(pend);
     free(viva);
-    free(xa);
-    free(ya);
-    free(xb);
-    free(yb);
+    free(row_a);
+    free(row_b);
     t->estados[i] = A_OK;
 }
 
@@ -1475,23 +1672,69 @@ static AEstado pintar_tipo5_paralelo(Malla *m, const SombraDef *def, int n_hilos
             tarea.md = (float)(sy * mt.d);
             tarea.me = (float)(x0d * mt.a + y0d * mt.c + mt.e);
             tarea.mf = (float)(x0d * mt.b + y0d * mt.d + mt.f);
-            int n_franjas = (n_hilos > 1 && th >= 2) ? n_hilos : 1;
-            if (n_franjas > th) n_franjas = th;
-            if (n_franjas > 16) n_franjas = 16;
+            int n_franjas = (n_hilos > 1 && th >= 2) ? th : 1;
+            if (n_franjas > 64) n_franjas = 64;
             tarea.n_franjas = n_franjas;
             tarea.dest = a_calloc(npix, sizeof(uint32_t));
             int todo_ok = tarea.dest != NULL;
+            if (todo_ok && n_franjas > 1 && cols >= 2 &&
+                n_filas <= UINT64_MAX / (uint64_t)cols &&
+                n_filas * (uint64_t)cols <= 16000000ull) {
+                uint64_t n_vert = n_filas * (uint64_t)cols;
+                int n_grupos = (cols - 1 + GRUPO_COL - 1) / GRUPO_COL;
+                int cabe = n_grupos > 0 &&
+                           n_vert <= (uint64_t)(SIZE_MAX / sizeof(VertXY)) &&
+                           n_filas <= (uint64_t)(SIZE_MAX / sizeof(float)) &&
+                           (uint64_t)n_grupos <= UINT64_MAX / n_filas &&
+                           n_filas * (uint64_t)n_grupos <=
+                               (uint64_t)(SIZE_MAX / sizeof(GrpBox));
+                if (cabe) {
+                    tarea.n_grupos = n_grupos;
+                    tarea.verts = a_malloc((size_t)n_vert * sizeof(VertXY));
+                    tarea.row_ymin = a_malloc((size_t)n_filas * sizeof(float));
+                    tarea.row_ymax = a_malloc((size_t)n_filas * sizeof(float));
+                    tarea.grp_box = a_malloc((size_t)(n_filas * (uint64_t)n_grupos) *
+                                            sizeof(GrpBox));
+                    if (!tarea.verts || !tarea.row_ymin || !tarea.row_ymax ||
+                        !tarea.grp_box)
+                        tipo5_rev_soltar(&tarea);
+                }
+            }
             if (todo_ok) {
                 // Cada franja escribe filas disjuntas de dest: reparto sin
-                // cerrojos ni atómicos.
-                if (n_franjas > 1) {
-                    Pool *pool = pool_nuevo(n_franjas);
+                // cerrojos ni atómicos. Más franjas que hilos: el pool las
+                // reparte por robo de trabajo, sin crear 64 hilos.
+                if (tarea.verts && n_franjas > 1) {
+                    int n_trab = n_hilos < n_franjas ? n_hilos : n_franjas;
+                    Pool *pool = pool_nuevo(n_trab);
                     if (pool) {
+                        tarea.n_pre = n_filas < 64ull ? (int)n_filas : 64;
+                        pool_paralelo(pool, tipo5_predec_franja, &tarea, tarea.n_pre);
                         pool_paralelo(pool, tipo5_rev_franja, &tarea, n_franjas);
                         pool_libre(pool);
                     } else {
+                        tipo5_rev_soltar(&tarea);
                         n_franjas = 1;
                         tarea.n_franjas = 1;
+                    }
+                } else if (n_franjas > 1) {
+                    // Sin precálculo: como mucho 16 franjas, para no
+                    // multiplicar la decodificación por 64.
+                    n_franjas = n_hilos;
+                    if (n_franjas > th) n_franjas = th;
+                    if (n_franjas > 16) n_franjas = 16;
+                    if (n_franjas < 1) n_franjas = 1;
+                    tarea.n_franjas = n_franjas;
+                    if (n_franjas > 1) {
+                        int n_trab = n_hilos < n_franjas ? n_hilos : n_franjas;
+                        Pool *pool = pool_nuevo(n_trab);
+                        if (pool) {
+                            pool_paralelo(pool, tipo5_rev_franja, &tarea, n_franjas);
+                            pool_libre(pool);
+                        } else {
+                            n_franjas = 1;
+                            tarea.n_franjas = 1;
+                        }
                     }
                 }
                 if (n_franjas == 1) tipo5_rev_franja(&tarea, 0, 1);
@@ -1499,6 +1742,7 @@ static AEstado pintar_tipo5_paralelo(Malla *m, const SombraDef *def, int n_hilos
                     if (tarea.estados[i] != A_OK) { todo_ok = 0; break; }
                 }
             }
+            tipo5_rev_soltar(&tarea);
             if (todo_ok) {
                 malla_volcar_sub(m->l, tarea.dest, 1, m->x0, m->y0, w, h);
                 free(tarea.dest);
@@ -1692,21 +1936,38 @@ static double tensor_eval(const double p[16], double u, double v) {
 }
 
 // Tesela un parche (Coons o tensor) en una rejilla de triángulos Gouraud.
-static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert, int ncomp) {
+// `ctrl` lleva los puntos de control (nvert pares x, y) y `colores` las cuatro
+// esquinas del parche (c00, c10, c01, c11), cada una con ncomp componentes: el
+// color se interpola bilinealmente, no como un control más de la superficie.
+static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert,
+                          const float *colores, int ncomp) {
     int paso = 2 + ncomp;
     int N = PARCHE_PASOS;
     float rejilla[2][(PARCHE_PASOS + 1) * (2 + SOMBRA_MAX_COMP)];
     int fila_ant = 0, fila_act = 1;
+    double cx[16], cy[16];
+    for (int q = 0; q < nvert; q++) {
+        cx[q] = ctrl[2 * q];
+        cy[q] = ctrl[2 * q + 1];
+    }
     for (int j = 0; j <= N; j++) {
         double v = (double)j / (double)N;
         float *fila = rejilla[fila_act];
         for (int i = 0; i <= N; i++) {
             double u = (double)i / (double)N;
             float *destino = fila + (size_t)i * (size_t)paso;
-            for (int k = 0; k < paso; k++) {
-                double ctrl_k[16];
-                for (int q = 0; q < nvert; q++) ctrl_k[q] = ctrl[(size_t)q * (size_t)paso + (size_t)k];
-                destino[k] = (float)(tensor ? tensor_eval(ctrl_k, u, v) : coons_eval(ctrl_k, u, v));
+            destino[0] = (float)(tensor ? tensor_eval(cx, u, v) : coons_eval(cx, u, v));
+            destino[1] = (float)(tensor ? tensor_eval(cy, u, v) : coons_eval(cy, u, v));
+            for (int k = 0; k < ncomp; k++) {
+                // `colores` llega como float[4][SOMBRA_MAX_COMP]: el paso es
+                // SOMBRA_MAX_COMP, no ncomp.
+                double c00 = colores[k];
+                double c10 = colores[SOMBRA_MAX_COMP + k];
+                double c01 = colores[2 * SOMBRA_MAX_COMP + k];
+                double c11 = colores[3 * SOMBRA_MAX_COMP + k];
+                destino[2 + k] = (float)((1.0 - u) * (1.0 - v) * c00 +
+                                         u * (1.0 - v) * c10 +
+                                         (1.0 - u) * v * c01 + u * v * c11);
             }
         }
         if (j > 0) {
@@ -1728,6 +1989,19 @@ static void parche_emitir(Malla *m, int tensor, const float *ctrl, int nvert, in
     }
 }
 
+static inline void copia_punto(float *dst, const float *src) {
+    dst[0] = src[0];
+    dst[1] = src[1];
+}
+
+static inline void copia_color(float *dst, const float *src, int ncomp) {
+    memcpy(dst, src, (size_t)ncomp * sizeof *dst);
+}
+
+// Malla de parches (tipos 6 y 7). El flujo sigue ISO 32000-1 §8.7.4.5.7-8: por
+// parche, un flag y después TODAS las coordenadas y luego los colores, nunca
+// intercalados por vértice. La bandera 0 trae los nvert puntos y las 4 esquinas;
+// las 1, 2 y 3 comparten 4 puntos y 2 colores con el parche anterior.
 static AEstado pintar_parches(Malla *m, const SombraDef *def, int tensor) {
     if (!def->datos || def->datos_len == 0) return A_ERR_FORMATO;
     if (def->bits_coord < 1 || def->bits_coord > 32) return A_ERR_FORMATO;
@@ -1737,33 +2011,83 @@ static AEstado pintar_parches(Malla *m, const SombraDef *def, int tensor) {
     if (ncomp < 1 || ncomp > SOMBRA_MAX_COMP) return A_ERR_FORMATO;
     int nvert = tensor ? 16 : 12;
     if (def->vertices_parche > 0 && def->vertices_parche != nvert) return A_ERR_FORMATO;
-    int paso = 2 + ncomp;
-    float *ctrl = a_malloc((size_t)nvert * (size_t)paso * sizeof(float));
-    if (!ctrl) return A_ERR_MEMORIA;
     LectorBits lb = {def->datos, def->datos_len, 0, 0, 0, 0};
+    float g[16][2] = {{0}};             // rejilla 4x4: fila = v, columna = u
+    float cg[4][SOMBRA_MAX_COMP] = {{0}};  // esquinas: c00, c10, c01, c11
+    float nuevo[16][2] = {{0}}, nc[4][SOMBRA_MAX_COMP] = {{0}};
     int anterior_valido = 0;
     while (!lb.fin) {
-        int flag = def->bits_flag > 0 ? (int)lb_leer(&lb, def->bits_flag) : 0;
-        int compartidos = 4 * flag;  // convención: cada arista compartida son 4 vértices
-        if (compartidos > nvert) compartidos = nvert;
-        if (compartidos > 0) {
-            if (!anterior_valido) {
-                compartidos = 0;
+        int flag = (int)lb_leer(&lb, def->bits_flag);
+        if (lb.fin || flag > 3) break;
+        int ncoord = flag ? nvert - 4 : nvert;
+        int ncol = flag ? 2 : 4;
+        for (int k = 0; k < ncoord; k++) leer_coord(&lb, def, nuevo[k]);
+        for (int k = 0; k < ncol; k++) leer_color(&lb, def, nc[k]);
+        if (lb.fin) break;
+        if (flag && !anterior_valido) break;  // el primer parche debe llevar flag 0
+        for (int k = 0; k < ncoord; k++) {
+            Punto p = matriz_aplica(m->m, (Punto){nuevo[k][0], nuevo[k][1]});
+            nuevo[k][0] = (float)p.x;
+            nuevo[k][1] = (float)p.y;
+        }
+        if (flag == 0) {
+            copia_punto(g[0], nuevo[0]); copia_punto(g[1], nuevo[11]);
+            copia_punto(g[2], nuevo[10]); copia_punto(g[3], nuevo[9]);
+            copia_punto(g[4], nuevo[1]); copia_punto(g[7], nuevo[8]);
+            copia_punto(g[8], nuevo[2]); copia_punto(g[11], nuevo[7]);
+            copia_punto(g[12], nuevo[3]); copia_punto(g[13], nuevo[4]);
+            copia_punto(g[14], nuevo[5]); copia_punto(g[15], nuevo[6]);
+            if (tensor) {
+                copia_punto(g[5], nuevo[12]); copia_punto(g[6], nuevo[15]);
+                copia_punto(g[9], nuevo[13]); copia_punto(g[10], nuevo[14]);
+            }
+            copia_color(cg[0], nc[0], ncomp); copia_color(cg[1], nc[3], ncomp);
+            copia_color(cg[2], nc[1], ncomp); copia_color(cg[3], nc[2], ncomp);
+        } else {
+            // Todo se lee de una copia: las asignaciones nuevas pisan la rejilla.
+            float og[16][2], oc[4][SOMBRA_MAX_COMP];
+            memcpy(og, g, sizeof og);
+            memcpy(oc, cg, sizeof oc);
+            if (flag == 1) {
+                copia_punto(g[0], og[12]); copia_punto(g[4], og[13]);
+                copia_punto(g[8], og[14]); copia_punto(g[12], og[15]);
+                copia_color(cg[0], oc[2], ncomp); copia_color(cg[2], oc[3], ncomp);
+            } else if (flag == 2) {
+                copia_punto(g[0], og[15]); copia_punto(g[4], og[11]);
+                copia_punto(g[8], og[7]); copia_punto(g[12], og[3]);
+                copia_color(cg[0], oc[3], ncomp); copia_color(cg[2], oc[1], ncomp);
             } else {
-                memmove(ctrl, ctrl + (size_t)(nvert - compartidos) * (size_t)paso,
-                        (size_t)compartidos * (size_t)paso * sizeof(float));
+                copia_punto(g[0], og[3]); copia_punto(g[4], og[2]);
+                copia_punto(g[8], og[1]); copia_punto(g[12], og[0]);
+                copia_color(cg[0], oc[1], ncomp); copia_color(cg[2], oc[0], ncomp);
+            }
+            copia_punto(g[13], nuevo[0]); copia_punto(g[14], nuevo[1]);
+            copia_punto(g[15], nuevo[2]); copia_punto(g[11], nuevo[3]);
+            copia_punto(g[7], nuevo[4]); copia_punto(g[1], nuevo[7]);
+            copia_punto(g[2], nuevo[6]); copia_punto(g[3], nuevo[5]);
+            copia_color(cg[3], nc[0], ncomp); copia_color(cg[1], nc[1], ncomp);
+            if (tensor) {
+                copia_punto(g[5], nuevo[8]); copia_punto(g[6], nuevo[11]);
+                copia_punto(g[9], nuevo[9]); copia_punto(g[10], nuevo[10]);
             }
         }
-        int leidos = compartidos;
-        while (leidos < nvert && leer_vertice(&lb, def, ctrl + (size_t)leidos * (size_t)paso))
-            leidos++;
-        malla_transforma(m, ctrl + (size_t)compartidos * (size_t)paso,
-                         leidos - compartidos, paso);
-        if (leidos < nvert) break;
-        parche_emitir(m, tensor, ctrl, nvert, ncomp);
+        if (tensor) {
+            parche_emitir(m, 1, &g[0][0], 16, &cg[0][0], ncomp);
+        } else {
+            // coons_eval espera el borde en su orden: abajo, derecha, arriba
+            // (al revés) e izquierda (al revés), sacado de la rejilla 4x4.
+            float ctrl[12][2];
+            copia_punto(ctrl[0], g[0]); copia_punto(ctrl[1], g[1]);
+            copia_punto(ctrl[2], g[2]); copia_punto(ctrl[3], g[3]);
+            copia_punto(ctrl[4], g[7]); copia_punto(ctrl[5], g[11]);
+            copia_punto(ctrl[6], g[15]);
+            copia_punto(ctrl[7], g[14]); copia_punto(ctrl[8], g[13]);
+            copia_punto(ctrl[9], g[12]);
+            copia_punto(ctrl[10], g[8]); copia_punto(ctrl[11], g[4]);
+            parche_emitir(m, 0, &ctrl[0][0], 12, &cg[0][0], ncomp);
+        }
         anterior_valido = 1;
     }
-    free(ctrl);
     return A_OK;
 }
 

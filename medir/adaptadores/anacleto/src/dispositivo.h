@@ -64,6 +64,12 @@ void dispositivo_libre(Dispositivo *d);
 // imagen, sombreado y máscaras suaves no dibujan nada.
 void dispositivo_documento(Dispositivo *d, PdfDoc *doc);
 
+// Reinicia el dispositivo para dibujar otra página sobre `lienzo` conservando
+// las cachés (fuentes, sombras, patrones, DAG de patrones y texturas) y la
+// reserva de lienzos. Así un documento de muchas páginas reutiliza el mismo
+// Pool y la misma memoria página tras página.
+void dispositivo_reiniciar(Dispositivo *d, Lienzo *lienzo);
+
 // Concatena `m` a la matriz actual (cm).
 void dispositivo_matriz(Dispositivo *d, Matriz m);
 

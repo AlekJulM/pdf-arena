@@ -816,6 +816,20 @@ static void prueba_filtros(void) {
             free(s);
         }
     }
+
+    // CCITTFaxDecode G4 (T.6): 8x4 con modos H, V(+2/+1/0/-1), Pass y EOFB.
+    {
+        static const uint8_t g4[] = {0x26, 0xB4, 0x37, 0x4A, 0x30, 0x01, 0x00, 0x10};
+        static const uint8_t esperado[] = {0x1F, 0xCF, 0x9F, 0xFF};
+        if (contenido_con_filtro(
+                g4, sizeof g4,
+                "/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 8 /Rows 4 >>",
+                &s, &n)) {
+            COMPROBAR(n == sizeof esperado && memcmp(s, esperado, sizeof esperado) == 0,
+                      "CCITT G4 (%zu)", n);
+            free(s);
+        }
+    }
 }
 
 // ------------------------------------------------------------------ /Prev

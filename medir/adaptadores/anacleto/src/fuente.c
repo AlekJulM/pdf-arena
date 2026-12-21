@@ -7,9 +7,9 @@
 // glifo es la caché acotada de contornos aplanados, indexada por una tabla hash
 // abierta. El resto de monstruos no lleva texto: aquí no se trabaja por píxel.
 //
-// Lo que no hace, y por qué: fuentes Type1 (FontFile), CFF CID-keyed con
-// FDArray/FDSelect, acentos por seac y variaciones de fuente (CFF2). Son casos
-// que ningún monstruo de la arena usa; se documentan en vez de ocultarse.
+// Lo que no hace, y por qué: CFF CID-keyed con FDArray/FDSelect y variaciones
+// de fuente (CFF2). Type 1 (FontFile) y CFF suelto sí se cargan: hacen falta
+// para FontFile / FontFile3 y para buscar glifos por nombre.
 
 #include "fuente.h"
 
@@ -269,7 +269,28 @@ typedef struct {
     const uint8_t *gsubrs, *gsubrs_off;
     int gsubrs_tam;
     uint32_t ngsubrs;
+    const uint8_t *str_datos, *str_off;
+    int str_tam;
+    uint32_t nstrings;
+    uint16_t *sid;  // SID por GID; GID 0 es .notdef
 } Cff;
+
+typedef struct {
+    const char *nombre;
+    size_t nombre_n;
+    const uint8_t *cs;
+    size_t cs_n;
+} T1Glifo;
+
+typedef struct {
+    uint8_t *mem;
+    T1Glifo *glifos;
+    int nglifos;
+    const uint8_t **subrs;
+    size_t *subrs_n;
+    int nsubrs;
+    double fontmatrix;
+} T1;
 
 typedef struct {
     uint64_t clave;  // (código, tamaño redondeado)
@@ -286,7 +307,7 @@ typedef struct {
 #define TTF_MAX_TABLAS 64
 #define GLIFO_PROFUNDIDAD_MAX 16
 
-enum { TIPO_TTF = 1, TIPO_ESTANDAR14 };
+enum { TIPO_TTF = 1, TIPO_ESTANDAR14, TIPO_CFF, TIPO_TYPE1 };
 enum { FAM_HELVETICA, FAM_TIMES, FAM_COURIER, FAM_SYMBOL, FAM_ZAPF };
 
 typedef struct SustitutaCompartida SustitutaCompartida;
@@ -313,6 +334,7 @@ struct Fuente {
     const uint8_t *cmap12, *cmap12_fin;
 
     Cff cff;
+    T1 t1;
 
     // 14 estándar
     int familia;
@@ -445,6 +467,7 @@ static int ttf_carga_tablas(Fuente *f) {
 }
 
 static int cff_prepara(Fuente *f, const TablaTTF *tabla);  // más abajo
+static int cff_charset_prepara(Fuente *f, const uint8_t *c, const uint8_t *fin, uint32_t offset);
 
 static int ttf_cmap_prepara(Fuente *f) {
     const TablaTTF *t = ttf_tabla(f, "cmap");
@@ -837,7 +860,70 @@ typedef struct {
     uint32_t charstrings;
     uint32_t privado_tam, privado_off;
     uint32_t subrs_locales;
+    uint32_t charset;
+    double fontmatrix;
 } CffDict;
+
+// Número real de un DICT CFF (operando 30): nibbles hasta el 0xF final.
+static int cff_real(const uint8_t **p, const uint8_t *fin, double *out) {
+    char buf[64];
+    int n = 0, listo = 0;
+    while (*p < fin && !listo) {
+        int byte = *(*p)++;
+        for (int k = 0; k < 2 && !listo; k++) {
+            int nib = k ? (byte & 15) : (byte >> 4);
+            if (nib <= 9) {
+                if (n < 63) buf[n++] = (char)('0' + nib);
+            } else if (nib == 0xa) {
+                if (n < 63) buf[n++] = '.';
+            } else if (nib == 0xb) {
+                if (n < 63) buf[n++] = 'E';
+            } else if (nib == 0xc) {
+                if (n < 62) {
+                    buf[n++] = 'E';
+                    buf[n++] = '-';
+                }
+            } else if (nib == 0xe) {
+                if (n < 63) buf[n++] = '-';
+            } else if (nib == 0xf) {
+                listo = 1;
+            }
+        }
+    }
+    buf[n] = 0;
+    double v = 0, frac = 0, escala = 1;
+    int i = 0, signo = 1, exp_signo = 1, exp = 0, visto_punto = 0;
+    if (buf[i] == '-') {
+        signo = -1;
+        i++;
+    }
+    for (; buf[i]; i++) {
+        if (buf[i] == '.') {
+            visto_punto = 1;
+            continue;
+        }
+        if (buf[i] == 'E') {
+            i++;
+            if (buf[i] == '-') {
+                exp_signo = -1;
+                i++;
+            }
+            for (; buf[i] >= '0' && buf[i] <= '9'; i++)
+                if (exp < 1000) exp = exp * 10 + (buf[i] - '0');
+            break;
+        }
+        if (buf[i] < '0' || buf[i] > '9') continue;
+        if (!visto_punto) v = v * 10 + (buf[i] - '0');
+        else {
+            escala *= 10;
+            frac = frac * 10 + (buf[i] - '0');
+        }
+    }
+    v = signo * (v + frac / escala);
+    while (exp-- > 0) v = exp_signo > 0 ? v * 10 : v / 10;
+    *out = v;
+    return listo;
+}
 
 static uint32_t cff_offset(const uint8_t *tabla, int tam, uint32_t k) {
     const uint8_t *p = tabla + (size_t)k * (size_t)tam;
@@ -881,6 +967,7 @@ static uint32_t cff_index(const uint8_t **p, const uint8_t *fin, const uint8_t *
             previo = v;
         }
         if (previo - 1 > (uint32_t)(fin - *p)) return 0;
+        *p += previo - 1;  // el INDEX siguiente empieza detrás de los objetos
     }
     return cuenta;
 }
@@ -897,6 +984,10 @@ static const uint8_t *cff_objeto(const uint8_t *datos, const uint8_t *offsets, i
     return datos + (a - 1);
 }
 
+static uint32_t cff_u32(double v) {
+    return (isfinite(v) && v >= 0.0 && v <= 4294967295.0) ? (uint32_t)v : 0u;
+}
+
 static void cff_dict(const uint8_t *p, const uint8_t *fin, CffDict *d) {
     double pila[48];
     int n = 0;
@@ -904,21 +995,24 @@ static void cff_dict(const uint8_t *p, const uint8_t *fin, CffDict *d) {
         int b = *p++;
         if (b <= 21) {
             switch (b) {
-                case 12:  // operador de dos bytes: todos se ignoran aquí
+                case 12:  // operador de dos bytes
                     if (p >= fin) return;
-                    p++;
+                    if (*p++ == 7 && n >= 1) d->fontmatrix = pila[0];  // FontMatrix
+                    break;
+                case 15:  // charset
+                    if (n >= 1) d->charset = cff_u32(pila[n - 1]);
                     break;
                 case 17:  // CharStrings
-                    if (n >= 1) d->charstrings = (uint32_t)pila[n - 1];
+                    if (n >= 1) d->charstrings = cff_u32(pila[n - 1]);
                     break;
                 case 18:  // Private [tamaño desplazamiento]
                     if (n >= 2) {
-                        d->privado_tam = (uint32_t)pila[n - 2];
-                        d->privado_off = (uint32_t)pila[n - 1];
+                        d->privado_tam = cff_u32(pila[n - 2]);
+                        d->privado_off = cff_u32(pila[n - 1]);
                     }
                     break;
                 case 19:  // Subrs (dentro del DICT privado)
-                    if (n >= 1) d->subrs_locales = (uint32_t)pila[n - 1];
+                    if (n >= 1) d->subrs_locales = cff_u32(pila[n - 1]);
                     break;
                 default:
                     break;
@@ -933,13 +1027,9 @@ static void cff_dict(const uint8_t *p, const uint8_t *fin, CffDict *d) {
             if (n < 48) pila[n++] = (double)(int32_t)u32(p);
             p += 4;
         } else if (b == 30) {
-            // número real: se descarta (solo aparece en valores que aquí no se usan)
-            int listo = 0;
-            while (p < fin && !listo) {
-                int byte = *p++;
-                if ((byte >> 4) == 15 || (byte & 15) == 15) listo = 1;
-            }
-            if (n < 48) pila[n++] = 0;
+            double v = 0;
+            (void)cff_real(&p, fin, &v);
+            if (n < 48) pila[n++] = v;
         } else if (b >= 32 && b <= 246) {
             if (n < 48) pila[n++] = b - 139;
         } else if (b >= 247 && b <= 250) {
@@ -969,7 +1059,7 @@ static int cff_prepara(Fuente *f, const TablaTTF *tabla) {
     int top_tam = 0;
     uint32_t ntop = cff_index(&p, fin, &top_datos, &top_off, &top_tam);
     if (ntop < 1 || !top_off) return -1;
-    (void)cff_index(&p, fin, &datos, &offs, &tam);  // String INDEX
+    f->cff.nstrings = cff_index(&p, fin, &f->cff.str_datos, &f->cff.str_off, &f->cff.str_tam);
     f->cff.ngsubrs = cff_index(&p, fin, &f->cff.gsubrs, &f->cff.gsubrs_off,
                               &f->cff.gsubrs_tam);  // Global Subr INDEX
 
@@ -998,6 +1088,153 @@ static int cff_prepara(Fuente *f, const TablaTTF *tabla) {
                 cff_index(&p, fin, &f->cff.subrs, &f->cff.subrs_off, &f->cff.subrs_tam);
         }
     }
+    if (f->upem <= 0) {
+        double fm = d.fontmatrix != 0 ? d.fontmatrix : 0.001;
+        if (fm < 0) fm = -fm;
+        f->upem = (isfinite(fm) && fm >= 1e-6 && fm <= 1.0) ? (int)(1.0 / fm + 0.5) : 1000;
+    }
+    (void)cff_charset_prepara(f, c, fin, d.charset);
+    return 0;
+}
+
+// CFF Standard Strings (SID 0..390). SID >= 391 sale del String INDEX.
+static const char *const cff_estandar[391] = {
+    ".notdef", "space", "exclam", "quotedbl", "numbersign", "dollar", "percent",
+    "ampersand", "quoteright", "parenleft", "parenright", "asterisk", "plus", "comma",
+    "hyphen", "period", "slash", "zero", "one", "two", "three", "four", "five", "six",
+    "seven", "eight", "nine", "colon", "semicolon", "less", "equal", "greater",
+    "question", "at", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "bracketleft",
+    "backslash", "bracketright", "asciicircum", "underscore", "quoteleft", "a", "b", "c",
+    "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t",
+    "u", "v", "w", "x", "y", "z", "braceleft", "bar", "braceright", "asciitilde",
+    "exclamdown", "cent", "sterling", "fraction", "yen", "florin", "section", "currency",
+    "quotesingle", "quotedblleft", "guillemotleft", "guilsinglleft", "guilsinglright",
+    "fi", "fl", "endash", "dagger", "daggerdbl", "periodcentered", "paragraph", "bullet",
+    "quotesinglbase", "quotedblbase", "quotedblright", "guillemotright", "ellipsis",
+    "perthousand", "questiondown", "grave", "acute", "circumflex", "tilde", "macron",
+    "breve", "dotaccent", "dieresis", "ring", "cedilla", "hungarumlaut", "ogonek",
+    "caron", "emdash", "AE", "ordfeminine", "Lslash", "Oslash", "OE", "ordmasculine",
+    "ae", "dotlessi", "lslash", "oslash", "oe", "germandbls", "onesuperior", "logicalnot",
+    "mu", "trademark", "Eth", "onehalf", "plusminus", "Thorn", "onequarter", "divide",
+    "brokenbar", "degree", "thorn", "threequarters", "twosuperior", "registered", "minus",
+    "eth", "multiply", "threesuperior", "copyright", "Aacute", "Acircumflex", "Adieresis",
+    "Agrave", "Aring", "Atilde", "Ccedilla", "Eacute", "Ecircumflex", "Edieresis",
+    "Egrave", "Iacute", "Icircumflex", "Idieresis", "Igrave", "Ntilde", "Oacute",
+    "Ocircumflex", "Odieresis", "Ograve", "Otilde", "Scaron", "Uacute", "Ucircumflex",
+    "Udieresis", "Ugrave", "Yacute", "Ydieresis", "Zcaron", "aacute", "acircumflex",
+    "adieresis", "agrave", "aring", "atilde", "ccedilla", "eacute", "ecircumflex",
+    "edieresis", "egrave", "iacute", "icircumflex", "idieresis", "igrave", "ntilde",
+    "oacute", "ocircumflex", "odieresis", "ograve", "otilde", "scaron", "uacute",
+    "ucircumflex", "udieresis", "ugrave", "yacute", "ydieresis", "zcaron", "exclamsmall",
+    "Hungarumlautsmall", "dollaroldstyle", "dollarsuperior", "ampersandsmall",
+    "Acutesmall", "parenleftsuperior", "parenrightsuperior", "twodotenleader",
+    "onedotenleader", "zerooldstyle", "oneoldstyle", "twooldstyle", "threeoldstyle",
+    "fouroldstyle", "fiveoldstyle", "sixoldstyle", "sevenoldstyle", "eightoldstyle",
+    "nineoldstyle", "commasuperior", "threequartersemdash", "periodsuperior",
+    "questionsmall", "asuperior", "bsuperior", "centsuperior", "dsuperior", "esuperior",
+    "isuperior", "lsuperior", "msuperior", "nsuperior", "osuperior", "rsuperior",
+    "ssuperior", "tsuperior", "ff", "ffi", "ffl", "parenleftinferior",
+    "parenrightinferior", "Circumflexsmall", "hyphensuperior", "Gravesmall", "Asmall",
+    "Bsmall", "Csmall", "Dsmall", "Esmall", "Fsmall", "Gsmall", "Hsmall", "Ismall",
+    "Jsmall", "Ksmall", "Lsmall", "Msmall", "Nsmall", "Osmall", "Psmall", "Qsmall",
+    "Rsmall", "Ssmall", "Tsmall", "Usmall", "Vsmall", "Wsmall", "Xsmall", "Ysmall",
+    "Zsmall", "colonmonetary", "onefitted", "rupiah", "Tildesmall", "exclamdownsmall",
+    "centoldstyle", "Lslashsmall", "Scaronsmall", "Zcaronsmall", "Dieresissmall",
+    "Brevesmall", "Caronsmall", "Dotaccentsmall", "Macronsmall", "figuredash",
+    "hypheninferior", "Ogoneksmall", "Ringsmall", "Cedillasmall", "questiondownsmall",
+    "oneeighth", "threeeighths", "fiveeighths", "seveneighths", "onethird", "twothirds",
+    "zerosuperior", "foursuperior", "fivesuperior", "sixsuperior", "sevensuperior",
+    "eightsuperior", "ninesuperior", "zeroinferior", "oneinferior", "twoinferior",
+    "threeinferior", "fourinferior", "fiveinferior", "sixinferior", "seveninferior",
+    "eightinferior", "nineinferior", "centinferior", "dollarinferior", "periodinferior",
+    "commainferior", "Agravesmall", "Aacutesmall", "Acircumflexsmall", "Atildesmall",
+    "Adieresissmall", "Aringsmall", "AEsmall", "Ccedillasmall", "Egravesmall",
+    "Eacutesmall", "Ecircumflexsmall", "Edieresissmall", "Igravesmall", "Iacutesmall",
+    "Icircumflexsmall", "Idieresissmall", "Ethsmall", "Ntildesmall", "Ogravesmall",
+    "Oacutesmall", "Ocircumflexsmall", "Otildesmall", "Odieresissmall", "OEsmall",
+    "Oslashsmall", "Ugravesmall", "Uacutesmall", "Ucircumflexsmall", "Udieresissmall",
+    "Yacutesmall", "Thornsmall", "Ydieresissmall", "001.000", "001.001", "001.002",
+    "001.003", "Black", "Bold", "Book", "Light", "Medium", "Regular", "Roman", "Semibold",
+};
+
+// Charsets predefinidos 1 (Expert) y 2 (ExpertSubset): SID por GID.
+static const uint16_t cff_expert[] = {
+    0,   1,   229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 13,  14,  15,  99,
+    239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27,  28,  249, 250, 251, 252,
+    253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110,
+    267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282,
+    283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298,
+    299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314,
+    315, 316, 317, 318, 158, 155, 163, 319, 320, 321, 322, 323, 324, 325, 326, 150,
+    164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340,
+    341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356,
+    357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372,
+    373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388,
+    389, 390,
+};
+static const uint16_t cff_expert_sub[] = {
+    0,   1,   231, 232, 235, 236, 237, 238, 13,  14,  15,  99,  239, 240, 241, 242,
+    243, 244, 245, 246, 247, 248, 27,  28,  249, 250, 251, 253, 254, 255, 256, 257,
+    258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 272,
+    300, 301, 302, 305, 314, 315, 158, 155, 163, 320, 321, 322, 323, 324, 325, 326,
+    150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339,
+    340, 341, 342, 343, 344, 345, 346,
+};
+
+static int cff_sid_igual(const Fuente *f, uint16_t sid, const char *nombre) {
+    if (!nombre) return 0;
+    if (sid <= 390) return strcmp(cff_estandar[sid], nombre) == 0;
+    uint32_t k = (uint32_t)sid - 391;
+    if (k >= f->cff.nstrings || !f->cff.str_off) return 0;
+    const uint8_t *fin;
+    const uint8_t *s = cff_objeto(f->cff.str_datos, f->cff.str_off, f->cff.str_tam, k, &fin);
+    size_t n = (size_t)(fin - s);
+    return strlen(nombre) == n && memcmp(s, nombre, n) == 0;
+}
+
+static int cff_charset_prepara(Fuente *f, const uint8_t *c, const uint8_t *fin, uint32_t offset) {
+    uint32_t n = f->cff.ncharstrings;
+    if (n == 0 || n > 65535) return -1;
+    free(f->cff.sid);
+    f->cff.sid = (uint16_t *)calloc(n, sizeof *f->cff.sid);
+    if (!f->cff.sid) return -1;
+    if (offset == 0) {  // ISOAdobe: SID = GID en los 229 primeros
+        for (uint32_t g = 0; g < n; g++) f->cff.sid[g] = g < 229 ? (uint16_t)g : 0;
+        return 0;
+    }
+    if (offset == 1 || offset == 2) {
+        const uint16_t *t = offset == 1 ? cff_expert : cff_expert_sub;
+        size_t nt = offset == 1 ? sizeof cff_expert / sizeof cff_expert[0]
+                                : sizeof cff_expert_sub / sizeof cff_expert_sub[0];
+        for (uint32_t g = 0; g < n; g++) f->cff.sid[g] = g < nt ? t[g] : 0;
+        return 0;
+    }
+    if ((size_t)offset >= (size_t)(fin - c)) return -1;
+    const uint8_t *p = c + offset;
+    int formato = *p++;
+    uint32_t gid = 1;
+    if (formato == 0) {
+        if ((size_t)(fin - p) < (size_t)(n - 1) * 2) return -1;
+        for (; gid < n; gid++, p += 2) f->cff.sid[gid] = u16(p);
+        return 0;
+    }
+    if (formato != 1 && formato != 2) return -1;
+    while (gid < n) {
+        if (fin - p < (formato == 1 ? 3 : 4)) return -1;
+        uint16_t primero = u16(p);
+        uint32_t nleft = formato == 1 ? p[2] : u16(p + 2);
+        p += formato == 1 ? 3 : 4;
+        for (uint32_t i = 0; i <= nleft && gid < n; i++, gid++)
+            f->cff.sid[gid] = (uint16_t)(primero + i);
+    }
+    return 0;
+}
+
+static int cff_gid_por_nombre(const Fuente *f, const char *nombre) {
+    if (!nombre || !f->cff.sid) return 0;
+    for (uint32_t g = 1; g < f->cff.ncharstrings; g++)
+        if (cff_sid_igual(f, f->cff.sid[g], nombre)) return (int)g;
     return 0;
 }
 
@@ -1357,6 +1594,707 @@ static int cff_contorno(Fuente *f, int gid, RutaGlifo *r) {
     t.f = f;
     t.r = r;
     return t2_ejecuta(&t, p, fin);
+}
+
+// ------------------------------------------------------------------ Type 1
+
+static int t1_blanco(int c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\0';
+}
+
+static int t1_hex(int c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
+}
+
+static int t1_hexval(int c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return c - 'a' + 10;
+}
+
+static void t1_descifra(uint8_t *p, size_t n, uint16_t r) {
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = p[i];
+        p[i] = (uint8_t)(c ^ (r >> 8));
+        r = (uint16_t)(((uint32_t)c + r) * 52845u + 22719u);
+    }
+}
+
+static const uint8_t *t1_busca(const uint8_t *p, const uint8_t *fin, const char *s) {
+    size_t n = strlen(s);
+    if (n == 0 || (size_t)(fin - p) < n) return NULL;
+    for (; p + n <= fin; p++)
+        if (memcmp(p, s, n) == 0) return p;
+    return NULL;
+}
+
+static const uint8_t *t1_salta(const uint8_t *p, const uint8_t *fin) {
+    while (p < fin && t1_blanco(*p)) p++;
+    return p;
+}
+
+static int t1_entero(const uint8_t **p, const uint8_t *fin, int *out) {
+    *p = t1_salta(*p, fin);
+    if (*p >= fin || **p < '0' || **p > '9') return -1;
+    int v = 0;
+    while (*p < fin && **p >= '0' && **p <= '9') {
+        if (v > 100000000) return -1;
+        v = v * 10 + (*(*p)++ - '0');
+    }
+    *out = v;
+    return 0;
+}
+
+// Ensambla un PFB (segmentos 0x80 0x01/0x02) o copia el FontFile tal cual.
+static uint8_t *t1_plano(const uint8_t *datos, size_t n, size_t *out_n) {
+    if (n >= 2 && datos[0] == 0x80 && (datos[1] == 1 || datos[1] == 2)) {
+        size_t total = 0, i = 0;
+        while (i + 2 <= n && datos[i] == 0x80) {
+            if (datos[i + 1] == 3) break;
+            if (datos[i + 1] != 1 && datos[i + 1] != 2) return NULL;
+            if (i + 6 > n) return NULL;
+            uint32_t largo = (uint32_t)datos[i + 2] | ((uint32_t)datos[i + 3] << 8) |
+                             ((uint32_t)datos[i + 4] << 16) | ((uint32_t)datos[i + 5] << 24);
+            if (largo > n - i - 6) return NULL;
+            if (total > SIZE_MAX - largo) return NULL;
+            total += largo;
+            i += 6 + largo;
+        }
+        uint8_t *plano = (uint8_t *)malloc(total + 1);
+        if (!plano) return NULL;
+        size_t o = 0;
+        i = 0;
+        while (i + 2 <= n && datos[i] == 0x80) {
+            if (datos[i + 1] == 3) break;
+            uint32_t largo = (uint32_t)datos[i + 2] | ((uint32_t)datos[i + 3] << 8) |
+                             ((uint32_t)datos[i + 4] << 16) | ((uint32_t)datos[i + 5] << 24);
+            memcpy(plano + o, datos + i + 6, largo);
+            o += largo;
+            i += 6 + largo;
+        }
+        plano[total] = 0;
+        *out_n = total;
+        return plano;
+    }
+    uint8_t *plano = (uint8_t *)malloc(n + 1);
+    if (!plano) return NULL;
+    memcpy(plano, datos, n);
+    plano[n] = 0;
+    *out_n = n;
+    return plano;
+}
+
+static double t1_numero(const uint8_t *p, const uint8_t *fin, const uint8_t **sig) {
+    p = t1_salta(p, fin);
+    int signo = 1;
+    if (p < fin && (*p == '+' || *p == '-')) {
+        if (*p == '-') signo = -1;
+        p++;
+    }
+    double v = 0, escala = 1;
+    int visto = 0, punto = 0;
+    while (p < fin) {
+        if (*p == '.' && !punto) {
+            punto = 1;
+            p++;
+            continue;
+        }
+        if (*p < '0' || *p > '9') break;
+        visto = 1;
+        if (!punto) v = v * 10 + (*p - '0');
+        else {
+            escala *= 10;
+            v += (*p - '0') / escala;
+        }
+        p++;
+    }
+    if (p < fin && (*p == 'e' || *p == 'E')) {
+        p++;
+        int es = 1, exp = 0;
+        if (p < fin && (*p == '+' || *p == '-')) {
+            if (*p == '-') es = -1;
+            p++;
+        }
+        while (p < fin && *p >= '0' && *p <= '9') {
+            if (exp < 1000) exp = exp * 10 + (*p - '0');
+            p++;
+        }
+        while (exp-- > 0) v = es > 0 ? v * 10 : v / 10;
+    }
+    if (sig) *sig = p;
+    return visto ? signo * v : 0;
+}
+
+static double t1_fontmatrix(const uint8_t *p, const uint8_t *fin) {
+    const uint8_t *m = t1_busca(p, fin, "/FontMatrix");
+    if (!m) return 0.001;
+    m += 11;
+    m = t1_salta(m, fin);
+    if (m < fin && *m == '[') m++;
+    const uint8_t *sig = m;
+    double v = t1_numero(m, fin, &sig);
+    if (sig == m || !(v != 0) || !isfinite(v)) return 0.001;
+    return v;
+}
+
+static int t1_rd(const uint8_t **p, const uint8_t *fin) {
+    *p = t1_salta(*p, fin);
+    if (fin - *p >= 2 && (*p)[0] == 'R' && (*p)[1] == 'D' &&
+        (fin - *p == 2 || t1_blanco((*p)[2]) || (*p)[2] == '-')) {
+        *p += 2;
+    } else if (fin - *p >= 2 && (*p)[0] == '-' && (*p)[1] == '|') {
+        *p += 2;
+    } else {
+        return -1;
+    }
+    if (*p < fin && t1_blanco(**p)) (*p)++;  // un blanco tras RD / -|
+    return 0;
+}
+
+static int t1_nombre(const uint8_t **p, const uint8_t *fin, const char **nombre, size_t *nn) {
+    *p = t1_salta(*p, fin);
+    if (*p >= fin || **p != '/') return -1;
+    (*p)++;
+    const uint8_t *ini = *p;
+    while (*p < fin && !t1_blanco(**p) && **p != '/' && **p != '[' && **p != ']' &&
+           **p != '{' && **p != '}')
+        (*p)++;
+    if (*p == ini) return -1;
+    *nombre = (const char *)ini;
+    *nn = (size_t)(*p - ini);
+    return 0;
+}
+
+static int t1_parse_subrs(Fuente *f, uint8_t *p, const uint8_t *fin, int leniv) {
+    uint8_t *s = (uint8_t *)t1_busca(p, fin, "/Subrs");
+    if (!s) return 0;
+    s += 6;
+    int n = 0;
+    const uint8_t *cs = s;
+    if (t1_entero(&cs, fin, &n) != 0 || n < 0 || n > 65535) return 0;
+    s = p + (cs - p);
+    if (n == 0) return 0;
+    f->t1.subrs = (const uint8_t **)calloc((size_t)n, sizeof *f->t1.subrs);
+    f->t1.subrs_n = (size_t *)calloc((size_t)n, sizeof *f->t1.subrs_n);
+    if (!f->t1.subrs || !f->t1.subrs_n) return -1;
+    f->t1.nsubrs = n;
+    for (;;) {
+        s = (uint8_t *)t1_salta(s, fin);
+        if (s >= fin) break;
+        if (fin - s >= 3 && memcmp(s, "end", 3) == 0 && (fin - s == 3 || t1_blanco(s[3]))) break;
+        if (fin - s >= 12 && memcmp(s, "/CharStrings", 12) == 0) break;
+        if (fin - s >= 3 && memcmp(s, "dup", 3) == 0 && (fin - s == 3 || t1_blanco(s[3]))) {
+            s += 3;
+            int idx = 0, largo = 0;
+            cs = s;
+            if (t1_entero(&cs, fin, &idx) != 0 || t1_entero(&cs, fin, &largo) != 0) break;
+            if (t1_rd(&cs, fin) != 0) break;
+            s = p + (cs - p);
+            if (largo < 0 || (size_t)largo > (size_t)(fin - s)) return -1;
+            if (idx >= 0 && idx < n) {
+                t1_descifra(s, (size_t)largo, 4330);
+                int skip = leniv;
+                if (skip > largo) skip = largo;
+                f->t1.subrs[idx] = s + skip;
+                f->t1.subrs_n[idx] = (size_t)(largo - skip);
+            }
+            s += largo;
+            continue;
+        }
+        s++;
+    }
+    return 0;
+}
+
+static int t1_parse_chars(Fuente *f, uint8_t *p, const uint8_t *fin, int leniv) {
+    uint8_t *s = (uint8_t *)t1_busca(p, fin, "/CharStrings");
+    if (!s) return -1;
+    s += 12;
+    int n = 0;
+    const uint8_t *cs = s;
+    if (t1_entero(&cs, fin, &n) != 0 || n <= 0 || n > 65535) return -1;
+    s = p + (cs - p);
+    f->t1.glifos = (T1Glifo *)calloc((size_t)n + 1, sizeof *f->t1.glifos);
+    if (!f->t1.glifos) return -1;
+    int usados = 0, notdef = -1;
+    T1Glifo *tmp = (T1Glifo *)calloc((size_t)n, sizeof *tmp);
+    if (!tmp) return -1;
+    for (;;) {
+        const uint8_t *q = t1_salta(s, fin);
+        s = (uint8_t *)q;
+        if (s >= fin) break;
+        if (fin - s >= 3 && memcmp(s, "end", 3) == 0 && (fin - s == 3 || t1_blanco(s[3]))) break;
+        const char *nombre = NULL;
+        size_t nn = 0;
+        cs = s;
+        if (t1_nombre(&cs, fin, &nombre, &nn) != 0) {
+            s++;
+            continue;
+        }
+        s = p + (cs - p);
+        int largo = 0;
+        cs = s;
+        if (t1_entero(&cs, fin, &largo) != 0) {
+            s++;
+            continue;
+        }
+        if (t1_rd(&cs, fin) != 0) {
+            s++;
+            continue;
+        }
+        s = p + (cs - p);
+        if (largo < 0 || (size_t)largo > (size_t)(fin - s)) {
+            free(tmp);
+            return -1;
+        }
+        t1_descifra(s, (size_t)largo, 4330);
+        int skip = leniv;
+        if (skip > largo) skip = largo;
+        if (usados < n) {
+            tmp[usados].nombre = nombre;
+            tmp[usados].nombre_n = nn;
+            tmp[usados].cs = s + skip;
+            tmp[usados].cs_n = (size_t)(largo - skip);
+            if (nn == 7 && memcmp(nombre, ".notdef", 7) == 0) notdef = usados;
+            usados++;
+        }
+        s += largo;
+    }
+    // GID 0 queda para .notdef (vacío si no está); el resto empieza en GID 1.
+    if (notdef >= 0) f->t1.glifos[0] = tmp[notdef];
+    int g = 1;
+    for (int i = 0; i < usados; i++)
+        if (i != notdef && g <= n) f->t1.glifos[g++] = tmp[i];
+    f->t1.nglifos = g;
+    f->num_glifos = g;
+    free(tmp);
+    return usados > 0 ? 0 : -1;
+}
+
+static int t1_prepara(Fuente *f, const uint8_t *datos, size_t n) {
+    size_t plano_n = 0;
+    uint8_t *plano = t1_plano(datos, n, &plano_n);
+    if (!plano) return -1;
+    f->t1.fontmatrix = t1_fontmatrix(plano, plano + plano_n);
+    double fm = f->t1.fontmatrix < 0 ? -f->t1.fontmatrix : f->t1.fontmatrix;
+    f->upem = (isfinite(fm) && fm >= 1e-6 && fm <= 1.0) ? (int)(1.0 / fm + 0.5) : 1000;
+
+    const uint8_t *fin_plano = plano + plano_n;
+    const uint8_t *eexec = t1_busca(plano, fin_plano, "eexec");
+    if (!eexec) {
+        free(plano);
+        return -1;
+    }
+    eexec += 5;
+    const uint8_t *h = t1_salta(eexec, fin_plano);
+    size_t resto_h = (size_t)(fin_plano - h);
+    int hex = resto_h >= 4 && t1_hex(h[0]) && t1_hex(h[1]) && t1_hex(h[2]) && t1_hex(h[3]);
+    if (hex) {
+        eexec = h;
+    } else if (eexec < fin_plano && *eexec == '\r') {
+        eexec++;
+        if (eexec < fin_plano && *eexec == '\n') eexec++;
+    } else if (eexec < fin_plano && (*eexec == '\n' || t1_blanco(*eexec))) {
+        eexec++;
+    }
+    size_t resto = (size_t)(fin_plano - eexec);
+    uint8_t *bin = NULL;
+    size_t bin_n = 0;
+    if (hex) {
+        bin = (uint8_t *)malloc(resto / 2 + 1);
+        if (!bin) {
+            free(plano);
+            return -1;
+        }
+        int hi = -1;
+        for (size_t i = 0; i < resto; i++) {
+            if (!t1_hex(eexec[i])) {
+                if (t1_blanco(eexec[i])) continue;
+                break;
+            }
+            int v = t1_hexval(eexec[i]);
+            if (hi < 0) hi = v;
+            else {
+                bin[bin_n++] = (uint8_t)((hi << 4) | v);
+                hi = -1;
+            }
+        }
+    } else {
+        bin = (uint8_t *)malloc(resto ? resto : 1);
+        if (!bin) {
+            free(plano);
+            return -1;
+        }
+        memcpy(bin, eexec, resto);
+        bin_n = resto;
+    }
+    free(plano);
+    t1_descifra(bin, bin_n, 55665);
+    if (bin_n < 4) {
+        free(bin);
+        return -1;
+    }
+    f->t1.mem = bin;
+    uint8_t *priv = bin + 4;
+    size_t priv_n = bin_n - 4;
+    int leniv = 4;
+    const uint8_t *liv = t1_busca(priv, priv + priv_n, "/lenIV");
+    if (liv) {
+        const uint8_t *q = liv + 6;
+        int v = 0;
+        if (t1_entero(&q, priv + priv_n, &v) == 0 && v >= 0 && v <= 16) leniv = v;
+    }
+    if (t1_parse_subrs(f, priv, priv + priv_n, leniv) != 0) return -1;
+    return t1_parse_chars(f, priv, priv + priv_n, leniv);
+}
+
+// StandardEncoding: códigos 0..255 -> nombre, para seac.
+static const char *const t1_standard[256] = {
+    [32] = "space", [33] = "exclam", [34] = "quotedbl", [35] = "numbersign",
+    [36] = "dollar", [37] = "percent", [38] = "ampersand", [39] = "quoteright",
+    [40] = "parenleft", [41] = "parenright", [42] = "asterisk", [43] = "plus",
+    [44] = "comma", [45] = "hyphen", [46] = "period", [47] = "slash",
+    [48] = "zero", [49] = "one", [50] = "two", [51] = "three", [52] = "four",
+    [53] = "five", [54] = "six", [55] = "seven", [56] = "eight", [57] = "nine",
+    [58] = "colon", [59] = "semicolon", [60] = "less", [61] = "equal",
+    [62] = "greater", [63] = "question", [64] = "at",
+    [65] = "A", [66] = "B", [67] = "C", [68] = "D", [69] = "E", [70] = "F",
+    [71] = "G", [72] = "H", [73] = "I", [74] = "J", [75] = "K", [76] = "L",
+    [77] = "M", [78] = "N", [79] = "O", [80] = "P", [81] = "Q", [82] = "R",
+    [83] = "S", [84] = "T", [85] = "U", [86] = "V", [87] = "W", [88] = "X",
+    [89] = "Y", [90] = "Z", [91] = "bracketleft", [92] = "backslash",
+    [93] = "bracketright", [94] = "asciicircum", [95] = "underscore", [96] = "quoteleft",
+    [97] = "a", [98] = "b", [99] = "c", [100] = "d", [101] = "e", [102] = "f",
+    [103] = "g", [104] = "h", [105] = "i", [106] = "j", [107] = "k", [108] = "l",
+    [109] = "m", [110] = "n", [111] = "o", [112] = "p", [113] = "q", [114] = "r",
+    [115] = "s", [116] = "t", [117] = "u", [118] = "v", [119] = "w", [120] = "x",
+    [121] = "y", [122] = "z", [123] = "braceleft", [124] = "bar", [125] = "braceright",
+    [126] = "asciitilde",
+    [161] = "exclamdown", [162] = "cent", [163] = "sterling", [164] = "fraction",
+    [165] = "yen", [166] = "florin", [167] = "section", [168] = "currency",
+    [169] = "quotesingle", [170] = "quotedblleft", [171] = "guillemotleft",
+    [172] = "guilsinglleft", [173] = "guilsinglright", [174] = "fi", [175] = "fl",
+    [177] = "endash", [178] = "dagger", [179] = "daggerdbl", [180] = "periodcentered",
+    [182] = "paragraph", [183] = "bullet", [184] = "quotesinglbase",
+    [185] = "quotedblbase", [186] = "quotedblright", [187] = "guillemotright",
+    [188] = "ellipsis", [189] = "perthousand", [191] = "questiondown",
+    [193] = "grave", [194] = "acute", [195] = "circumflex", [196] = "tilde",
+    [197] = "macron", [198] = "breve", [199] = "dotaccent", [200] = "dieresis",
+    [202] = "ring", [203] = "cedilla", [205] = "hungarumlaut", [206] = "ogonek",
+    [207] = "caron", [208] = "emdash", [225] = "AE", [227] = "ordfeminine",
+    [232] = "Lslash", [233] = "Oslash", [234] = "OE", [235] = "ordmasculine",
+    [241] = "ae", [245] = "dotlessi", [248] = "lslash", [249] = "oslash",
+    [250] = "oe", [251] = "germandbls",
+};
+
+typedef struct {
+    Fuente *f;
+    RutaGlifo *r;
+    double pila[48];
+    int n;
+    double ps[8];
+    int nps;
+    Punto actual, inicio;
+    int abierto;
+    int prof;
+    long operaciones;
+    Punto flex[8];
+    int nflex;
+} T1E;
+
+static int t1_gid_nombre(const Fuente *f, const char *nombre, size_t nn) {
+    if (!nombre) return -1;
+    if (nn == 0) nn = strlen(nombre);
+    for (int g = 0; g < f->t1.nglifos; g++)
+        if (f->t1.glifos[g].nombre_n == nn && memcmp(f->t1.glifos[g].nombre, nombre, nn) == 0)
+            return g;
+    return -1;
+}
+
+static int t1_linea(T1E *t, double dx, double dy) {
+    t->actual.x += dx;
+    t->actual.y += dy;
+    return glifo_linea(t->r, t->actual);
+}
+
+static int t1_curva(T1E *t, double dx1, double dy1, double dx2, double dy2, double dx3,
+                    double dy3) {
+    Punto c1 = {t->actual.x + dx1, t->actual.y + dy1};
+    Punto c2 = {c1.x + dx2, c1.y + dy2};
+    Punto p = {c2.x + dx3, c2.y + dy3};
+    if (glifo_curva(t->r, c1, c2, p) != 0) return -1;
+    t->actual = p;
+    return 0;
+}
+
+static int t1_mover(T1E *t) {
+    if (t->abierto) {
+        if (glifo_cerrar(t->r) != 0) return -1;
+        t->abierto = 0;
+    }
+    t->inicio = t->actual;
+    t->abierto = 1;
+    return glifo_mover(t->r, t->actual);
+}
+
+static int t1_cerrar(T1E *t) {
+    if (!t->abierto) return 0;
+    t->abierto = 0;
+    t->actual = t->inicio;
+    return glifo_cerrar(t->r);
+}
+
+static int t1_ejecuta(T1E *t, const uint8_t *p, const uint8_t *fin);
+
+static int t1_seac(T1E *t, int bchar, int achar, double adx, double ady) {
+    if (t->prof >= 4) return -1;
+    if (bchar < 0 || bchar > 255 || achar < 0 || achar > 255) return 0;
+    const char *nb = t1_standard[bchar], *na = t1_standard[achar];
+    int gb = t1_gid_nombre(t->f, nb, 0), ga = t1_gid_nombre(t->f, na, 0);
+    if (gb < 0 || ga < 0) return 0;
+    t->prof++;
+    int res = t1_ejecuta(t, t->f->t1.glifos[gb].cs,
+                         t->f->t1.glifos[gb].cs + t->f->t1.glifos[gb].cs_n);
+    if (res == 0) {
+        Punto guarda = t->actual;
+        t->actual.x = adx;
+        t->actual.y = ady;
+        res = t1_ejecuta(t, t->f->t1.glifos[ga].cs,
+                         t->f->t1.glifos[ga].cs + t->f->t1.glifos[ga].cs_n);
+        t->actual = guarda;
+    }
+    t->prof--;
+    return res;
+}
+
+static int t1_flex_cierra(T1E *t) {
+    if (t->nflex < 7) {
+        t->nflex = 0;
+        return 0;
+    }
+    // 7 puntos: dos cúbicas p0-p1-p2-p3 y p3-p4-p5-p6. othersubr 2 guarda el
+    // punto actual; el primero suele ser el de partida.
+    Punto *p = t->flex;
+    t->actual = p[0];
+    if (t1_curva(t, p[1].x - p[0].x, p[1].y - p[0].y, p[2].x - p[1].x, p[2].y - p[1].y,
+                 p[3].x - p[2].x, p[3].y - p[2].y) != 0)
+        return -1;
+    if (t1_curva(t, p[4].x - p[3].x, p[4].y - p[3].y, p[5].x - p[4].x, p[5].y - p[4].y,
+                 p[6].x - p[5].x, p[6].y - p[5].y) != 0)
+        return -1;
+    t->nflex = 0;
+    return 0;
+}
+
+static int t1_a_int(double v) {
+    return (isfinite(v) && v >= -1e9 && v <= 1e9) ? (int)v : -1;
+}
+
+static int t1_ejecuta(T1E *t, const uint8_t *p, const uint8_t *fin) {
+    if (!p) return 0;
+    while (p < fin) {
+        if (++t->operaciones > T2_OPERACIONES_MAX) return -1;
+        int b = *p++;
+        if (b >= 32) {
+            double v;
+            if (b <= 246) {
+                v = b - 139;
+            } else if (b <= 250) {
+                if (p >= fin) return -1;
+                v = (b - 247) * 256 + *p + 108;
+                p++;
+            } else if (b <= 254) {
+                if (p >= fin) return -1;
+                v = -(b - 251) * 256 - *p - 108;
+                p++;
+            } else {
+                if (fin - p < 4) return -1;
+                v = (double)(int32_t)u32(p);
+                p += 4;
+            }
+            if (t->n < 48) t->pila[t->n++] = v;
+            continue;
+        }
+        switch (b) {
+            case 1:  // hstem
+            case 3:  // vstem
+                t->n = 0;
+                break;
+            case 4:  // vmoveto
+                if (t->n >= 1) t->actual.y += t->pila[t->n - 1];
+                t->n = 0;
+                if (t1_mover(t) != 0) return -1;
+                break;
+            case 5:  // rlineto
+                if (t->n >= 2 && t1_linea(t, t->pila[t->n - 2], t->pila[t->n - 1]) != 0)
+                    return -1;
+                t->n = 0;
+                break;
+            case 6:  // hlineto
+                if (t->n >= 1 && t1_linea(t, t->pila[t->n - 1], 0) != 0) return -1;
+                t->n = 0;
+                break;
+            case 7:  // vlineto
+                if (t->n >= 1 && t1_linea(t, 0, t->pila[t->n - 1]) != 0) return -1;
+                t->n = 0;
+                break;
+            case 8:  // rrcurveto
+                if (t->n >= 6 &&
+                    t1_curva(t, t->pila[0], t->pila[1], t->pila[2], t->pila[3], t->pila[4],
+                             t->pila[5]) != 0)
+                    return -1;
+                t->n = 0;
+                break;
+            case 9:  // closepath
+                if (t1_cerrar(t) != 0) return -1;
+                t->n = 0;
+                break;
+            case 10: {  // callsubr
+                if (t->n <= 0) break;
+                int idx = t1_a_int(t->pila[--t->n]);
+                if (idx < 0 || idx >= t->f->t1.nsubrs || !t->f->t1.subrs ||
+                    !t->f->t1.subrs[idx])
+                    break;
+                if (t->prof >= 10) return -1;
+                t->prof++;
+                int res = t1_ejecuta(t, t->f->t1.subrs[idx],
+                                     t->f->t1.subrs[idx] + t->f->t1.subrs_n[idx]);
+                t->prof--;
+                if (res != 0) return -1;
+                break;
+            }
+            case 11:  // return
+                return 0;
+            case 13:  // hsbw
+                if (t->n >= 2) {
+                    t->actual.x = t->pila[t->n - 2];
+                    t->actual.y = 0;
+                }
+                t->n = 0;
+                break;
+            case 14:  // endchar
+                if (t1_cerrar(t) != 0) return -1;
+                return 0;
+            case 21:  // rmoveto
+                if (t->n >= 2) {
+                    t->actual.x += t->pila[t->n - 2];
+                    t->actual.y += t->pila[t->n - 1];
+                }
+                t->n = 0;
+                if (t1_mover(t) != 0) return -1;
+                break;
+            case 22:  // hmoveto
+                if (t->n >= 1) t->actual.x += t->pila[t->n - 1];
+                t->n = 0;
+                if (t1_mover(t) != 0) return -1;
+                break;
+            case 30:  // vhcurveto
+                if (t->n >= 4 &&
+                    t1_curva(t, 0, t->pila[0], t->pila[1], t->pila[2], t->pila[3],
+                             t->n >= 5 ? t->pila[4] : 0) != 0)
+                    return -1;
+                t->n = 0;
+                break;
+            case 31:  // hvcurveto
+                if (t->n >= 4 &&
+                    t1_curva(t, t->pila[0], 0, t->pila[1], t->pila[2],
+                             t->n >= 5 ? t->pila[4] : 0, t->pila[3]) != 0)
+                    return -1;
+                t->n = 0;
+                break;
+            case 12: {  // escape
+                if (p >= fin) return -1;
+                int b2 = *p++;
+                switch (b2) {
+                    case 0:  // dotsection
+                    case 1:  // vstem3
+                    case 2:  // hstem3
+                        t->n = 0;
+                        break;
+                    case 6:  // seac
+                        if (t->n >= 5) {
+                            int res = t1_seac(t, t1_a_int(t->pila[t->n - 2]),
+                                              t1_a_int(t->pila[t->n - 1]), t->pila[t->n - 4],
+                                              t->pila[t->n - 3]);
+                            t->n = 0;
+                            if (res != 0) return -1;
+                            return 0;
+                        }
+                        t->n = 0;
+                        break;
+                    case 7:  // sbw
+                        if (t->n >= 4) {
+                            t->actual.x = t->pila[t->n - 4];
+                            t->actual.y = t->pila[t->n - 3];
+                        }
+                        t->n = 0;
+                        break;
+                    case 12:  // div
+                        if (t->n >= 2) {
+                            double d = t->pila[t->n - 1];
+                            t->pila[t->n - 2] = d != 0 ? t->pila[t->n - 2] / d : 0;
+                            t->n--;
+                        }
+                        break;
+                    case 16: {  // callothersubr
+                        if (t->n < 2) {
+                            t->n = 0;
+                            break;
+                        }
+                        int subr = t1_a_int(t->pila[--t->n]);
+                        int nargs = t1_a_int(t->pila[--t->n]);
+                        if (nargs < 0) nargs = 0;
+                        if (nargs > t->n) nargs = t->n;
+                        double args[8];
+                        int na = nargs < 8 ? nargs : 8;
+                        for (int i = 0; i < na; i++) args[i] = t->pila[t->n - nargs + i];
+                        t->n -= nargs;
+                        if (subr == 1) {
+                            t->nflex = 0;
+                        } else if (subr == 2) {
+                            if (t->nflex < 8) t->flex[t->nflex++] = t->actual;
+                        } else if (subr == 0) {
+                            if (t1_flex_cierra(t) != 0) return -1;
+                            if (t->nps < 8) t->ps[t->nps++] = t->actual.x;
+                            if (t->nps < 8) t->ps[t->nps++] = t->actual.y;
+                        } else if (subr == 3) {
+                            if (t->nps < 8) t->ps[t->nps++] = 3;
+                        } else {
+                            for (int i = 0; i < na && t->nps < 8; i++) t->ps[t->nps++] = args[i];
+                        }
+                        break;
+                    }
+                    case 17:  // pop
+                        if (t->nps > 0 && t->n < 48) t->pila[t->n++] = t->ps[--t->nps];
+                        break;
+                    case 33:  // setcurrentpoint
+                        if (t->n >= 2) {
+                            t->actual.x = t->pila[t->n - 2];
+                            t->actual.y = t->pila[t->n - 1];
+                        }
+                        t->n = 0;
+                        break;
+                    default:
+                        t->n = 0;
+                        break;
+                }
+                break;
+            }
+            default:
+                t->n = 0;
+                break;
+        }
+    }
+    return 0;
+}
+
+static int t1_contorno(Fuente *f, int gid, RutaGlifo *r) {
+    if (gid < 0 || gid >= f->t1.nglifos) return 0;
+    T1E t;
+    memset(&t, 0, sizeof t);
+    t.f = f;
+    t.r = r;
+    return t1_ejecuta(&t, f->t1.glifos[gid].cs, f->t1.glifos[gid].cs + f->t1.glifos[gid].cs_n);
 }
 
 // ------------------------------------------------------------------ 14 estándar
@@ -1908,6 +2846,40 @@ Fuente *fuente_ttf(const uint8_t *datos, size_t n) {
     return f;
 }
 
+Fuente *fuente_cff(const uint8_t *datos, size_t n) {
+    if (!datos || n < 4 || n > UINT32_MAX) return NULL;
+    Fuente *f = (Fuente *)calloc(1, sizeof *f);
+    if (!f) return NULL;
+    f->datos = datos;
+    f->n = n;
+    f->tipo = TIPO_CFF;
+    TablaTTF t = {0, 0, (uint32_t)n};
+    if (cff_prepara(f, &t) != 0) {
+        fuente_libre(f);
+        return NULL;
+    }
+    f->num_glifos = (int)f->cff.ncharstrings;
+    if (f->num_glifos <= 0) {
+        fuente_libre(f);
+        return NULL;
+    }
+    return f;
+}
+
+Fuente *fuente_type1(const uint8_t *datos, size_t n) {
+    if (!datos || n < 8) return NULL;
+    Fuente *f = (Fuente *)calloc(1, sizeof *f);
+    if (!f) return NULL;
+    f->datos = datos;
+    f->n = n;
+    f->tipo = TIPO_TYPE1;
+    if (t1_prepara(f, datos, n) != 0) {
+        fuente_libre(f);
+        return NULL;
+    }
+    return f;
+}
+
 Fuente *fuente_estandar14(const char *nombre_base) {
     Fuente *f = (Fuente *)calloc(1, sizeof *f);
     if (!f) return NULL;
@@ -1935,6 +2907,11 @@ void fuente_libre(Fuente *f) {
     free(f->ttf_puntos);
     free(f->ttf_curva);
     for (int k = 0; k < CACHE_ENTRADAS; k++) glifo_libre(&f->cache[k].ruta);
+    free(f->cff.sid);
+    free(f->t1.glifos);
+    free(f->t1.subrs);
+    free(f->t1.subrs_n);
+    free(f->t1.mem);
     free(f);
 }
 
@@ -2028,6 +3005,66 @@ int fuente_glifo(Fuente *f, int unicode, RutaGlifo *salida, Rect *caja) {
     if (!f || !salida) return 0;
     glifo_inicia(salida);
     return glifo_carga(f, unicode, salida, caja);
+}
+
+static void glifo_normaliza(RutaGlifo *salida, int upem) {
+    if (upem <= 0) return;
+    double e = 1.0 / upem;
+    for (size_t k = 0; k < salida->n; k++) {
+        GlifoSegmento *s = &salida->segmentos[k];
+        s->destino.x *= e;
+        s->destino.y *= e;
+        s->c1.x *= e;
+        s->c1.y *= e;
+        s->c2.x *= e;
+        s->c2.y *= e;
+    }
+}
+
+int fuente_glifo_gid(Fuente *f, int gid, RutaGlifo *salida, Rect *caja) {
+    if (!f || !salida) return 0;
+    glifo_inicia(salida);
+    if (caja) *caja = rect_vacio();
+    if (gid < 1 || gid >= f->num_glifos) return 0;
+    int res;
+    if (f->tipo == TIPO_TTF && f->glyf) {
+        int componentes = GLIFO_COMPONENTES_MAX;
+        res = ttf_contorno(f, gid, salida, 0, &componentes);
+    } else if (f->tipo == TIPO_TYPE1) {
+        res = t1_contorno(f, gid, salida);
+    } else if (f->tipo == TIPO_CFF || (f->tipo == TIPO_TTF && f->cff.ncharstrings > 0)) {
+        res = cff_contorno(f, gid, salida);
+    } else {
+        return 0;
+    }
+    if (res != 0) return -1;
+    glifo_normaliza(salida, f->upem);
+    if (caja) *caja = glifo_caja(salida);
+    return salida->n > 0 ? 1 : 0;
+}
+
+double fuente_avance_gid(Fuente *f, int gid) {
+    if (!f) return 0;
+    if (f->tipo == TIPO_TTF && f->hmtx && f->upem > 0)
+        return (double)ttf_avance_gid(f, gid) / (double)f->upem;
+    (void)gid;
+    return 1.0;
+}
+
+int fuente_glifo_nombre(Fuente *f, const char *nombre, RutaGlifo *salida, Rect *caja) {
+    if (!f || !nombre) return 0;
+    int gid = 0;
+    if (f->tipo == TIPO_TYPE1) {
+        gid = t1_gid_nombre(f, nombre, 0);
+        if (gid < 1) {
+            if (salida) glifo_inicia(salida);
+            if (caja) *caja = rect_vacio();
+            return 0;
+        }
+    } else {
+        gid = cff_gid_por_nombre(f, nombre);
+    }
+    return fuente_glifo_gid(f, gid, salida, caja);
 }
 
 int fuente_glifo_tam(Fuente *f, int unicode, double tam, RutaGlifo *salida, Rect *caja) {
