@@ -85,7 +85,7 @@ ONLYOFFICE_VERSION = '10.0.0.169'
 DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
 
 # Centollo PDF incluye su propio adaptador de la arena.
-CENTOLLO_COMMIT = '4ab68df3f9c79248d170722a3a1c370414f9f7d0'
+CENTOLLO_COMMIT = 'd673edfc3b9372a8e49f0c57dc62d1b9d3f14b66'
 # Commit de Teseo que se compila (ver compilar); su binario `teseo` ya es el adaptador.
 TESEO_COMMIT = '5c33a95de3d83189ee3aaddc0790616d2f3944e4'
 # Etiqueta de tinta que se compila (ver compilar).
@@ -142,7 +142,7 @@ LECTORES = {
     'darkline': 'su motor, hayro, en Rust',
     'onlyoffice': 'Desktop Editors y Docs',
     'galgo': 'motor propio en Rust, sin dependencias',
-    'centollo': 'Rust con Hayro y Vello CPU modificados',
+    'centollo': 'motor propio en Rust, rasterizado en CPU',
     'tinta': 'visor minimalista en Rust, sobre MuPDF',
     'teseo': 'motor propio en Rust, sin dependencias',
     'gopdf': 'motor propio en Go puro, sin cgo',
@@ -747,7 +747,7 @@ TEXTO_LECTORES = """\
 - **[Darkline](https://github.com/anomalyco/darkline)**: lector en Rust de Anomaly, de código abierto (MIT o Apache-2.0). Se mide su motor, el crate `reader-core` (hayro, de Linebender, con sus parches, dibujando en CPU con vello_cpu), compilado desde su repositorio en el commit fijado en `medir/arena.py` y con el adaptador como ejemplo del crate. Dibuja cada página entera como su orden `darkline render`, con los hilos del rasterizador (8 como mucho). Su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad.
 - **[ONLYOFFICE](https://github.com/ONLYOFFICE/core)**: su motor de PDF (`PdfFile`, que lee el PDF con un Xpdf modificado y dibuja con su propio rasterizador, sobre AGG), el de las aplicaciones de escritorio y, compilado a WebAssembly, el del visor de ONLYOFFICE Docs. Se usan las librerías oficiales de ONLYOFFICE Desktop Editors 10.0.0 para Mac, con las cabeceras de su repositorio en la misma compilación. Dibuja cada página entera como su visor (`ConvertToPixels`); las fuentes del sistema se cargan antes de abrir el documento.
 - **[Galgo](https://github.com/s-counago/galgo)**: motor propio en Rust, sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`. Descomprime cada flujo Deflate con todos los núcleos a la vez y dibuja por área cubierta, también con todos los núcleos.
-- **[Centollo PDF](https://github.com/kudedev/centollo-pdf)** es un lector en Rust (MIT) con versiones modificadas de Hayro y Vello CPU (MIT o Apache-2.0) y scan-inflate (Apache-2.0). Dibuja en CPU con hasta 24 hilos y descomprime las imágenes Flate grandes por franjas. Cargo compila su adaptador `centollo-arena` desde el commit fijado en `medir/arena.py`.
+- **[Centollo PDF](https://github.com/kudedev/centollo-pdf)** 1.0.0 es un motor en Rust (MIT) con analizador, intérprete y rasterizador propios. Dibuja en CPU con hasta 32 hilos. Usa scan-inflate (Apache-2.0) y zlib-rs (Zlib) para Flate y códecs de Hayro (MIT o Apache-2.0) para CCITT, JBIG2 y JPEG 2000. Cargo compila su adaptador `centollo-arena` desde el commit fijado en `medir/arena.py`.
 - **[Tinta](https://github.com/ivanheral/tinta)**: visor minimalista en Rust + egui sobre MuPDF, un solo ejecutable estático. Cargo lo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`; su binario trae el modo arena integrado (`tinta --arena`), sin adaptador aparte.
 - **[Teseo](https://github.com/aintoniodev/teseo)** (de [@aintonio_dev](https://x.com/aintonio_dev)): motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que Cargo descarga y compila desde su repositorio, en el commit fijado en `medir/arena.py`; su binario `teseo` ya es el adaptador. Dibuja con todos los núcleos y, en macOS, reparte las rondas modulares de las funciones tipo 4 entre la CPU y la GPU (Metal, el del sistema); sin GPU, todo en la CPU, con el mismo dibujo.
 - **[goPDF](https://github.com/antooro/goPDF)**: motor propio en Go puro, sin cgo, sin MuPDF ni PDFium, con su propio analizador, Deflate y rasterizador por área cubierta (la única dependencia es `golang.org/x/image`, de los autores de Go, para leer fuentes). Se clona en la etiqueta fijada en `medir/arena.py` y se compila con `go build`; su orden `gopdf` ya es el adaptador. Descomprime los flujos Deflate grandes con todos los núcleos, dibuja por franjas con todos los núcleos y compila a código ARM64 las funciones PostScript (tipo 4) que se evalúan por píxel.
