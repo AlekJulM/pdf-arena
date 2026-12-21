@@ -631,7 +631,9 @@ MONSTRUOS = {
     'infinito': '1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, '
                 'diccionarios comprimidos en object streams repartidos al azar, `/MediaBox`, `/Rotate` y '
                 '`/Resources` heredados de nodos lejanos, un fractal distinto en cada página, tamaños de 30 × 30 pt '
-                'a 381 km y 1.000.000 de marcadores.',
+                'a 381 km y 1.000.000 de marcadores. El rótulo de cada página va en Noto Sans incrustada, y cada '
+                'página medida tiene respuesta calculada (con su caja, su giro heredado y su fractal), que cuenta para '
+                'la Fidelidad.',
     'babel': 'Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el '
              'universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos '
              'patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. '
@@ -1283,6 +1285,11 @@ def diferencia(img, pdf, n, semilla):
     if ref not in _REFS:
         _REFS[ref] = leer_ppm(ref).astype(np.int16)
     a, b = leer_ppm(img).astype(np.int16), _REFS[ref]
+    # En las páginas que no son cuadradas, el lado menor sale redondeado de una forma u otra según el lector (MuPDF,
+    # hacia arriba; comun.h, al más cercano): con un píxel de diferencia, se compara la parte común.
+    if a.shape != b.shape and all(abs(x - y) <= 1 for x, y in zip(a.shape, b.shape)):
+        h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
+        a, b = a[:h, :w], b[:h, :w]
     return round(float(np.abs(a - b).mean()), 3) if a.shape == b.shape else None
 
 

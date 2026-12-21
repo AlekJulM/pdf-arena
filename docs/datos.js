@@ -354,7 +354,7 @@ window.ARENA = {
    "id": "infinito",
    "fichero": "singularidad_infinito.pdf",
    "peso": null,
-   "descripcion": "1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, diccionarios comprimidos en object streams repartidos al azar, <code>/MediaBox</code>, <code>/Rotate</code> y <code>/Resources</code> heredados de nodos lejanos, un fractal distinto en cada página, tamaños de 30 × 30 pt a 381 km y 1.000.000 de marcadores.",
+   "descripcion": "1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, diccionarios comprimidos en object streams repartidos al azar, <code>/MediaBox</code>, <code>/Rotate</code> y <code>/Resources</code> heredados de nodos lejanos, un fractal distinto en cada página, tamaños de 30 × 30 pt a 381 km y 1.000.000 de marcadores. El rótulo de cada página va en Noto Sans incrustada, y cada página medida tiene respuesta calculada (con su caja, su giro heredado y su fractal), que cuenta para la Fidelidad.",
    "sesiones": [
     {
      "id": "portada",

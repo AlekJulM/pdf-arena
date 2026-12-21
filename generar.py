@@ -1407,34 +1407,47 @@ def abismo_chunks(L, deep, seed=1, pluma=None):
         yield abismo_texto_contenido(prm["texto"])
 
 
-def abismo_fuentes(p, font, t, semilla):
-    """Con Pluma, las fuentes del abismo: los rótulos en `font` (/F1), Noto Sans incrustada como TrueType simple con
-    WinAnsiEncoding en vez de la Helvetica sin incrustar, y el mismo programa como Type0 Identity-H para el cuadro
-    testigo de texto. Devuelve el objeto de la Type0. Solo van los glifos de ASCII y los del testigo (subconjunto)."""
+def fuente_noto(p, font, semilla, monstruo, cid=(), poner=None):
+    """Noto Sans incrustada (subconjunto: ASCII y los glifos `cid`) como TrueType simple con WinAnsiEncoding en el
+    objeto `font`, y, si hay `cid`, el mismo programa como Type0 Identity-H, cuyo número devuelve. `poner` escribe
+    los diccionarios (p.obj o p.obj_c)."""
+    poner = poner or p.obj
     f = noto()
     ascii_ = [f.cmap[u] for u in range(32, 127)]
-    cid = sorted({f.cmap[ord(c["glifo"])] for c in t["celdas"]} | {f.cmap[ord(t["grande"]["glifo"])]})
+    cid = sorted(set(cid))
     prog = f.subconjunto(ascii_ + cid)
     k = 1000 / f.upem
-    tag = "".join(chr(65 + b % 26) for b in hashlib.sha256(f"pdf-arena:{semilla}:abismo:fuente".encode()).digest()[:6])
+    tag = "".join(chr(65 + b % 26)
+                  for b in hashlib.sha256(f"pdf-arena:{semilla}:{monstruo}:fuente".encode()).digest()[:6])
     nombre = f"/{tag}+NotoSans-Regular"
-    ff, fd, fd0, t0, cf = p.ids(5)
+    ff, fd = p.ids(2)
     p.stream(ff, f" /Length1 {len(prog)}", [prog])
     desc = (f"/FontName {nombre} /FontBBox [{' '.join(str(round(v * k)) for v in f.bbox)}] /ItalicAngle 0 "
             f"/Ascent {round(f.ascent * k)} /Descent {round(f.descent * k)} /CapHeight {round(f.cap * k)} /StemV 80 "
             f"/FontFile2 {ff} 0 R")
-    p.obj(fd, f"<< /Type /FontDescriptor {desc} /Flags 32 >>")
-    p.obj(fd0, f"<< /Type /FontDescriptor {desc} /Flags 4 >>")
+    poner(fd, f"<< /Type /FontDescriptor {desc} /Flags 32 >>")
     anchos = " ".join(str(round(f.avance(g) * k)) for g in ascii_)
-    p.obj(font, f"<< /Type /Font /Subtype /TrueType /BaseFont {nombre} /FirstChar 32 /LastChar 126 "
+    poner(font, f"<< /Type /Font /Subtype /TrueType /BaseFont {nombre} /FirstChar 32 /LastChar 126 "
                 f"/Widths [{anchos}] /Encoding /WinAnsiEncoding /FontDescriptor {fd} 0 R >>")
+    if not cid:
+        return None
+    fd0, t0, cf = p.ids(3)
+    poner(fd0, f"<< /Type /FontDescriptor {desc} /Flags 4 >>")
     w = " ".join(f"{g} [{round(f.avance(g) * k)}]" for g in cid)
-    p.obj(cf, f"<< /Type /Font /Subtype /CIDFontType2 /BaseFont {nombre} /CIDSystemInfo << /Registry (Adobe) "
+    poner(cf, f"<< /Type /Font /Subtype /CIDFontType2 /BaseFont {nombre} /CIDSystemInfo << /Registry (Adobe) "
               f"/Ordering (Identity) /Supplement 0 >> /FontDescriptor {fd0} 0 R /DW 1000 /W [{w}] "
               f"/CIDToGIDMap /Identity >>")
-    p.obj(t0, f"<< /Type /Font /Subtype /Type0 /BaseFont {nombre} /Encoding /Identity-H "
+    poner(t0, f"<< /Type /Font /Subtype /Type0 /BaseFont {nombre} /Encoding /Identity-H "
               f"/DescendantFonts [{cf} 0 R] >>")
     return t0
+
+
+def abismo_fuentes(p, font, t, semilla):
+    """Con Pluma, las fuentes del abismo: los rótulos en `font` (/F1), Noto Sans incrustada en vez de la Helvetica
+    sin incrustar, y el mismo programa como Type0 Identity-H para el cuadro testigo de texto (devuelve su número)."""
+    f = noto()
+    cid = [f.cmap[ord(c["glifo"])] for c in t["celdas"]] + [f.cmap[ord(t["grande"]["glifo"])]]
+    return fuente_noto(p, font, semilla, "abismo", cid)
 
 
 def gen_abismo(out, niveles=10, profundo=32, pluma=None):
@@ -1592,46 +1605,15 @@ def gen_gigapixel(out, lado=46341, pluma=None):
 # --------------------------------------------------------------------------
 # 4. INFINITO
 # --------------------------------------------------------------------------
-def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objstm=2000, seed=3, pluma=None):
-    """
-    Laberinto de páginas:
-      1. Árbol de páginas degenerado: cada nodo /Pages contiene una página y el
-         siguiente nodo -> profundidad N.
-      2. Todos los diccionarios van comprimidos en object streams repartidos al azar,
-         con un xref stream como índice.
-      3. /MediaBox, /Rotate y /Resources se heredan de nodos lejanos del árbol
-         (/Resources solo existe en la raíz).
-      4. Cada página dibuja un fractal (5^fractal_pagina rosetas con transparencias)
-         con una transformación distinta.
-    """
-    # Con semilla, otras páginas (otros giros, escalas, cajas): el dibujo depende de la ronda.
-    rng = np.random.default_rng(seed if pluma is None else azar_dibujo(pluma.semilla, "infinito").randrange(2**63))
-    N = paginas
-    n_est = 3 * N + (N // 1000 + 2) + 100  # nodos + páginas + marcadores
-    p = PDF(out, objstm=objstm, nbuckets=max(1, n_est // objstm), seed=seed, pluma=pluma)
-    catalog = p.alloc()
-    font = p.alloc()
-    p.obj_c(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-    top = fractal_forms(p, fractal_pagina, 300)
-    res = p.alloc()
-    p.obj_c(res, f"<< /XObject << /Fr {top} 0 R >> /Font << /F1 {font} 0 R >> >>")
+INFINITO_TAMANOS = [(30, 30), (595, 842), (842, 595), (2384, 3370), (14400, 150),
+                    (150, 14400), (14400, 14400), (200, 200), (612, 792)]
 
-    nodes = p.alloc(N)      # nodo k: /Kids [página k, nodo k+1]
-    base = p.alloc(2 * N)   # páginas y contenidos, alternados
-    nodo, pag, cont = range(nodes, nodes + N), range(base, base + 2 * N, 2), range(base + 1, base + 2 * N, 2)
-    cuerpo = ("q {0:.6f} {1:.6f} {2:.6f} {0:.6f} {3:.4f} {4:.4f} cm /Fr Do Q "
-              "0 0 0 rg BT /F1 {5:.2f} Tf {6:.2f} {7:.2f} Td (Pagina {8} de {9}) Tj ET")
-    cuerpos = [cuerpo]
-    if pluma:
-        # Los números de objeto no dicen nada: hay que seguir las referencias.
-        barajar = np.random.default_rng(pluma.r.randrange(2 ** 63))
-        nodo = (barajar.permutation(N) + nodes).tolist()
-        mezcla = (barajar.permutation(2 * N) + base).tolist()
-        pag, cont = mezcla[:N], mezcla[N:]
-        cuerpos = pluma.plantillas(300, lambda: pluma.contenido(cuerpo))
 
-    sizes = [(30, 30), (595, 842), (842, 595), (2384, 3370), (14400, 150),
-             (150, 14400), (14400, 14400), (200, 200), (612, 792)]
+def infinito_geometria(N, semilla=None, seed=3):
+    """Las cajas, los giros y las transformaciones de las N páginas del infinito (con semilla, las de su ronda). La
+    usan gen_infinito y referencia.ref_infinito."""
+    rng = np.random.default_rng(seed if semilla is None else azar_dibujo(semilla, "infinito").randrange(2**63))
+    sizes = INFINITO_TAMANOS
     probs = np.array([4, 30, 15, 8, 4, 4, 3, 6, 26], dtype=float)
     probs /= probs.sum()
     idx = np.arange(N)
@@ -1654,6 +1636,52 @@ def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objs
     eff = np.where(own, own_val, mb_eff)
     ang = rng.uniform(-180, 180, N)
     esc = rng.uniform(0.6, 1.0, N)
+    return dict(sizes=sizes, mb_def=mb_def, mb_val=mb_val, rot_def=rot_def, rot_val=rot_val, rot_eff=rot_eff,
+                own=own, huge=huge, eff=eff, ang=ang, esc=esc)
+
+
+def gen_infinito(out, paginas=1_000_000, marcadores=True, fractal_pagina=5, objstm=2000, seed=3, pluma=None):
+    """
+    Laberinto de páginas:
+      1. Árbol de páginas degenerado: cada nodo /Pages contiene una página y el
+         siguiente nodo -> profundidad N.
+      2. Todos los diccionarios van comprimidos en object streams repartidos al azar,
+         con un xref stream como índice.
+      3. /MediaBox, /Rotate y /Resources se heredan de nodos lejanos del árbol
+         (/Resources solo existe en la raíz).
+      4. Cada página dibuja un fractal (5^fractal_pagina rosetas con transparencias)
+         con una transformación distinta.
+    """
+    N = paginas
+    n_est = 3 * N + (N // 1000 + 2) + 100  # nodos + páginas + marcadores
+    p = PDF(out, objstm=objstm, nbuckets=max(1, n_est // objstm), seed=seed, pluma=pluma)
+    catalog = p.alloc()
+    font = p.alloc()
+    if pluma is None:
+        p.obj_c(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    else:  # desde el 21-12-2026, el rótulo de cada página en Noto Sans incrustada: su dibujo se puede calcular
+        fuente_noto(p, font, pluma.semilla, "infinito", poner=p.obj_c)
+    top = fractal_forms(p, fractal_pagina, 300)
+    res = p.alloc()
+    p.obj_c(res, f"<< /XObject << /Fr {top} 0 R >> /Font << /F1 {font} 0 R >> >>")
+
+    nodes = p.alloc(N)      # nodo k: /Kids [página k, nodo k+1]
+    base = p.alloc(2 * N)   # páginas y contenidos, alternados
+    nodo, pag, cont = range(nodes, nodes + N), range(base, base + 2 * N, 2), range(base + 1, base + 2 * N, 2)
+    cuerpo = ("q {0:.6f} {1:.6f} {2:.6f} {0:.6f} {3:.4f} {4:.4f} cm /Fr Do Q "
+              "0 0 0 rg BT /F1 {5:.2f} Tf {6:.2f} {7:.2f} Td (Pagina {8} de {9}) Tj ET")
+    cuerpos = [cuerpo]
+    if pluma:
+        # Los números de objeto no dicen nada: hay que seguir las referencias.
+        barajar = np.random.default_rng(pluma.r.randrange(2 ** 63))
+        nodo = (barajar.permutation(N) + nodes).tolist()
+        mezcla = (barajar.permutation(2 * N) + base).tolist()
+        pag, cont = mezcla[:N], mezcla[N:]
+        cuerpos = pluma.plantillas(300, lambda: pluma.contenido(cuerpo))
+
+    geo = infinito_geometria(N, pluma.semilla if pluma else None, seed)
+    sizes, mb_def, mb_val, rot_def, rot_val, own, huge, eff, ang, esc = (
+        geo[k] for k in ("sizes", "mb_def", "mb_val", "rot_def", "rot_val", "own", "huge", "eff", "ang", "esc"))
 
     t0 = time.time()
     escribir = pluma.dic_rapido if pluma else lambda pares: ("<< " + " ".join(f"{a} {b}" for a, b in pares) + " >>").encode()

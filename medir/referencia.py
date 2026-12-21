@@ -9,6 +9,7 @@ en la primera fila, para comparar a ojo lo que dibuja cada lector.
 """
 import math
 import os
+import random
 import re
 import sys
 
@@ -541,18 +542,13 @@ def _fractal_hoja(prm, curvas, res, ss=8):
     return (p_sh, a_sh), (p_st, a_st)
 
 
-def ref_fractal(semilla, profundidad=11, curvas=300, n=N, ss=4, hoja=128, minimo=64, trozo=512):
-    """La página del fractal (generar.gen_fractal): cada nivel, un grupo aislado de cinco copias del anterior con sus
-    modos de fusión, opacidades y la máscara de luminancia, compuesto de abajo arriba con las fórmulas de ISO 32000
-    §11.3 en una textura de su forma. Cada textura tiene al menos `ss` muestras por píxel de la página en su tamaño
-    final (y nunca menos de `minimo` de lado); las copias se colocan muestreando la del hijo con su matriz, en el
-    nivel de la pirámide de su tamaño. La página, sobre blanco y reducida a n×n; con semilla, con el cuadro testigo
-    encima (ref_fractal_testigo). Imagen 0..1."""
-    prm = g.fractal_params(semilla)
-    lado = n * ss
+def _fractal_grupo(prm, profundidad, lado, curvas=300, hoja=128, minimo=64, trozo=512):
+    """El nivel superior del fractal (un grupo aislado) en una textura de lado×lado de su forma: (color sin
+    premultiplicar, alfa). Cada nivel inferior, en una textura de al menos su tamaño dentro de esta (potencia de dos,
+    nunca menos de `minimo`), compuesto de abajo arriba con las fórmulas de ISO 32000 §11.3; las copias se colocan
+    muestreando la del hijo con su matriz, en el nivel de la pirámide de su tamaño."""
     sh, st = _fractal_hoja(prm, curvas, hoja)
     hijos = [(_mips(*sh), 0), (_mips(*st), 1)]         # (pirámide, 0 = relleno con ca, 1 = trazo con CA)
-    tam_hijo = hoja
     for nivel in range(1, profundidad + 1):
         r = lado if nivel == profundidad else max(minimo, 2 ** math.ceil(math.log2(lado * 0.5 ** (profundidad - nivel))))
         col = np.zeros((r, r, 3), np.float32)
@@ -582,14 +578,119 @@ def ref_fractal(semilla, profundidad=11, curvas=300, n=N, ss=4, hoja=128, minimo
                         cs = np.where(a[..., None] > 0, pm / a[..., None], 0)
                     cb, ab = _componer(cb, ab, cs, a * (CA if trazo else ca) * m, modo)
                 col[a0:a1, j0:j1], alfa[a0:a1, j0:j1] = cb, ab
-        hijos = [(_mips(col * alfa[..., None], alfa) if nivel < profundidad else None, 0)]
-        tam_hijo = r
+        if nivel < profundidad:
+            hijos = [(_mips(col * alfa[..., None], alfa), 0)]
+    return col, alfa
+
+
+def ref_fractal(semilla, profundidad=11, curvas=300, n=N, ss=4, hoja=128, minimo=64, trozo=512):
+    """La página del fractal (generar.gen_fractal): cada nivel, un grupo aislado de cinco copias del anterior con sus
+    modos de fusión, opacidades y la máscara de luminancia (_fractal_grupo), con al menos `ss` muestras por píxel de
+    la página en cada textura. Sobre blanco y reducida a n×n; con semilla, con el cuadro testigo encima
+    (ref_fractal_testigo). Imagen 0..1."""
+    prm = g.fractal_params(semilla)
+    col, alfa = _fractal_grupo(prm, profundidad, n * ss, curvas, hoja, minimo, trozo)
     img = col * alfa[..., None] + (1 - alfa[..., None])
     img = img.reshape(n, ss, n, ss, 3).mean(axis=(1, 3))
     if semilla is not None:
         (X0, Y0, X1, Y1), t = ref_fractal_testigo(semilla, curvas, n)
         img[Y0:Y1, X0:X1] = t
     return img
+
+
+def infinito_pagina(semilla, pagina, paginas=1_000_000):
+    """La página `pagina` (desde 1) del infinito: (w, h, giro, a, b, c, d, e, f, cuerpo, texto) con la caja en
+    puntos, el /Rotate heredado, la matriz del fractal y el rótulo."""
+    geo = g.infinito_geometria(paginas, semilla)
+    k = pagina - 1
+    w, h = geo['sizes'][geo['eff'][k]]
+    m = min(w, h)
+    c, s_, tx, ty = g.mat_valores(m / 1000 * geo['esc'][k], geo['ang'][k], w / 2, h / 2)
+    return dict(w=w, h=h, giro=int(geo['rot_eff'][k]), mat=(c, s_, -s_, c, tx, ty), cuerpo=max(m * 0.06, 2),
+                origen=(w * 0.03, h * 0.03), texto=f'Pagina {pagina} de {paginas}', escala=m / 1000 * geo['esc'][k])
+
+
+def _a_pagina(X, Y, w, h, giro, k):
+    """De píxeles del dibujo (con el /Rotate aplicado, k píxeles por punto) a puntos de la página."""
+    if giro == 0:
+        return X / k, h - Y / k
+    if giro == 90:
+        return Y / k, X / k
+    if giro == 180:
+        return w - X / k, Y / k
+    return w - Y / k, h - X / k
+
+
+def _de_pagina(x, y, w, h, giro, k):
+    """De puntos de la página a píxeles del dibujo (la inversa de _a_pagina)."""
+    if giro == 0:
+        return x * k, (h - y) * k
+    if giro == 90:
+        return y * k, x * k
+    if giro == 180:
+        return (w - x) * k, y * k
+    return (h - y) * k, (w - x) * k
+
+
+def ref_infinito(semilla, pagina, paginas=1_000_000, profundidad=5, n=N, ss=4, trozo=256):
+    """Una página del infinito (generar.gen_infinito): sobre blanco, el fractal de profundidad 5 (_fractal_grupo)
+    con su escala y su giro, y encima el rótulo «Pagina k de N» en negro, con los contornos de Noto Sans (incrustada
+    desde el 21-12-2026). Con el /Rotate heredado y el lado mayor a n píxeles (el otro, redondeado, como
+    adaptadores/comun.h). Imagen 0..1."""
+    prm = g.fractal_params(semilla)
+    pg = infinito_pagina(semilla, pagina, paginas)
+    w, h, giro = pg['w'], pg['h'], pg['giro']
+    dw, dh = (w, h) if giro in (0, 180) else (h, w)
+    k = n / max(dw, dh)
+    W, H = (n, int(n * dh / dw + 0.5)) if dw >= dh else (int(n * dw / dh + 0.5), n)
+    tam = 1000 * pg['escala'] * k * ss                 # lado de la forma del fractal en muestras
+    lado = 2 ** math.ceil(math.log2(max(tam, 64)))
+    col, alfa = _fractal_grupo(prm, profundidad, lado)
+    mips = _mips(col * alfa[..., None], alfa)
+    a_, b_, c_, d_, e_, f_ = pg['mat']
+    det = a_ * d_ - b_ * c_
+    img = np.ones((H * ss, W * ss, 3), np.float32)
+    xs = ((np.arange(W * ss) + 0.5) / ss).astype(np.float64)
+    for r0 in range(0, H * ss, trozo):
+        r1 = min(H * ss, r0 + trozo)
+        ys = (np.arange(r0, r1) + 0.5) / ss
+        PX, PY = np.meshgrid(xs, ys)
+        x, y = _a_pagina(PX, PY, w, h, giro, k)
+        u = (d_ * (x - e_) - c_ * (y - f_)) / det
+        v = (-b_ * (x - e_) + a_ * (y - f_)) / det
+        pm, a = _muestrear(mips, tam, u, v)
+        img[r0:r1] = pm + (1 - a[..., None])
+    # El rótulo, en negro: los contornos de los glifos de Noto Sans, con su avance, a `cuerpo` puntos.
+    f = g.noto()
+    x0, y0 = pg['origen']
+    polis = []
+    for ch in pg['texto']:
+        gid = f.cmap[ord(ch)]
+        for q in f.contornos(gid, 16):
+            gx, gy = x0 + q[:, 0] / f.upem * pg['cuerpo'], y0 + q[:, 1] / f.upem * pg['cuerpo']
+            X, Y = _de_pagina(gx, gy, w, h, giro, k)
+            polis.append(np.stack([X * ss, Y * ss], 1))
+        x0 += f.avance(gid) / f.upem * pg['cuerpo']
+    if polis:
+        todo = np.vstack(polis)
+        c0, c1 = max(0, int(todo[:, 0].min()) - 1), min(W * ss, int(np.ceil(todo[:, 0].max())) + 1)
+        f0, f1 = max(0, int(todo[:, 1].min()) - 1), min(H * ss, int(np.ceil(todo[:, 1].max())) + 1)
+        if c1 > c0 and f1 > f0:
+            dentro = _dentro_rejilla(polis, np.arange(c0, c1) + 0.5, np.arange(f0, f1) + 0.5)
+            img[f0:f1, c0:c1][dentro] = 0
+    return img.reshape(H, ss, W, ss, 3).mean(axis=(1, 3))
+
+
+def infinito_con_noto(ruta):
+    """Si el PDF del infinito lleva sus rótulos en Noto Sans incrustada (desde el 21-12-2026; el programa de la fuente
+    es el único stream con /Length1). Los de antes, con Helvetica sin incrustar, no tienen respuesta exacta."""
+    with open(ruta, 'rb') as fich:
+        cola = b''
+        while trozo := fich.read(1 << 24):
+            if b'/Length1' in cola + trozo:
+                return True
+            cola = trozo[-16:]
+    return False
 
 
 def fractal_con_testigo(ruta):
@@ -746,6 +847,9 @@ def main():
                       ('enigma_p1', lambda s: ref_enigma(semilla=s)), ('guiones_p1', lambda s: ref_guiones(s)),
                       ('ovillo_p1', lambda s: ref_ovillo(s)), ('cebolla_p1', lambda s: ref_cebolla(semilla=s)),
                       ('helipuerto_p1', lambda s: ref_helipuerto(semilla=s)),
+                      *[(f'infinito_p{n}', lambda s, n=n: ref_infinito(s, n) if infinito_con_noto(
+                          os.path.join(RAIZ, 'out', 'singularidad_infinito.pdf')) else None)
+                        for n in (1, random.Random('pdf-arena').randrange(2, 1_000_000), 999_999)],  # las de arena.py
                       ('fractal_p1', lambda s: ref_fractal(s) if s is None or fractal_con_testigo(
                           os.path.join(RAIZ, 'out', 'singularidad_fractal.pdf')) else None),
                       ('gigapixel_p1', lambda s: ref_gigapixel(s, lado_gigapixel(
