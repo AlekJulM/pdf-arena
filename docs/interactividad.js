@@ -206,6 +206,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Go puro, sin cgo",
    "autor": "antooro",
    "emoji": null
+  },
+  {
+   "id": "reader-core",
+   "nombre": "reader-core",
+   "nota": "motor propio en Rust",
+   "autor": "caviri",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -753,6 +760,28 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 1.44,
    "zoom1000": 6.79,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "reader-core": {
+   "inter": 0.756,
+   "ms": {
+    "scroll": 4.17,
+    "salto": 5.18,
+    "zoom": 30.11,
+    "gigante": 2571.67
+   },
+   "notas": {
+    "scroll": 0.7717,
+    "salto": 1.0,
+    "zoom": 0.8013,
+    "gigante": 0.4508
+   },
+   "abrir": 52.8,
+   "zoom1000": 4.41,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
