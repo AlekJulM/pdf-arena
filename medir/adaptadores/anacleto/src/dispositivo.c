@@ -1325,14 +1325,12 @@ static void banda_trazar(void *ctx, int i, int n) {
     if (propio) pintor_libre(p);
 }
 
-// Bandas en que se parte una forma: exige un área mínima para que las rosetas
-// pequeñas (p. ej. la cenefa de pergamino) no paguen barreras de hilos.
+// Bandas en que se parte una forma: usa bandas finas cuando hay muchos segmentos
+// para repartir también las formas medianas entre los núcleos.
 static int bandas_para(const DispositivoAnacleto *d, Rect area, size_t n_seg) {
     if (!d->pool) return 1;
     double alto = area.y1 - area.y0;
-    double area_px = (area.x1 - area.x0) * alto;
-    if (area_px < 16384.0) return 1;
-    double min_filas = n_seg >= 24 ? 48.0 : (double)FILAS_POR_BANDA;
+    double min_filas = n_seg >= 24 ? 16.0 : (double)FILAS_POR_BANDA;
     if (alto < min_filas) return 1;
     int nucleos = pool_nucleos(d->pool);
     if (nucleos < 2) return 1;
@@ -1865,6 +1863,80 @@ static void rellenar(void *base, const RutaContenido *r, int regla, Color color,
     if (d->saltar) return;  // contenido de una textura ya dibujada
     Estado *e = estado_actual(d);
     if (!d->destino || !r) return;
+    if (r->n == 5 && !d->circ_activo && !d->guion_activo && !d->ult_circ_valido &&
+        d->origen.x == 0.0 && d->origen.y == 0.0 &&
+        lienzo_formato(d->destino) == LIENZO_U8 &&
+        e->ctm.b == 0.0 && e->ctm.c == 0.0 &&
+        (!clip || clip->n == 0) &&
+        r->seg[0].tipo == SEG_MOVER && r->seg[1].tipo == SEG_LINEA &&
+        r->seg[2].tipo == SEG_LINEA && r->seg[3].tipo == SEG_LINEA &&
+        r->seg[4].tipo == SEG_CERRAR) {
+        Punto p0 = r->seg[0].p0, p1 = r->seg[1].p0, p2 = r->seg[2].p0, p3 = r->seg[3].p0;
+        if (p0.y == p1.y && p1.x == p2.x && p2.y == p3.y && p3.x == p0.x) {
+            double q0x = p0.x * e->ctm.a + e->ctm.e, q0y = p0.y * e->ctm.d + e->ctm.f;
+            double q2x = p2.x * e->ctm.a + e->ctm.e, q2y = p2.y * e->ctm.d + e->ctm.f;
+            double lx0 = q0x < q2x ? q0x : q2x, lx1 = q0x > q2x ? q0x : q2x;
+            double ly0 = q0y < q2y ? q0y : q2y, ly1 = q0y > q2y ? q0y : q2y;
+            if (isfinite(lx0) && isfinite(lx1) && isfinite(ly0) && isfinite(ly1) &&
+                lx1 - lx0 <= 1.5 && ly1 - ly0 <= 1.5) {
+                double a_abs = (lx1 - lx0) * (ly1 - ly0);
+                if (!(a_abs > 1e-6)) return;
+                if (rect_vacio_p(e->clip)) return;
+                int lw = lienzo_ancho(d->destino), lh = lienzo_alto(d->destino);
+                double bx0 = fmax(lx0, fmax(e->clip.x0, 0.0));
+                double bx1 = fmin(lx1, fmin(e->clip.x1, (double)lw));
+                double by0 = fmax(ly0, fmax(e->clip.y0, 0.0));
+                double by1 = fmin(ly1, fmin(e->clip.y1, (double)lh));
+                if (!(bx1 > bx0) || !(by1 > by0)) return;
+                int ix0 = (int)floor(bx0), iy0 = (int)floor(by0);
+                int ix1 = (int)floor(bx1 - 1e-9), iy1 = (int)floor(by1 - 1e-9);
+                if (ix1 < ix0) ix1 = ix0;
+                if (iy1 < iy0) iy1 = iy0;
+                if (ix0 < 0) ix0 = 0;
+                if (iy0 < 0) iy0 = 0;
+                if (ix1 >= lw) ix1 = lw - 1;
+                if (iy1 >= lh) iy1 = lh - 1;
+                if (ix0 > ix1 || iy0 > iy1) return;
+                Color c = color_con_alfa(color, opacidad);
+                float ca = c.a < 0.0f ? 0.0f : (c.a > 1.0f ? 1.0f : c.a);
+                if (ca <= 0.0f) return;
+                marcar_sucio(d, (Rect){bx0, by0, bx1, by1});
+                uint8_t *datos = lienzo_datos(d->destino);
+                int paso = lienzo_paso(d->destino);
+                float cr = c.r < 0.0f ? 0.0f : (c.r > 1.0f ? 1.0f : c.r);
+                float cg = c.g < 0.0f ? 0.0f : (c.g > 1.0f ? 1.0f : c.g);
+                float cb = c.b < 0.0f ? 0.0f : (c.b > 1.0f ? 1.0f : c.b);
+                if (ix0 == ix1 && iy0 == iy1) {
+                    double cov = a_abs > 1.0 ? 1.0 : a_abs;
+                    float a = (float)(cov * (double)ca);
+                    uint8_t *px = datos + (size_t)iy0 * (size_t)paso + (size_t)ix0 * 4u;
+                    float ic = 1.0f - a;
+                    px[0] = (uint8_t)(a * cr * 255.0f + ic * px[0] + 0.5f);
+                    px[1] = (uint8_t)(a * cg * 255.0f + ic * px[1] + 0.5f);
+                    px[2] = (uint8_t)(a * cb * 255.0f + ic * px[2] + 0.5f);
+                    px[3] = (uint8_t)(a * 255.0f + ic * px[3] + 0.5f);
+                    return;
+                }
+                for (int y = iy0; y <= iy1; y++) {
+                    for (int x = ix0; x <= ix1; x++) {
+                        double ox = fmin(lx1, (double)x + 1.0) - fmax(lx0, (double)x);
+                        double oy = fmin(ly1, (double)y + 1.0) - fmax(ly0, (double)y);
+                        if (!(ox > 0.0) || !(oy > 0.0)) continue;
+                        double cov = ox * oy;
+                        if (cov > 1.0) cov = 1.0;
+                        float a = (float)(cov * (double)ca);
+                        uint8_t *px = datos + (size_t)y * (size_t)paso + (size_t)x * 4u;
+                        float ic = 1.0f - a;
+                        px[0] = (uint8_t)(a * cr * 255.0f + ic * px[0] + 0.5f);
+                        px[1] = (uint8_t)(a * cg * 255.0f + ic * px[1] + 0.5f);
+                        px[2] = (uint8_t)(a * cb * 255.0f + ic * px[2] + 0.5f);
+                        px[3] = (uint8_t)(a * 255.0f + ic * px[3] + 0.5f);
+                    }
+                }
+                return;
+            }
+        }
+    }
     Rect area = rect_interseca(caja_transformada(r->caja, e->ctm),
                                recorte_operacion(d, e, clip));
     if (rect_vacio_p(area)) return;

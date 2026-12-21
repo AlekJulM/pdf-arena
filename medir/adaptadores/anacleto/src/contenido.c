@@ -4599,10 +4599,12 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         // Antes del objetivo basta con mirar los bytes que cambian de estado;
         // se saltan de golpe todos los que no.
         if (i < objetivo && !ES_ESPECIAL_CORTE[c]) {
-            while (i + 4 <= objetivo &&
+            while (i + 8 <= objetivo &&
                    !(ES_ESPECIAL_CORTE[d[i]] | ES_ESPECIAL_CORTE[d[i + 1]] |
-                     ES_ESPECIAL_CORTE[d[i + 2]] | ES_ESPECIAL_CORTE[d[i + 3]]))
-                i += 4;
+                     ES_ESPECIAL_CORTE[d[i + 2]] | ES_ESPECIAL_CORTE[d[i + 3]] |
+                     ES_ESPECIAL_CORTE[d[i + 4]] | ES_ESPECIAL_CORTE[d[i + 5]] |
+                     ES_ESPECIAL_CORTE[d[i + 6]] | ES_ESPECIAL_CORTE[d[i + 7]]))
+                i += 8;
             while (i < objetivo && !ES_ESPECIAL_CORTE[d[i]]) i++;
             continue;
         }
@@ -4704,7 +4706,7 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
 static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
     if (b->n_cmds == b->cap_cmds) {
         if (b->cap_cmds >= CMDS_MAX) return 0;
-        size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 256;
+        size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 4096;
         if (ncap > CMDS_MAX) ncap = CMDS_MAX;
         CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
         if (!nc) return 0;
