@@ -89,7 +89,7 @@ CENTOLLO_COMMIT = 'd673edfc3b9372a8e49f0c57dc62d1b9d3f14b66'
 # Commit de Teseo que se compila (ver compilar); su binario `teseo` ya es el adaptador.
 TESEO_COMMIT = '5c33a95de3d83189ee3aaddc0790616d2f3944e4'
 # Etiqueta de tinta que se compila (ver compilar).
-TINTA_TAG = 'v0.2.0'
+TINTA_TAG = 'v0.3.1'
 # Etiqueta de goPDF que se compila (ver compilar), commit e27490a.
 GOPDF_TAG = 'v0.1.2'
 # Etiqueta de reader-core que se compila (ver compilar), commit 4e55c0a.
