@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Generado por `python3 medir/arena.py paginas` desde medir/plantilla_web.html: no editar a mano. -->
+<html lang="$html" data-idioma="$idioma" data-base="$base">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$titulo</title>
+<meta name="description" content="$descripcion">
+<link rel="canonical" href="$url">
+$alternativas
+<meta property="og:title" content="$titulo">
+<meta property="og:description" content="$descripcion">
+<meta property="og:url" content="$url">
+<meta property="og:locale" content="$og_locale">
+<meta property="og:site_name" content="PDF arena">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="${base}visor.css">
+<script src="${base}datos.js"></script>
+<script src="${base}estabilidad.js"></script>
+<script src="${base}conformidad.js"></script>
+<script src="${base}interactividad.js"></script>
+<script src="${base}i18n/es.js"></script>
+<script src="${base}i18n/en.js"></script>
+<script src="${base}i18n/zh.js"></script>
+<script src="${base}visor.js" defer></script>
+</head>
+<body>
+<button class="boton-menu" id="boton-menu" aria-controls="lateral" aria-expanded="false"></button>
+<aside id="lateral">
+  <a class="marca" href="#resumen">PDF arena</a>
+  <nav class="idiomas" id="idiomas" aria-label="Idioma · Language · 语言">$idiomas</nav>
+  <p class="ronda" id="ronda"></p>
+  <nav id="secciones"></nav>
+  <section class="filtro" aria-labelledby="titulo-lectores">
+    <h2 id="titulo-lectores"></h2>
+    <div class="acciones">
+      <button type="button" id="todos"></button>
+      <button type="button" id="ninguno"></button>
+    </div>
+    <ul id="lectores"></ul>
+  </section>
+  <p class="pie"><a id="enlace-repo" href="https://github.com/devruso-php-caca/pdf-arena"></a></p>
+</aside>
+<main id="contenido" tabindex="-1"></main>
+<dialog id="visor" aria-labelledby="visor-titulo"></dialog>
+<noscript><p class="sin-js">$noscript</p></noscript>
+</body>
+</html>

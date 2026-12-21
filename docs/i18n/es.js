@@ -8,10 +8,9 @@
   locale: 'es',
   num: { dec: ',', mil: '.' },
   ui: {
-    tituloWeb: 'Aquí hemos venido a medirnos los lectores',
-    metaDescripcion: 'Estamos buscando el mejor lector de PDFs del mundo',
     botonMenu: 'Secciones y lectores',
-    idioma: 'Idioma',
+    secciones: 'Secciones',
+    sugerirIdioma: (a, b) => `¿Prefieres leerlo en español? ${a}Aquí lo tienes${b}.`,
     lectores: 'Lectores',
     todos: 'Todos',
     ninguno: 'Ninguno',

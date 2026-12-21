@@ -12,21 +12,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ------------------------------------------------------------------ idioma
 
 const I18N = window.ARENA_I18N || {};
-const IDIOMAS = ['es', 'en', 'zh'].filter(k => I18N[k]);
 const CLAVE_IDIOMA = 'pdf-arena.idioma';
 
-// ?lang=xx en la dirección, luego el idioma elegido antes, luego el del navegador; si no es ninguno de los tres, inglés.
-function idiomaInicial() {
+// Cada idioma tiene su página (la raíz en español, en/ y zh/; las genera `arena.py paginas`), y la página dice cuál
+// es y dónde están los ficheros comunes. El idioma no cambia según el navegador: como mucho se sugiere (sugerencia()).
+const RAIZ = document.documentElement.dataset.base || '';
+const idioma = I18N[document.documentElement.dataset.idioma] ? document.documentElement.dataset.idioma : 'es';
+const LEMA = document.title;
+const hrefIdioma = k => RAIZ + (k === 'es' ? '' : `${k}/`) + (location.protocol === 'file:' ? 'index.html' : '') + location.hash;
+// Los enlaces de antes, con ?lang=en, van a la página de ese idioma.
+{
   const q = new URLSearchParams(location.search).get('lang');
-  if (q && I18N[q]) return q;
-  try { const g = localStorage.getItem(CLAVE_IDIOMA); if (g && I18N[g]) return g; } catch (_) { /* sin almacenamiento */ }
-  for (const n of navigator.languages || [navigator.language || '']) {
-    const k = String(n).slice(0, 2).toLowerCase();
-    if (I18N[k]) return k;
-  }
-  return I18N.en ? 'en' : 'es';
+  if (q && I18N[q] && q !== idioma) location.replace(hrefIdioma(q));
 }
-let idioma = idiomaInicial();
+// Imágenes de datos.js (rutas relativas a docs/), desde la carpeta de cada idioma.
+const ruta = s => (s && !/^(https?:|\/)/.test(s) ? RAIZ + s : s);
 const L = () => I18N[idioma] || I18N.es;
 
 // Texto de la interfaz; si es una función, se llama con los argumentos. Si falta en el idioma, el español.
@@ -206,7 +206,7 @@ function ordenar(id, filas, porDefecto) {
 function mini(src, r, lector, sesion, extra = '') {
   if (!src) return `<span class="sin-imagen">${t('sinImagen')}</span>`;
   const na = r && r.clase === 'na' ? ' na' : '';
-  return `<button class="mini${na}${extra}" data-lector="${esc(lector)}" data-pdf="${esc(sesion.pdf)}" data-ses="${esc(sesion.id)}" aria-label="${esc(t('verDibujo', nombreLector[lector] || lector))}"><img src="${esc(src)}" alt="" loading="lazy"></button>`;
+  return `<button class="mini${na}${extra}" data-lector="${esc(lector)}" data-pdf="${esc(sesion.pdf)}" data-ses="${esc(sesion.id)}" aria-label="${esc(t('verDibujo', nombreLector[lector] || lector))}"><img src="${esc(ruta(src))}" alt="" loading="lazy"></button>`;
 }
 
 const sinLectores = () => `<p class="meta">${t('sinLectores')}</p>`;
@@ -547,7 +547,7 @@ function seccionPrueba(p) {
     }).join('');
     const nomP = nombrePrueba(p.id), tSes = tituloSesion(s);
     const refFig = conRef
-      ? `<figure class="referencia"><button class="ver-ref" data-src="${esc(s.referencia)}" data-titulo="${esc(t('refTitulo', nomP, tSes))}"><img src="${esc(s.referencia)}" alt="${esc(t('refAlt', nomP, tSes))}"></button>
+      ? `<figure class="referencia"><button class="ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nomP, tSes))}"><img src="${esc(ruta(s.referencia))}" alt="${esc(t('refAlt', nomP, tSes))}"></button>
           <figcaption>${t('refPie', `<a href="${esc(A.repo)}/blob/main/medir/referencia.py">medir/referencia.py</a>`)}</figcaption></figure>`
       : `<figure class="referencia"><div class="vacia">${t('sinRef')}</div>
           <figcaption>${t('sinRefPie')}</figcaption></figure>`;
@@ -585,7 +585,7 @@ function seccionDibujos() {
   const ls = visibles();
   const cab = SESIONES.map(s => `<th scope="col" class="izq"><a href="#${s.pdf}">${esc(nombrePrueba(s.pdf))}</a><br><span class="lim">${titulo(s)}</span></th>`).join('');
   const ref = SESIONES.map(s => `<td>${s.referencia
-    ? `<button class="mini ver-ref" data-src="${esc(s.referencia)}" data-titulo="${esc(t('refTitulo', nombrePrueba(s.pdf), titulo(s)))}"><img src="${esc(s.referencia)}" alt="" loading="lazy"></button>`
+    ? `<button class="mini ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nombrePrueba(s.pdf), titulo(s)))}"><img src="${esc(ruta(s.referencia))}" alt="" loading="lazy"></button>`
     : `<span class="sin-imagen">${t('noCalculable')}</span>`}</td>`).join('');
   const filas = ls.map(l => `<tr><td class="izq lector fija">${conAutor(l)}</td>${SESIONES.map(s => {
     const r = res(l.id, s.pdf, s.id);
@@ -836,21 +836,14 @@ function seccionInteractividad() {
 // ------------------------------------------------------------------ barra lateral y navegación
 
 function pintarLateral() {
-  document.documentElement.lang = L().html;
-  const meta = $('meta[name="description"]');
-  if (meta) meta.content = t('metaDescripcion');
-  for (const [prop, clave] of [['og:title', 'tituloWeb'], ['og:description', 'metaDescripcion']]) {
-    const og = $(`meta[property="${prop}"]`);
-    if (og) og.content = t(clave);
-  }
   $('#boton-menu').textContent = t('botonMenu');
   $('#titulo-lectores').textContent = t('lectores');
   $('#todos').textContent = t('todos');
   $('#ninguno').textContent = t('ninguno');
   $('#enlace-repo').textContent = t('enlaceRepo');
   $('#enlace-repo').href = A.repo;
-  $('#idiomas').setAttribute('aria-label', t('idioma'));
-  $('#idiomas').innerHTML = IDIOMAS.map(k => `<button type="button" data-idioma="${k}" lang="${I18N[k].html}" aria-pressed="${k === idioma}" title="${esc(I18N[k].nombre)}">${esc(I18N[k].corto)}</button>`).join('');
+  $('#secciones').setAttribute('aria-label', t('secciones'));
+  enlacesIdioma();
   $('#ronda').innerHTML = t('ronda', esc(A.actualizado), A.semilla);
   $('#secciones').innerHTML = `
     <a href="#resumen">${t('navResumen')}</a>
@@ -891,19 +884,19 @@ function pintar(volverArriba = false) {
   const sec = seccionActual();
   const p = A.pruebas.find(x => x.id === sec);
   const main = $('#contenido');
-  main.innerHTML = sec === 'dibujos' ? seccionDibujos()
+  main.innerHTML = sugerencia() + (sec === 'dibujos' ? seccionDibujos()
     : sec === 'metodo' ? seccionMetodo()
     : sec === 'estabilidad' ? seccionEstabilidad()
     : sec === 'conformidad' ? seccionConformidad()
     : sec === 'interactividad' ? seccionInteractividad()
     : sec === 'rendimiento' ? seccionRendimiento()
-    : p ? seccionPrueba(p) : seccionResumen();
+    : p ? seccionPrueba(p) : seccionResumen());
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   // La portada lleva el lema de la arena (lo que enseña Google); las demás secciones, su nombre.
-  document.title = sec === 'resumen' ? t('tituloWeb') : `${p ? nombrePrueba(p.id) : t(TITULOS[sec])} · PDF arena`;
+  document.title = sec === 'resumen' ? LEMA : `${p ? nombrePrueba(p.id) : t(TITULOS[sec])} · PDF arena`;
   if (volverArriba) {
     const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
     if (ancla) ancla.scrollIntoView();
@@ -911,17 +904,26 @@ function pintar(volverArriba = false) {
   }
 }
 
-function cambiarIdioma(k) {
-  if (!I18N[k] || k === idioma) return;
-  idioma = k;
-  try { localStorage.setItem(CLAVE_IDIOMA, k); } catch (_) { /* nada */ }
-  // El idioma va también en la dirección, para poder compartir el enlace.
-  const u = new URL(location.href);
-  u.searchParams.set('lang', k);
-  history.replaceState(null, '', u);
-  pintarLateral();
-  pintar();
+// Los enlaces a las otras páginas de idioma llevan la sección en la que estás (y, desde el disco, index.html).
+function enlacesIdioma() {
+  document.querySelectorAll('#idiomas a').forEach(a => {
+    const k = Object.keys(I18N).find(x => I18N[x].html === a.getAttribute('hreflang'));
+    if (k) { a.href = hrefIdioma(k); a.dataset.idioma = k; a.title = I18N[k].nombre; }
+  });
 }
+
+// Si el navegador está en otro de los tres idiomas y no se ha elegido nunca, se ofrece esa página (en su idioma).
+function sugerencia() {
+  let elegido = null;
+  try { elegido = localStorage.getItem(CLAVE_IDIOMA); } catch (_) { return ''; }
+  if (elegido) return '';
+  const pref = (navigator.languages || [navigator.language || '']).map(n => String(n).slice(0, 2).toLowerCase()).find(k => I18N[k]);
+  if (!pref || pref === idioma) return '';
+  const u = I18N[pref].ui;
+  return `<p class="sugerencia" lang="${I18N[pref].html}"><span>${u.sugerirIdioma(`<a href="${esc(hrefIdioma(pref))}" data-idioma="${pref}">`, '</a>')}</span>
+    <button type="button" data-descartar aria-label="${esc(u.cerrar)}" title="${esc(u.cerrar)}">×</button></p>`;
+}
+const recordarIdioma = k => { try { localStorage.setItem(CLAVE_IDIOMA, k); } catch (_) { /* nada */ } };
 
 // ------------------------------------------------------------------ visor de imágenes
 
@@ -946,7 +948,8 @@ document.addEventListener('click', ev => {
   }
   const b = ev.target.closest('button, a');
   if (!b) return;
-  if (b.matches('[data-idioma]')) { cambiarIdioma(b.dataset.idioma); return; }
+  if (b.matches('a[data-idioma]')) { recordarIdioma(b.dataset.idioma); return; }
+  if (b.matches('[data-descartar]')) { recordarIdioma(idioma); pintar(); return; }
   if (b.matches('[data-metrica]')) { metrica = b.dataset.metrica; pintar(); return; }
   if (b.matches('[data-radar]')) { radarModo = b.dataset.radar; pintar(); return; }
   if (b.matches('button.ordena')) {
@@ -960,8 +963,8 @@ document.addEventListener('click', ev => {
     const { lector, pdf, ses } = b.dataset;
     const r = res(lector, pdf, ses);
     const s = SESIONES.find(x => x.pdf === pdf && x.id === ses);
-    const imgs = [[r.imagen, nombreLector[lector]]];
-    if (s.referencia) imgs.push([s.referencia, t('respuestaCorrecta')]);
+    const imgs = [[ruta(r.imagen), nombreLector[lector]]];
+    if (s.referencia) imgs.push([ruta(s.referencia), t('respuestaCorrecta')]);
     const extra = r.clase === 'ok' ? ` · ${fmtS(r.pagina)}` : '';
     abrirVisor(`${nombreLector[lector]} · ${nombrePrueba(pdf)}, ${titulo(s)}${extra}`, imgs, r.clase === 'na' ? motivoTr(r.motivo) : null);
     return;
@@ -1009,7 +1012,7 @@ $('#lectores').addEventListener('change', ev => {
   pintar();
 });
 
-window.addEventListener('hashchange', () => pintar(true));
+window.addEventListener('hashchange', () => { enlacesIdioma(); pintar(true); });
 
 pintarLateral();
 pintar(true);

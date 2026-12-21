@@ -6,10 +6,9 @@
   locale: 'zh',
   num: { dec: '.', mil: ',' },
   ui: {
-    tituloWeb: '我们是来比谁的阅读器更大的',
-    metaDescripcion: '我们在寻找世界上最好的 PDF 阅读器',
     botonMenu: '栏目与阅读器',
-    idioma: '语言',
+    secciones: '栏目',
+    sugerirIdioma: (a, b) => `更习惯中文？${a}点这里看中文版${b}。`,
     lectores: '阅读器',
     todos: '全选',
     ninguno: '全不选',

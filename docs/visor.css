@@ -64,10 +64,10 @@ aside {
 .marca { display: block; font-size: 20px; font-weight: 700; color: var(--texto); letter-spacing: -0.01em; }
 .marca:hover { text-decoration: none; }
 .idiomas { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--linea-fuerte); border-radius: 6px; overflow: hidden; }
-.idiomas button { padding: 1px 9px; background: none; border: 0; border-right: 1px solid var(--linea-fuerte); font-size: 12.5px; }
-.idiomas button:last-child { border-right: 0; }
-.idiomas button:hover { background: var(--linea); }
-.idiomas button[aria-pressed="true"] { background: var(--acento); color: #fff; }
+.idiomas a { padding: 1px 9px; color: var(--texto); border-right: 1px solid var(--linea-fuerte); font-size: 12.5px; }
+.idiomas a:last-child { border-right: 0; }
+.idiomas a:hover { background: var(--linea); text-decoration: none; }
+.idiomas a[aria-current] { background: var(--acento); color: #fff; }
 .ronda { margin: 4px 0 18px; font-size: 12.5px; color: var(--suave); }
 
 nav a, nav .grupo { display: block; padding: 4px 10px; border-radius: 6px; }
@@ -94,6 +94,9 @@ nav .sub { padding-left: 18px; font-family: ui-monospace, SFMono-Regular, Menlo,
 /* ------------------------------------------------------------------ contenido */
 
 main { padding: 36px 40px 90px; max-width: 1500px; outline: none; }
+.sugerencia { display: flex; align-items: center; gap: 10px; width: fit-content; margin: -16px 0 22px; padding: 6px 8px 6px 14px; border: 1px solid var(--linea-fuerte); border-radius: 8px; background: var(--panel); font-size: 14px; }
+.sugerencia button { padding: 0 6px; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--suave); }
+.sugerencia button:hover { color: var(--texto); }
 main h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: -0.02em; }
 main h1.fichero { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 26px; }
 main h2 { margin: 38px 0 6px; font-size: 20px; letter-spacing: -0.01em; }

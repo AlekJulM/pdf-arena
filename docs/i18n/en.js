@@ -6,10 +6,9 @@
   locale: 'en',
   num: { dec: '.', mil: ',' },
   ui: {
-    tituloWeb: 'We came here to see whose reader is bigger',
-    metaDescripcion: 'We\'re looking for the best PDF reader in the world',
     botonMenu: 'Sections and readers',
-    idioma: 'Language',
+    secciones: 'Sections',
+    sugerirIdioma: (a, b) => `Prefer English? ${a}Read it in English${b}.`,
     lectores: 'Readers',
     todos: 'All',
     ninguno: 'None',

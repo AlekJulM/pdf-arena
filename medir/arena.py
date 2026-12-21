@@ -873,10 +873,62 @@ def miniatura(origen, destino, Image):
     return destino
 
 
+# La web en tres idiomas, cada uno en su carpeta (para los buscadores, cada idioma tiene su propia dirección y su
+# cabecera ya escrita en el HTML). Los textos de la interfaz están en docs/i18n/; aquí, solo lo que va en el HTML.
+# El título y la descripción son los lemas que eligió el mantenedor (el doble sentido de «medirse» es a propósito).
+PAGINAS = {
+    'es': {'carpeta': '', 'html': 'es', 'og_locale': 'es_ES', 'corto': 'ES',
+           'titulo': 'Aquí hemos venido a medirnos los lectores',
+           'descripcion': 'Estamos buscando el mejor lector de PDFs del mundo',
+           'noscript': 'Esta página necesita JavaScript para mostrar los resultados.'},
+    'en': {'carpeta': 'en/', 'html': 'en', 'og_locale': 'en_US', 'corto': 'EN',
+           'titulo': 'We came here to see whose reader is bigger',
+           'descripcion': "We're looking for the best PDF reader in the world",
+           'noscript': 'This page needs JavaScript to show the results.'},
+    'zh': {'carpeta': 'zh/', 'html': 'zh-Hans', 'og_locale': 'zh_CN', 'corto': '中文',
+           'titulo': '我们是来比谁的阅读器更大的',
+           'descripcion': '我们在寻找世界上最好的 PDF 阅读器',
+           'noscript': '本页面需要 JavaScript 才能显示结果。'},
+}
+IDIOMA_POR_DEFECTO = 'en'  # hreflang x-default: para quien no lea ninguno de los tres
+
+
+def paginas(_args=None):
+    """docs/index.html, docs/en/index.html y docs/zh/index.html desde medir/plantilla_web.html, más el sitemap."""
+    from string import Template
+    plantilla = Template(open(os.path.join(MEDIR, 'plantilla_web.html'), encoding='utf-8').read())
+    url = lambda k: WEB + PAGINAS[k]['carpeta']
+    alternativas = '\n'.join([f'<link rel="alternate" hreflang="{v["html"]}" href="{url(k)}">' for k, v in PAGINAS.items()]
+                             + [f'<link rel="alternate" hreflang="x-default" href="{url(IDIOMA_POR_DEFECTO)}">'])
+    for k, v in PAGINAS.items():
+        base = '../' * v['carpeta'].count('/')
+        idiomas = ''.join(
+            f'<a href="{base}{o["carpeta"]}" hreflang="{o["html"]}" lang="{o["html"]}"'
+            + (' aria-current="true"' if o is v else '') + f'>{html.escape(o["corto"])}</a>'
+            for o in PAGINAS.values())
+        texto = plantilla.substitute(
+            idioma=k, html=v['html'], base=base, url=url(k), alternativas=alternativas, og_locale=v['og_locale'],
+            titulo=html.escape(v['titulo']), descripcion=html.escape(v['descripcion']),
+            noscript=html.escape(v['noscript']), idiomas=idiomas)
+        os.makedirs(os.path.join(DOCS, v['carpeta']), exist_ok=True)
+        with open(os.path.join(DOCS, v['carpeta'], 'index.html'), 'w', encoding='utf-8') as f:
+            f.write(texto)
+    enlaces = ''.join(f'    <xhtml:link rel="alternate" hreflang="{v["html"]}" href="{url(k)}"/>\n' for k, v in PAGINAS.items())
+    with open(os.path.join(DOCS, 'sitemap.xml'), 'w', encoding='utf-8') as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+                + ''.join(f'  <url>\n    <loc>{url(k)}</loc>\n{enlaces}  </url>\n' for k in PAGINAS)
+                + '</urlset>\n')
+    with open(os.path.join(DOCS, 'robots.txt'), 'w', encoding='utf-8') as f:
+        f.write(f'User-agent: *\nAllow: /\n\nSitemap: {WEB}sitemap.xml\n')
+    print(f'docs/: {len(PAGINAS)} páginas ({", ".join(k for k in PAGINAS)}), sitemap.xml y robots.txt')
+
+
 def web(_args):
     """Datos e imágenes de la web de resultados (docs/datos.js, docs/img/).
 
-    La página en sí (index.html, visor.css y visor.js) está escrita a mano y no cambia de una ronda a otra.
+    visor.css, visor.js y docs/i18n/ están escritos a mano y no cambian de una ronda a otra; las páginas de cada
+    idioma (index.html) las escribe paginas(), desde medir/plantilla_web.html.
     datos.js es JavaScript y no JSON para que la página funcione también abierta desde el disco (file://).
     """
     try:
@@ -950,6 +1002,7 @@ def web(_args):
         f.write('// Generado por medir/arena.py web: no editar a mano.\nwindow.ARENA = ')
         json.dump(datos, f, ensure_ascii=False, indent=1)
         f.write(';\n')
+    paginas()
     imgs = glob.glob(os.path.join(DOCS, 'img', '*.webp'))
     print(f'docs/datos.js y {len(imgs)} imágenes ({sum(map(os.path.getsize, imgs)) / 2**20:.1f} MB)')
 
@@ -1077,6 +1130,7 @@ def main():
     o.set_defaults(f=ronda)
     sub.add_parser('tabla').set_defaults(f=tabla_cmd)
     sub.add_parser('web').set_defaults(f=web)
+    sub.add_parser('paginas').set_defaults(f=paginas)
     sub.add_parser('hoja').set_defaults(f=hoja)
     args = ap.parse_args()
     args.f(args)
