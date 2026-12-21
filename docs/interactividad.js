@@ -227,6 +227,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Rust, sin MuPDF ni PDFium",
    "autor": "robexe7",
    "emoji": null
+  },
+  {
+   "id": "parrocha",
+   "nombre": "parrocha 0.1.5",
+   "nota": "motor propio en C++23, sin dependencias",
+   "autor": "jesus-seijas-sp",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -840,6 +847,28 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 5.57,
    "zoom1000": 2.96,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "parrocha": {
+   "inter": 0.8588,
+   "ms": {
+    "scroll": 2.05,
+    "salto": 6.02,
+    "zoom": 23.41,
+    "gigante": 1613.12
+   },
+   "notas": {
+    "scroll": 0.9923,
+    "salto": 1.0,
+    "zoom": 0.8731,
+    "gigante": 0.57
+   },
+   "abrir": 1.27,
+   "zoom1000": 3.85,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
