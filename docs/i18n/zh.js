@@ -237,6 +237,7 @@
       tinta: '基于 MuPDF 的 Rust 极简阅读器',
       teseo: 'Rust 自研引擎，零依赖',
       gopdf: '纯 Go 自研引擎，不用 cgo',
+      parrocha: 'C++23 自研引擎，零依赖',
     },
 
     metodo: {
@@ -269,6 +270,7 @@
         '- **[Tinta](https://github.com/ivanheral/tinta)**：基于 MuPDF 的 Rust + egui 极简阅读器，单个静态可执行文件。Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的版本；它的二进制自带竞技场模式（`tinta --arena`），不需要单独的适配器。',
         '- **[Teseo](https://github.com/aintoniodev/teseo)**（作者 [@aintonio_dev](https://x.com/aintonio_dev)）：Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的 commit；它的二进制 `teseo` 本身就是适配器。多核渲染，在 macOS 上还会把 Type 4 函数的模运算轮次分给 CPU 和 GPU（Metal，系统自带的那个）；没有 GPU 就全在 CPU 上算，画面一模一样。',
         '- **[goPDF](https://github.com/antooro/goPDF)**：纯 Go 自研引擎，不用 cgo，不用 MuPDF 也不用 PDFium，解析器、Deflate 和按覆盖面积的光栅器都是自己的（唯一的依赖是 Go 作者们出品的 `golang.org/x/image`，用来读字体）。按 `medir/arena.py` 里锁定的标签克隆，用 `go build` 编译；它的 `gopdf` 命令本身就是适配器。大的 Deflate 流多核解压，按条带多核渲染，还把逐像素求值的 PostScript 函数（Type 4）编译成 ARM64 机器码。',
+        '- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**：C++23 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 CMake 按其适配器里锁定的版本从它的仓库下载并编译；按各架构的选项编译（x86-64 上用 AVX2，Apple Silicon 上用 `-mcpu=apple-m1`）。解压、解析和绘制都用上全部核心，无论核心多少，画出的图都一样；并在范围分析允许时，把 PostScript（类型 4）函数编译成使用向量整数运算的寄存器程序。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),
