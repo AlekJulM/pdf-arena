@@ -501,8 +501,8 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "tinta",
-   "nombre": "tinta 0.2.0",
-   "nota": "visor minimalista en Rust, sobre MuPDF",
+   "nombre": "tinta 0.3.1",
+   "nota": "visor minimalista en Rust, motor propio y MuPDF",
    "autor": "ivanheral",
    "emoji": null
   },
@@ -7323,11 +7323,11 @@ window.ARENA_CONFORMIDAD = {
   "tinta": {
    "base_devicergb": {
     "clase": "bien",
-    "dif": 1.0,
+    "dif": 0.0,
     "medio": [
-     127,
-     127,
-     127
+     128,
+     128,
+     128
     ]
    },
    "filtro_asciihex": {
@@ -7394,39 +7394,39 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "color_separation": {
-    "clase": "bien",
-    "dif": 0.3,
+    "clase": "mal",
+    "dif": 123.3,
     "medio": [
-     230,
-     120,
-     19
+     0,
+     0,
+     0
     ]
    },
    "color_devicen": {
-    "clase": "bien",
-    "dif": 1.0,
+    "clase": "mal",
+    "dif": 113.3,
     "medio": [
-     19,
-     159,
-     159
+     0,
+     0,
+     0
     ]
    },
    "color_indexed": {
-    "clase": "bien",
-    "dif": 0.0,
+    "clase": "mal",
+    "dif": 146.7,
     "medio": [
-     200,
-     200,
-     40
+     0,
+     0,
+     0
     ]
    },
    "color_lab": {
-    "clase": "bien",
-    "dif": 1.0,
+    "clase": "mal",
+    "dif": 145.0,
     "medio": [
-     144,
-     144,
-     144
+     0,
+     0,
+     0
     ]
    },
    "sombra_axial": {
@@ -7448,12 +7448,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "patron_sombreado": {
-    "clase": "bien",
-    "dif": 0.3,
+    "clase": "mal",
+    "dif": 136.7,
     "medio": [
-     120,
-     199,
-     90
+     0,
+     0,
+     0
     ]
    },
    "sombra_type1": {
@@ -7610,12 +7610,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "patron_teselado": {
-    "clase": "bien",
-    "dif": 1.1,
+    "clase": "mal",
+    "dif": 106.7,
     "medio": [
-     59,
-     59,
-     199
+     0,
+     0,
+     0
     ]
    }
   },

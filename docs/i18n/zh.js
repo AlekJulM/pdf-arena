@@ -238,7 +238,7 @@
       onlyoffice: 'Desktop Editors 和 Docs',
       galgo: 'Rust 自研引擎，零依赖',
       centollo: '自研 Rust 引擎，CPU 光栅化',
-      tinta: '基于 MuPDF 的 Rust 极简阅读器',
+      tinta: 'Rust 极简阅读器，自研引擎加 MuPDF',
       teseo: 'Rust 自研引擎，零依赖',
       gopdf: '纯 Go 自研引擎，不用 cgo',
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
@@ -275,7 +275,7 @@
         '- **[ONLYOFFICE](https://github.com/ONLYOFFICE/core)**：它的 PDF 引擎（`PdfFile`，用魔改的 Xpdf 读 PDF，再用基于 AGG 的自家光栅器来画），也就是桌面应用里的那个；编译成 WebAssembly 后，又是 ONLYOFFICE Docs 阅读器里的那个。使用 Mac 版 ONLYOFFICE Desktop Editors 10.0.0 的官方库，搭配它仓库里同一构建的头文件。像它的阅读器一样整页渲染（`ConvertToPixels`）；系统字体在打开文档之前加载。',
         '- **[Galgo](https://github.com/s-counago/galgo)**：Rust 自研引擎，不用 MuPDF 也不用 PDFium，零依赖，由 Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的版本。每个 Deflate 流都动用所有核心同时解压，按覆盖面积渲染，同样多核齐上。',
         '- **[Centollo PDF](https://github.com/kudedev/centollo-pdf)** 1.0.0 是一款用 Rust 编写的 PDF 引擎（MIT），拥有自研的解析器、解释器和光栅化器。它在 CPU 上使用最多 32 个线程渲染，用 scan-inflate（Apache-2.0）和 zlib-rs（Zlib）解压 Flate 数据，用 Hayro 的编解码器（MIT 或 Apache-2.0）处理 CCITT、JBIG2 和 JPEG 2000。Cargo 从 `medir/arena.py` 里锁定的 commit 编译它的适配器 `centollo-arena`。',
-        '- **[Tinta](https://github.com/ivanheral/tinta)**：基于 MuPDF 的 Rust + egui 极简阅读器，单个静态可执行文件。Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的版本；它的二进制自带竞技场模式（`tinta --arena`），不需要单独的适配器。',
+        '- **[Tinta](https://github.com/ivanheral/tinta)**：Rust + egui 极简阅读器，单个静态可执行文件。自 v0.3.0 起，除了 MuPDF 还自带一个自研引擎（`tinta-engine` crate，一个纯 Rust 的覆盖率光栅化器）：它按页二选一（没有着色、文字和图像的内容，以及超过一万页的页面树用自研引擎；其余交给 MuPDF），自 v0.3.1 起它的引擎按行带并行绘制。Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的版本；它的二进制自带竞技场模式（`tinta --arena`），不需要单独的适配器。',
         '- **[Teseo](https://github.com/aintoniodev/teseo)**（作者 [@aintonio_dev](https://x.com/aintonio_dev)）：Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的 commit；它的二进制 `teseo` 本身就是适配器。多核渲染，在 macOS 上还会把 Type 4 函数的模运算轮次分给 CPU 和 GPU（Metal，系统自带的那个）；没有 GPU 就全在 CPU 上算，画面一模一样。',
         '- **[goPDF](https://github.com/antooro/goPDF)**：纯 Go 自研引擎，不用 cgo，不用 MuPDF 也不用 PDFium，解析器、Deflate 和按覆盖面积的光栅器都是自己的（唯一的依赖是 Go 作者们出品的 `golang.org/x/image`，用来读字体）。按 `medir/arena.py` 里锁定的标签克隆，用 `go build` 编译；它的 `gopdf` 命令本身就是适配器。大的 Deflate 流多核解压，按条带多核渲染，还把逐像素求值的 PostScript 函数（Type 4）编译成 ARM64 机器码。',
         '- **[reader-core](https://github.com/caviri/reader-core)**（[网页演示](https://caviri.github.io/reader-core/)）：纯 Rust 引擎（AGPL-3.0，`#![forbid(unsafe_code)]`），构建在 Hayro 和多线程 Vello CPU 之上，不用 MuPDF 也不用 PDFium。Cargo 按 `medir/arena.py` 里钉死的标签从它的仓库下载并编译；它的 `reader-core` 二进制本身就是适配器。大的 Flate 流和图像按条带解压，递归图案和着色用上所有核心。',
@@ -287,6 +287,7 @@
     },
 
     motivos: {
+      'Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro. Su motor sí calcula el tono del guion (el ciclo de trabajo), pero el fondo entre líneas sale negro en vez de blanco y se pierde el dibujo': '黑色背景：适配器（tinta --arena）带 alpha 通道绘制，写 PPM 时又把它丢掉，于是页面没画到的地方出来是黑色。它的引擎确实算出了虚线的色调（占空比），但线与线之间的背景出来是黑的而不是白的，图案就没了',
       'Pinta de más: dibuja también los trazos de longitud cero con remate cuadrado y plano (las dos circunferencias de trampa negras), que según ISO 32000 §8.4.3.3 no deben pintar nada por tener la orientación del remate indeterminada; sale un anillo negro de más alrededor del disco rojo': '画多了：它把方形和平头端帽的零长度描边（两圈黑色陷阱）也画了出来，而按 ISO 32000 §8.4.3.3，这些描边因端帽朝向不确定本不应画出任何东西；于是红色圆盘外多出一圈黑环',
       'Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector': '画到一半就停：它的引擎一旦超过安全预算（约 50 万次调用）就不再绘制，而这张平面图有约 2250 万条描边；它只画出了扇形的开头',
       'Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco. El plano del helipuerto, casi todo papel en blanco, sale sobre negro; el dibujo en sí (sector, disco rojo con la H, polígono) es correcto': '黑色背景：适配器（tinta --arena）带 alpha 通道绘制，写 PPM 时又把它丢掉，于是页面没画到的地方出来是黑色而不是白色。直升机场平面图几乎全是白纸，于是压在黑底上；图形本身（扇形、带 H 的红色圆盘、多边形）是对的',
@@ -331,6 +332,7 @@
       'Solo dibuja el trozo de una aguja, junto a una esquina: el resto del path se pierde': '只画了一根针的一小段，缩在一个角落里：path 的其余部分全丢了',
       'Solo dibuja un trozo pequeño de la figura': '只画了图形的一小块',
       'Solo el fondo y los primeros niveles de la rejilla: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)': '只有背景和网格的前几层：一页超出安全预算（800 万个单位，大致每段一个，或 500,000 次调用），它的引擎就停笔不画了',
+      'Solo el fondo, sin la imagen: su MuPDF 1.27.2 no puede con la imagen de más de 2^31 px y su motor propio no dibuja imágenes, así que la página queda del color liso del fondo': '只有背景，没有图像：它的 MuPDF 1.27.2 处理不了超过 2^31 像素的图像，而它自己的引擎又不画图像，于是整页就剩下背景的纯色',
       'clip/group nesting limit': '裁剪/组嵌套到顶了（clip/group nesting limit）',
       'failed to render page 2: MuPDF error, code: 2, message: malloc (4503599627370496 bytes) failed': '第 2 页渲染失败：MuPDF 想 malloc 4503599627370496 字节（4 PiB），没成（failed to render page 2: MuPDF error, code: 2, message: malloc (4503599627370496 bytes) failed）',
       'layer/clip nesting too deep': '图层/裁剪嵌套太深（layer/clip nesting too deep）',
@@ -381,6 +383,7 @@
     },
 
     notasEst: {
+      tinta: '自 v0.3.1 起用上了自研引擎：在 clip_hondo（每一层嵌套裁剪都存一整页的蒙版）和 guion_q（每个“q”都无上限地复制虚线数组；它的选择器把这种图案交给自研引擎而不是 MuPDF）上会耗尽内存。其余都扛得住，模糊测试 150/150 全过。',
       asscii: '测试结果：扛住 14 个用例（洋葱报 “clip/group nesting limit”）。分配器上限 512 MiB。审查时记录在案：pages.c 会改写 MuPDF 的内部结构（fwd_page_map、map_page_count）来遍历超过 8192 页的页面树，在 1.28.7 下没问题，换个版本就危险了。',
       pdfjs: '测试结果：遇到解压炸弹（bomba_flate）、20 万个嵌套裁剪（clip_hondo），4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q），以及 30 万个流的 /Contents（contenidos_miles）时卡死。',
       poppler: '测试结果：4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）把内存吃光：每个 q 都把整个图形状态（虚线也算在内）复制一遍，嵌套还没有上限。',
