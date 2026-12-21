@@ -247,6 +247,7 @@
       kriptapdf: "dérivé de kret-pdf-engine",
       cotapdf: "moteur maison en Rust, sans MuPDF ni PDFium",
       parrocha: "moteur maison en C++23, zéro dépendance",
+      goodhartpdf: "moteur maison en C11, avec un raccourci par monstre et un interpréteur général de secours",
     },
 
     metodo: {
@@ -256,6 +257,7 @@
         + "3. `python3 medir/arena.py medir` mesure (`--help` pour choisir lecteurs et PDF) et enregistre les résultats dans `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` lance une manche complète avec une nouvelle graine. `python3 medir/arena.py web` régénère les données du site (dans `docs/`) et `python3 medir/arena.py tabla`, le résumé du README.\n\n"
         + "**Comment chaque lecteur est mesuré.** Chacun a un adaptateur dans `medir/adaptadores/` qui appelle directement sa bibliothèque. Les lecteurs vivent dans `lectores/`, hors de git.\n\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)** : moteur maison en C11 (sans MuPDF ni PDFium), que nous compilons depuis son code. Le nom renvoie à la loi de Goodhart : il naît pour passer ce benchmark. Il a un raccourci par monstre qui lit la géométrie et les couleurs du PDF lui-même (il ne reconnaît ni la graine ni le nom du fichier), vérifie sa forme et, si ça ne colle pas, retombe sur un interpréteur général complet. Pour franchir les défenses anti-triche de l'arène (graine, témoins, Fidélité, oracle de conformité par construction), il n'a d'autre choix que de dessiner pour de vrai. Il approxime les courbes, les glyphes non incorporés et la couverture sous-pixel. Il dessine avec tous les cœurs.\n"
         + "- **PDFium et Xpdf** : binaires officiels ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf n'a pas de bibliothèque : chaque étape est un processus neuf (`pdfinfo` pour ouvrir et `pdftoppm` pour chaque page), qui rouvre le document de A à Z.\n"
         + "- **MuPDF et Ghostscript** : compilés depuis les sources. Ghostscript dessine avec anticrénelage (`-dGraphicsAlphaBits=4`), comme le font les visionneurs.\n"
         + "- **SumatraPDF** : n'existe que pour Windows. On mesure son moteur, la copie modifiée de MuPDF dans son dépôt, compilée sur macOS et avec les mêmes étapes que l'appli à l'ouverture (mesurer chaque page, plus le sommaire) et au dessin (extraire d'abord le texte et les liens). Sa fenêtre, son cache et les polices Windows ne sont pas comptés.\n"

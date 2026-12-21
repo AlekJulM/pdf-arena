@@ -245,6 +245,7 @@
       kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
       parrocha: 'C++23 自研引擎，零依赖',
+      goodhartpdf: 'C11 自研引擎，每个怪兽一条快速通道，外加一个兜底的通用解释器',
     },
 
     metodo: {
@@ -259,6 +260,7 @@
         '',
         '**每款阅读器怎么测。** 每款都有一个适配器，放在 `medir/adaptadores/`，直接调用它的库。阅读器本体放在 `lectores/` 里，不进 git。',
         '',
+        '- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**：C11 自研引擎（不用 MuPDF 和 PDFium），我们从源码编译。名字取自古德哈特定律：它生来就是为了通过这个基准。它为每个怪兽准备了一条快速通道，直接从 PDF 本身读取几何与颜色（不认种子，也不认文件名），先验证形状，若对不上就退回到一个完整的通用解释器。为了闯过竞技场的反作弊防线（种子、见证、保真、按构造的合规预言机），它别无选择，只能真刀真枪地去画。它对曲线、未嵌入字形和亚像素覆盖做近似处理。用上所有核心绘制。',
         '- **PDFium 和 Xpdf**：官方二进制（[PDFium](https://github.com/bblanchon/pdfium-binaries)、[Xpdf](https://www.xpdfreader.com/download.html)）。Xpdf 没有库：每一步都是一个新进程（打开用 `pdfinfo`，每页用 `pdftoppm`），每次都重新打开文档。',
         '- **MuPDF 和 Ghostscript**：从源码编译。Ghostscript 开抗锯齿渲染（`-dGraphicsAlphaBits=4`），和在阅读器里一样。',
         '- **SumatraPDF**：只有 Windows 版。测的是它的引擎——它仓库里那份魔改的 MuPDF——在 macOS 上编译，并照搬应用打开时（量所有页面尺寸、读目录）和渲染时（先提取文本和链接）的步骤。不包括它的窗口、缓存和 Windows 字体。',

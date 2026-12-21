@@ -161,7 +161,7 @@ Los resultados se publican en [la web de la arena](https://pdf-arena.com/).
 <!-- arena:inicio -->
 **Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
-Última ronda: 29 lectores en un Apple M1 Pro, 32 GB, con la semilla `186718383`. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1000 px; se corta a los 5 min o si pasa de 24 GB de memoria.
+Última ronda: 30 lectores en un Apple M1 Pro, 32 GB, con la semilla `186718383`. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1000 px; se corta a los 5 min o si pasa de 24 GB de memoria.
 
 Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`).
 
@@ -177,6 +177,7 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 **Cómo se mide cada lector.** Cada uno tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git.
 
+- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motor propio en C11 (sin MuPDF ni PDFium), que compilamos desde su código. Su nombre alude a la ley de Goodhart: nace con la intención de aprobar este benchmark. Tiene una ruta rápida por cada monstruo que lee la geometría y los colores del propio PDF (no reconoce la semilla ni el nombre del fichero), valida su forma y, si no encaja, cae a un intérprete general completo. Para pasar las defensas anti-trampa de la arena (semilla, testigos, Fidelidad, oráculo de conformidad) no le queda más remedio que dibujar de verdad. Aproxima las curvas, los glifos sin incrustar y la cobertura subpíxel. Dibuja con todos los núcleos.
 - **PDFium y Xpdf**: binarios oficiales ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 - **MuPDF y Ghostscript**: compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores.
 - **SumatraPDF**: solo existe para Windows. Se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces). No incluye su ventana, su caché ni las fuentes de Windows.

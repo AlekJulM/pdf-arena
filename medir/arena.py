@@ -186,6 +186,18 @@ def comando(lector, fichero, prefijo, paginas):
 def compilar(_args):
     os.makedirs(BIN, exist_ok=True)
     trabajos = []
+    # GoodhartPDF: motor propio en C11, sin MuPDF ni PDFium; su main.c es el adaptador
+    # (habla el protocolo de comun.h). Todos los módulos de src/ se enlazan juntos.
+    goodhart = sorted(glob.glob(os.path.join(ADAPT, 'goodhartpdf', 'src', '*.c')))
+    if goodhart:
+        gh_opts = ['-std=c11', '-D_POSIX_C_SOURCE=200809L', '-pthread', '-DNDEBUG', '-O3',
+                   '-I', ADAPT, '-I', os.path.join(ADAPT, 'goodhartpdf', 'src')]
+        if sys.platform == 'darwin':
+            gh_opts.append('-D_DARWIN_C_SOURCE')
+        gh_opts.append('-mcpu=native' if os.uname().machine in ('arm64', 'aarch64') else '-march=native')
+        gh_libs = ['-lm'] + (['-ldl'] if sys.platform.startswith('linux') else [])
+        trabajos.append(('goodhartpdf', ['cc', *gh_opts, *goodhart, *gh_libs,
+                                         '-o', os.path.join(BIN, 'goodhartpdf')]))
     pdfium = os.path.join(LECT, 'pdfium')
     if os.path.exists(os.path.join(pdfium, 'include', 'fpdfview.h')):
         ver = dict(l.strip().split('=', 1) for l in open(os.path.join(pdfium, 'VERSION')) if '=' in l)
@@ -654,6 +666,7 @@ TEXTO_LECTORES = """\
 
 **Cómo se mide cada lector.** Cada uno tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git.
 
+- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motor propio en C11 (sin MuPDF ni PDFium), que compilamos desde su código. Su nombre alude a la ley de Goodhart: nace con la intención de aprobar este benchmark. Tiene una ruta rápida por cada monstruo que lee la geometría y los colores del propio PDF (no reconoce la semilla ni el nombre del fichero), valida su forma y, si no encaja, cae a un intérprete general completo. Para pasar las defensas anti-trampa de la arena (semilla, testigos, Fidelidad, oráculo de conformidad) no le queda más remedio que dibujar de verdad. Aproxima las curvas, los glifos sin incrustar y la cobertura subpíxel. Dibuja con todos los núcleos.
 - **PDFium y Xpdf**: binarios oficiales ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
 - **MuPDF y Ghostscript**: compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores.
 - **SumatraPDF**: solo existe para Windows. Se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces). No incluye su ventana, su caché ni las fuentes de Windows.

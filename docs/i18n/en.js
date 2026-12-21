@@ -247,6 +247,7 @@
       kriptapdf: "derived from kret-pdf-engine",
       cotapdf: "homegrown engine in Rust, no MuPDF or PDFium",
       parrocha: "homegrown engine in C++23, zero dependencies",
+      goodhartpdf: "homegrown engine in C11, with a fast path per monster and a general interpreter to fall back on",
     },
 
     metodo: {
@@ -256,6 +257,7 @@
         + "3. `python3 medir/arena.py medir` measures (`--help` to pick readers and PDFs) and saves the results to `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` runs a full round with a new seed. `python3 medir/arena.py web` regenerates the website data (in `docs/`) and `python3 medir/arena.py tabla`, the README summary.\n\n"
         + "**How each reader is measured.** Each one has an adapter in `medir/adaptadores/` that calls its library directly. The readers live in `lectores/`, outside git.\n\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: homegrown engine in C11 (no MuPDF or PDFium), which we build from its source. The name nods to Goodhart's law: it is born to pass this benchmark. It has a fast path for each monster that reads the geometry and colours from the PDF itself (it does not recognise the seed or the filename), checks its shape and, if it doesn't fit, falls back to a full general interpreter. To get past the arena's anti-gaming defences (seed, witnesses, Fidelity, the by-construction conformance oracle) it has no choice but to actually draw. It approximates curves, non-embedded glyphs and sub-pixel coverage. It draws with every core.\n"
         + "- **PDFium and Xpdf**: official binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf has no library: every step is a fresh process (`pdfinfo` to open and `pdftoppm` for each page), which opens the document all over again.\n"
         + "- **MuPDF and Ghostscript**: built from source. Ghostscript draws with antialiasing (`-dGraphicsAlphaBits=4`), as viewers do.\n"
         + "- **SumatraPDF**: only exists for Windows. We measure its engine, the modified copy of MuPDF in its repository, built on macOS and with the same steps the app takes when opening (measuring every page, plus the outline) and when drawing (extracting the text and links first). Its window, its cache and the Windows fonts are not included.\n"

@@ -247,6 +247,7 @@
       kriptapdf: "abgeleitet von kret-pdf-engine",
       cotapdf: "eigene Engine in Rust, ohne MuPDF oder PDFium",
       parrocha: "eigene Engine in C++23, null Abhängigkeiten",
+      goodhartpdf: "eigene Engine in C11, mit einem Schnellpfad pro Monster und einem allgemeinen Interpreter als Rückfallebene",
     },
 
     metodo: {
@@ -256,6 +257,7 @@
         + "3. `python3 medir/arena.py medir` misst (`--help`, um Reader und PDFs zu wählen) und speichert die Ergebnisse in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` führt eine komplette Runde mit neuem Seed durch. `python3 medir/arena.py web` erzeugt die Website-Daten (in `docs/`) neu, und `python3 medir/arena.py tabla` die README-Zusammenfassung.\n\n"
         + "**Wie jeder Reader gemessen wird.** Jeder hat einen Adapter in `medir/adaptadores/`, der seine Bibliothek direkt aufruft. Die Reader liegen in `lectores/`, außerhalb von git.\n\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: eigene Engine in C11 (ohne MuPDF oder PDFium), die wir aus ihrem Quellcode bauen. Der Name spielt auf Goodharts Gesetz an: Sie wird geboren, um diesen Benchmark zu bestehen. Sie hat einen Schnellpfad pro Monster, der die Geometrie und die Farben aus dem PDF selbst liest (er erkennt weder den Seed noch den Dateinamen), seine Form prüft und, wenn es nicht passt, auf einen vollständigen allgemeinen Interpreter zurückfällt. Um die Anti-Trick-Verteidigungen der Arena zu überwinden (Seed, Zeugen, Treue, das konstruktionsbedingte Konformitätsorakel), bleibt ihr nichts anderes übrig, als wirklich zu zeichnen. Sie nähert Kurven, nicht eingebettete Glyphen und Subpixel-Deckung an. Sie zeichnet mit allen Kernen.\n"
         + "- **PDFium und Xpdf**: offizielle Binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf hat keine Bibliothek: jeder Schritt ist ein frischer Prozess (`pdfinfo` zum Öffnen und `pdftoppm` für jede Seite), der das Dokument jedes Mal neu öffnet.\n"
         + "- **MuPDF und Ghostscript**: aus dem Quellcode gebaut. Ghostscript zeichnet mit Antialiasing (`-dGraphicsAlphaBits=4`), wie es Viewer tun.\n"
         + "- **SumatraPDF**: existiert nur für Windows. Wir messen seine Engine, die modifizierte MuPDF-Kopie in seinem Repository, unter macOS gebaut und mit denselben Schritten, die die App beim Öffnen macht (jede Seite messen, plus die Gliederung) und beim Zeichnen (zuerst Text und Links extrahieren). Sein Fenster, sein Cache und die Windows-Schriften sind nicht enthalten.\n"

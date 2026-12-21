@@ -1,0 +1,8 @@
+{
+  "id": "goodhartpdf",
+  "orden": 31,
+  "nota": "motor propio en C11, con una ruta rápida por cada monstruo y un intérprete general de respaldo",
+  "autor": "XMihura",
+  "repo": "https://github.com/XMihura/GoodhartPDF",
+  "comando": "estandar"
+}

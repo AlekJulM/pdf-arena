@@ -234,6 +234,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en C++23, sin dependencias",
    "autor": "jesus-seijas-sp",
    "emoji": null
+  },
+  {
+   "id": "goodhartpdf",
+   "nombre": "GoodhartPDF 1.0.0",
+   "nota": "motor propio en C11, con una ruta rápida por cada monstruo y un intérprete general de respaldo",
+   "autor": "XMihura",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -869,6 +876,28 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 2.52,
    "zoom1000": 4.08,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   }
+  },
+  "goodhartpdf": {
+   "inter": 0.9841,
+   "ms": {
+    "scroll": 1.24,
+    "salto": 2.48,
+    "zoom": 6.19,
+    "gigante": 384.92
+   },
+   "notas": {
+    "scroll": 1.0,
+    "salto": 1.0,
+    "zoom": 1.0,
+    "gigante": 0.9363
+   },
+   "abrir": 0.87,
+   "zoom1000": 1.71,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

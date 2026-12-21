@@ -247,6 +247,7 @@
       kriptapdf: "derivato da kret-pdf-engine",
       cotapdf: "motore fatto in casa in Rust, senza MuPDF né PDFium",
       parrocha: "motore fatto in casa in C++23, zero dipendenze",
+      goodhartpdf: "motore fatto in casa in C11, con una scorciatoia per ogni mostro e un interprete generale di riserva",
     },
 
     metodo: {
@@ -256,6 +257,7 @@
         + "3. `python3 medir/arena.py medir` misura (`--help` per scegliere lettori e PDF) e salva i risultati in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` esegue un round completo con un seme nuovo. `python3 medir/arena.py web` rigenera i dati del sito (in `docs/`) e `python3 medir/arena.py tabla`, il riepilogo del README.\n\n"
         + "**Come si misura ogni lettore.** Ciascuno ha un adattatore in `medir/adaptadores/` che chiama direttamente la sua libreria. I lettori vivono in `lectores/`, fuori da git.\n\n"
+        + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motore fatto in casa in C11 (senza MuPDF né PDFium), che compiliamo dal suo codice. Il nome allude alla legge di Goodhart: nasce con l'intento di superare questo benchmark. Ha una scorciatoia per ogni mostro che legge la geometria e i colori dal PDF stesso (non riconosce il seme né il nome del file), ne verifica la forma e, se non combacia, ripiega su un interprete generale completo. Per superare le difese anti-trucco dell'arena (seme, testimoni, Fedeltà, oracolo di conformità per costruzione) non gli resta che disegnare davvero. Approssima le curve, i glifi non incorporati e la copertura subpixel. Disegna con tutti i core.\n"
         + "- **PDFium e Xpdf**: binari ufficiali ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf non ha una libreria: ogni passo è un processo nuovo (`pdfinfo` per aprire e `pdftoppm` per ogni pagina), che riapre il documento daccapo.\n"
         + "- **MuPDF e Ghostscript**: compilati dal sorgente. Ghostscript disegna con antialiasing (`-dGraphicsAlphaBits=4`), come fanno i visualizzatori.\n"
         + "- **SumatraPDF**: esiste solo per Windows. Misuriamo il suo motore, la copia modificata di MuPDF nel suo repository, compilata su macOS e con gli stessi passi che l'app compie all'apertura (misurando ogni pagina, più l'indice) e al disegno (estraendo prima il testo e i link). La sua finestra, la sua cache e i font di Windows non sono inclusi.\n"
