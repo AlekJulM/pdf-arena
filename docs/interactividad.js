@@ -730,21 +730,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "teseo": {
-   "inter": 0.8469,
+   "inter": 0.8387,
    "ms": {
-    "scroll": 4.11,
-    "salto": 6.98,
-    "zoom": 26.68,
-    "gigante": 722.3
+    "scroll": 4.32,
+    "salto": 5.21,
+    "zoom": 28.21,
+    "gigante": 725.24
    },
    "notas": {
-    "scroll": 0.7762,
+    "scroll": 0.7608,
     "salto": 1.0,
-    "zoom": 0.8358,
-    "gigante": 0.7754
+    "zoom": 0.8199,
+    "gigante": 0.7744
    },
-   "abrir": 3.76,
-   "zoom1000": 4.77,
+   "abrir": 2.31,
+   "zoom1000": 4.79,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
