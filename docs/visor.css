@@ -251,7 +251,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); }
   aside.abierto { display: block; }
   main { padding: 24px 16px 70px; }
   .sesion { grid-template-columns: minmax(0, 1fr); }
-  .meta code { word-break: break-all; }
+  .meta code { overflow-wrap: anywhere; }
   .referencia { position: static; max-width: 260px; }
   .visor-imgs img { width: 86vw; }
 }
