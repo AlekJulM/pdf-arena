@@ -424,7 +424,7 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 2.0.0",
+   "nombre": "BoquitaPDF 3.0.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null

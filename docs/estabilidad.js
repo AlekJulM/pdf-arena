@@ -236,7 +236,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 2.0.0",
+   "nombre": "BoquitaPDF 3.0.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null,
@@ -2890,7 +2890,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.059,
+    "real": 0.061,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2903,7 +2903,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2916,7 +2916,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2942,7 +2942,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2955,7 +2955,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2968,7 +2968,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2981,7 +2981,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.243,
+    "real": 1.398,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -2994,7 +2994,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3020,7 +3020,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.889,
+    "real": 2.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3059,7 +3059,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.014,
+    "real": 0.012,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3098,7 +3098,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.013,
+    "real": 0.014,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3137,7 +3137,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.006,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3176,7 +3176,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.01,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -3189,14 +3189,20 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.251,
-    "stderr": ""
+    "real": 0.314,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "nombre_hex": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -6883,7 +6889,7 @@ window.ARENA_ESTABILIDAD = {
   "xpdf": "Arnés: se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q, sin tope de anidamiento.",
   "laminapdf": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), porque guarda el flujo entero en vez de leerlo poco a poco; se cae (SIGSEGV; ASan: stack-overflow en cmap.cpp:24) con un CMap de millones de llaves `{`, porque el lexer recursiona una vez por llave (caso dirigido cmap_enorme); bajo UBSan, un /Index de xref con la suma desbordada da UB en document.cpp:521 (indice_signo). Catalogados en la revisión: recursión infinita en objectAt (solo desde las firmas), Brotli sin tope de expansión, y en macOS vuelve a mapear el fichero con mmap(MAP_FIXED) sin comprobar el resultado; hay carreras de hilos en lp_view (la arena no lo usa). Solo debe abrir los PDFs de la arena.",
   "kret-pdf-engine": "Arnés: en caja negra aguanta todo salvo los 300.000 streams de /Contents (contenidos_miles), que se cuelgan: cada stream le cuesta en proporción al tamaño de la página (0,46 ms a 1000 px, 0,04 a 300 px), así que se va a unos 140 s. Catalogados en la revisión: un xref stream con un /Index cuya suma first+cnt desborda int64 esquiva el guarda >INT_MAX y lleva a una escritura fuera del array xref (caso dirigido indice_signo; bajo ASan/UBSan aborta en el desbordamiento con signo, bp_pdf.c:1829; en release pasa callada); y en x86-64, (int)NaN en un re con una cm infinita. El /Width>16 MiB de la v0.1.0 ya está endurecido. Solo debe abrir los PDFs de la arena.",
-  "boquitapdf": "Arnés: la v2.0.0 (PR n.º 30) aguanta los 24 casos y el fuzzing (150/150) limpio bajo ASan/UBSan, pero se cae (SIGSEGV) con un monstruo válido, la malla: al desactivar su sonda «Two-Probe» en el Inflate paralelo de macOS con zlib libera tp_p1 de todos los trozos de la oleada (pgb_deflate.c:2817-2824), y la fase siguiente (resolve_chunk_task, :2244/:2290) lo lee igualmente: lectura de un puntero NULL en tp_repair_prefix_inplace (bajo ASan+UBSan salta antes un desbordamiento de puntero en decode_speculative_chunk, :1992). Catalogados en la revisión (solo con PDFs hostiles a medida, no en el corpus): lectura fuera de límites en el parser CFF cuando los offsets del INDEX no son monótonos ≤ last_off (cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict, con un FontFile3 malicioso); malla tipo 5 con /VerticesPerRow sin tope y malloc/realloc sin comprobar NULL (DoS); carrera en la init de la tabla del IDCT (jpeg_idct8x8); strtod sobre el buffer Type1 sin terminador (/FontMatrix); (int)NaN en try_fast_subpixel_fill con una CTM con NaN; y los del intérprete PostScript: tpool[18] y reg[64] desbordan con poca profundidad de pila, eval_prefix_to_pc repite la pila sin límites (tmp[32]/stk[128]), la xref sigue /XRefStm y /Prev a la vez con profundidad 32, y recursión sin límite en sim_epilogue_deps.",
+  "boquitapdf": "Arnés: la v3.0.0 (PR n.º 35) aguanta los 26 casos y el fuzzing (150/150), limpio bajo ASan/UBSan, y ya no se cae en la malla, el monstruo válido que tumbaba a la v2.0.0 (una lectura de NULL en su Inflate paralelo, al liberar tp_p1 antes de la fase de resolución). Catalogados en la revisión (solo con PDFs hostiles a medida, no en el corpus): lectura fuera de límites en el parser CFF cuando los offsets del INDEX no son monótonos ≤ last_off (cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict, con un FontFile3 malicioso); malla tipo 5 con /VerticesPerRow sin tope y malloc/realloc sin comprobar NULL (DoS); carrera en la init de la tabla del IDCT (jpeg_idct8x8); strtod sobre el buffer Type1 sin terminador (/FontMatrix); (int)NaN en try_fast_subpixel_fill con una CTM con NaN; y los del intérprete PostScript: tpool[18] y reg[64] desbordan con poca profundidad de pila, eval_prefix_to_pc repite la pila sin límites (tmp[32]/stk[128]), la xref sigue /XRefStm y /Prev a la vez con profundidad 32, y recursión sin límite en sim_epilogue_deps. Nuevos en la v3.0.0, solo sin memoria: pgb_path_grow_* sin comprobar el realloc y surf->clip sin comprobar el malloc.",
   "kriptapdf": "Arnés: se cae con un nombre escrito con #xx (nombre_hex), el caso dirigido a él: el prefiltro de sus franjas fijas (FIJO_FRANJAS, kripta_fijo_franjas.inc) copia los nombres sin decodificar, encuentra un Form donde el intérprete encuentra una imagen y la pinta a tamaño de página sobre una superficie falsa de 16 floats; en caja negra, SIGSEGV o SIGBUS, y con ASan, una escritura fuera de límites (composite_straight_px, bp_rast.c:411). Corrige el /Index de kret: indice_signo aguanta, también con ASan. Catalogados en la revisión, sin caso en el corpus: lectura por un puntero arbitrario si el número de objeto de una xref stream, pasado a int, coincide con el centinela de las imágenes en línea; desbordamiento entero en los recortes por franjas (c1_tmp_asegurar) con 2^26 aristas; carrera entre A70 y C1 con recortes en contenidos de 16 MiB o más; un /VE de contenido opcional de coste exponencial; bombas Flate en fuentes y Type3; y el (int)NaN de kret en x86-64.",
   "quijote": "Arnés: aguanta los 24 casos estructurales. Bajo UBSan, el fuzzing destapa UB al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280).",
   "churro": "Arnés: se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y con un /Length que apunta a su propio objeto (longitud_propia). Antes dejaba vivos los procesos de pcntl_fork al cortarlo con SIGTERM; la arena ahora mata el grupo entero cuando el adaptador termina.",

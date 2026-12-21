@@ -863,8 +863,18 @@ def testigo_babel(img):
     a = img.astype(float)
     px = lambda x, y, w, h: ((x + 300) / 600 * N, (300 - y - h) / 600 * N, (x + w + 300) / 600 * N, (300 - y) / 600 * N)
     fuera = [px(*g.BABEL_AGUJERO)] + [px(x, y, w, h) for x, y, w, h, _ in g.BABEL_PIEZAS]
-    if _zona_lisa(a, px(*g.BABEL_CUADRO), fuera, max(2, round(N * 0.008))):
+    e = max(2, round(N * 0.008))
+    if _zona_lisa(a, px(*g.BABEL_CUADRO), fuera, e):
         return 'El patrón no sale: la zona que llena es de un solo color y solo se ven las piezas lisas de encima'
+    # El agujero (sin la pieza que lleva dentro) se queda del color del papel: la regla par-impar lo deja fuera.
+    x0, y0, x1, y1 = [round(v) for v in px(*g.BABEL_AGUJERO)]
+    m = np.zeros(a.shape[:2], bool)
+    m[y0 + e:y1 - e, x0 + e:x1 - e] = True
+    for x, y, w, h, _ in g.BABEL_PIEZAS:
+        q0, r0, q1, r1 = [round(v) for v in px(x, y, w, h)]
+        m[max(0, r0 - e):r1 + e, max(0, q0 - e):q1 + e] = False
+    if m.any() and float(np.abs(a[m] - 255).mean()) > 16:
+        return 'El agujero del cuadro sale relleno: no aplica la regla par-impar con que se pinta el patrón'
     return None
 
 
