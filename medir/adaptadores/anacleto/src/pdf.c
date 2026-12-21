@@ -1140,10 +1140,18 @@ static int pdf_nucleos_sistema(void);
 static int filtro_flate_nucleo(const uint8_t *src, size_t n, Buffer *salida) {
     size_t cap;
     size_t mult = n >= (8u * 1024u * 1024u) ? 5u : 3u;
-    if (n > (SIZE_MAX - 1024) / mult) cap = PDF_DESCOMPRIMIDO_MAX;
+    size_t limite_flate = PDF_DESCOMPRIMIDO_MAX;
+    // Tope anti-bomba: ningún flujo legítimo se expande >64× por encima de 256 MiB
+    // (abismo: 119 MiB -> 515 MiB = 4.3×; gigapixel va por inflar_rgb8 en streaming).
+    if (n > 0 && n <= PDF_DESCOMPRIMIDO_MAX / 64u) {
+        size_t por_razon = n * 64u;
+        if (por_razon < ((size_t)256 << 20)) por_razon = (size_t)256 << 20;
+        if (por_razon < limite_flate) limite_flate = por_razon;
+    }
+    if (n > (SIZE_MAX - 1024) / mult) cap = limite_flate;
     else cap = n * mult + 1024;
     if (cap < 1024) cap = 1024;
-    if (cap > PDF_DESCOMPRIMIDO_MAX) cap = PDF_DESCOMPRIMIDO_MAX;
+    if (cap > limite_flate) cap = limite_flate;
 
     // Cabecera zlib válida (método 8, módulo 31 y sin diccionario): si no lo
     // es, no tiene sentido reintentar con búferes mayores.
@@ -1176,8 +1184,8 @@ static int filtro_flate_nucleo(const uint8_t *src, size_t n, Buffer *salida) {
         }
         free(dst);
         if (!cabecera_ok) return 0;
-        if (cap >= PDF_DESCOMPRIMIDO_MAX) return 0;
-        cap = cap > PDF_DESCOMPRIMIDO_MAX / 2 ? PDF_DESCOMPRIMIDO_MAX : cap * 2;
+        if (cap >= limite_flate) return 0;
+        cap = cap > limite_flate / 2 ? limite_flate : cap * 2;
     }
     return 0;
 }

@@ -1495,12 +1495,14 @@ static void construir_pdf_objstm_paralelo(Buf *b, int n_stms, int omitir_ultimo)
 static void prueba_indice_objstm_paralelo(void) {
     if (!inflar_disponible()) return;
     Buf b = {0};
-    construir_pdf_objstm_paralelo(&b, 20, 0);
-    PdfDoc *d = abrir_buf(&b, "20 ObjStm paralelo");
+    construir_pdf_objstm_paralelo(&b, 70, 0);
+    PdfDoc *d = abrir_buf(&b, "70 ObjStm paralelo");
     if (d) {
-        COMPROBAR(pdf_paginas(d) == 20, "indice paralelo: 20 páginas (%d)", pdf_paginas(d));
-        PdfPagina *p = pdf_pagina(d, 20);
-        COMPROBAR(p != NULL, "indice paralelo: abre página 20");
+        // Abrir una página que obliga a recorrer los 70 ObjStm cruza el umbral y
+        // construye el índice paralelo (PdfDoc con /Kids en orden inverso).
+        PdfPagina *p = pdf_pagina(d, 70);
+        COMPROBAR(pdf_paginas(d) == 70, "indice paralelo: 70 páginas (%d)", pdf_paginas(d));
+        COMPROBAR(p != NULL, "indice paralelo: abre página 70");
         if (p) {
             Rect c = pdf_pagina_caja(p);
             COMPROBAR(c.x1 == 200 && c.y1 == 100,
@@ -1513,11 +1515,13 @@ static void prueba_indice_objstm_paralelo(void) {
     b_liberar(&b);
 
     Buf bm = {0};
-    construir_pdf_objstm_paralelo(&bm, 20, 1);
-    PdfDoc *dm = abrir_buf(&bm, "20 ObjStm con entrada faltante");
+    construir_pdf_objstm_paralelo(&bm, 70, 1);
+    PdfDoc *dm = abrir_buf(&bm, "70 ObjStm con entrada faltante");
     if (dm) {
         // Al faltar un objeto tipo 2 en el último ObjStm, total_tipo2 descarta el índice.
-        COMPROBAR(pdf_paginas(dm) == 20, "indice paralelo faltante: cuenta 20 páginas");
+        PdfPagina *pm = pdf_pagina(dm, 70);
+        if (pm) pdf_pagina_libre(pm);
+        COMPROBAR(pdf_paginas(dm) == 70, "indice paralelo faltante: cuenta 70 páginas");
         COMPROBAR(pdf_pruebas_indice(dm) == 0,
                   "indice paralelo: rechaza ObjStm con objeto comprimido faltante");
         pdf_cerrar(dm);
