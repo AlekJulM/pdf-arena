@@ -387,6 +387,14 @@ window.ARENA_ESTABILIDAD = {
    "autor": "XMihura",
    "emoji": null,
    "asan": true
+  },
+  {
+   "id": "zigzagpdf",
+   "nombre": "ZigZagPdf 0.1.0",
+   "nota": "motor propio en Zig",
+   "autor": "Somaliadreams",
+   "emoji": null,
+   "asan": false
   }
  ],
  "resultados": {
@@ -7655,6 +7663,204 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    }
+  },
+  "zigzagpdf": {
+   "arbol_ciclo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.006,
+    "stderr": ""
+   },
+   "arbol_hondo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.032,
+    "stderr": ""
+   },
+   "prev_bucle": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "xrefstm_bucle": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "indice_desborde": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "longitud_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "objeto_circular": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.007,
+    "stderr": ""
+   },
+   "ancho_gigante": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "bomba_flate": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.038,
+    "stderr": ""
+   },
+   "flate_roto": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.004,
+    "stderr": ""
+   },
+   "ps4_pila": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "clip_hondo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.121,
+    "stderr": ""
+   },
+   "contenidos_pegados": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "nombre_largo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.006,
+    "stderr": ""
+   },
+   "xobject_recursivo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "indice_signo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.002,
+    "stderr": ""
+   },
+   "cmap_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.02,
+    "stderr": ""
+   },
+   "funcion_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.009,
+    "stderr": ""
+   },
+   "ccitt_gigante": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "jpeg_sin_huffman": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.007,
+    "stderr": ""
+   },
+   "guion_q": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.021,
+    "stderr": ""
+   },
+   "longitud_propia": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "xref_negativa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "type3_anidado": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.005,
+    "stderr": ""
+   },
+   "contenidos_miles": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.034,
+    "stderr": ""
+   },
+   "nombre_hex": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.006,
+    "stderr": ""
+   },
+   "motas_colores": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.056,
+    "stderr": ""
+   },
+   "punto_guion": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.004,
+    "stderr": ""
+   }
   }
  },
  "fuzz": {
@@ -8158,6 +8364,19 @@ window.ARENA_ESTABILIDAD = {
     },
     "peores": []
    }
+  },
+  "zigzagpdf": {
+   "normal": {
+    "n": 150,
+    "cuenta": {
+     "aguanta": 150,
+     "cierre": 0,
+     "cuelgue": 0,
+     "memoria": 0,
+     "sanitizer": 0
+    },
+    "peores": []
+   }
   }
  },
  "notas": {
@@ -8178,6 +8397,7 @@ window.ARENA_ESTABILIDAD = {
   "centollo": "Arnés: la v1.0.0 (motor propio, ya sin hayro ni vello) aguanta los 26 casos y el fuzzing (150/150); corrige los dos fallos de la v0.2.0, que se quedaba sin memoria con ancho_gigante (ahora el lado va acotado a 262.144) y abortaba (SIGABRT) con ccitt_gigante (ahora /Columns debe ser igual a /Width). Con PDFs hostiles solo provoca pánicos; topes por todas partes (try_reserve), nada iterativo sin límite y solo tres bloques unsafe (el mmap del clon APFS, pread64 en Linux y SIMD/FFI en scan-inflate).",
   "tinta": "Desde la v0.3.1, con motor propio: se queda sin memoria en clip_hondo (guarda una máscara de página entera por cada recorte anidado) y en guion_q (clona el array de guiones en cada «q» sin tope; su selector enruta ese patrón a su motor en vez de a MuPDF). El resto lo aguanta, y el fuzzing, 150/150 limpio. Se cuelga en motas_colores: un millón de puntos (trazos de longitud cero con remate redondo) que alternan de color.",
   "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams.",
-  "parrocha": "Fuzzing: bajo ASan/UBSan, una de las 150 mutaciones destapa un desbordamiento con signo al convertir un entero de más de 19 dígitos en un diccionario del árbol de páginas (fast_peek, document.cpp:942); en caja negra, 150/150, y aguanta los 26 casos. Anotados en la revisión, con un PDF hostil a medida (solo debe abrir los de la arena): escritura fuera de límites en los registros u16 del compilador de funciones tipo 4 (type4.cpp) y en big_content_stream (interp.cpp), un uso tras liberar de lectura en ext_gstate, SIGABRT en Type1 con /Encoding al final del cleartext, std::terminate si falla /Resources con el contenido en flujo, y DoS por Flate sin tope real, patrones directos exponenciales y subrs Type1 sin límite de pasos."
+  "parrocha": "Fuzzing: bajo ASan/UBSan, una de las 150 mutaciones destapa un desbordamiento con signo al convertir un entero de más de 19 dígitos en un diccionario del árbol de páginas (fast_peek, document.cpp:942); en caja negra, 150/150, y aguanta los 26 casos. Anotados en la revisión, con un PDF hostil a medida (solo debe abrir los de la arena): escritura fuera de límites en los registros u16 del compilador de funciones tipo 4 (type4.cpp) y en big_content_stream (interp.cpp), un uso tras liberar de lectura en ext_gstate, SIGABRT en Type1 con /Encoding al final del cleartext, std::terminate si falla /Resources con el contenido en flujo, y DoS por Flate sin tope real, patrones directos exponenciales y subrs Type1 sin límite de pasos.",
+  "zigzagpdf": "Arnés: la v0.1.0 (PR n.º 45) aguanta los 28 casos y el fuzzing (150/150), también compilada en ReleaseSafe (Zig comprueba límites, desbordamientos y opcionales nulos; no es ASan). Catalogados en la revisión, sin caso en el corpus: Function.eval escribe hasta 32 salidas en un búfer de una (la /TR de una SMask; no se consiguió que se cayera), un opcional nulo desenvuelto en una imagen JPX con /ImageMask (image.zig), conversiones @intCast que abortan con números de 19 cifras o un /W enorme (text.zig), un bucle sin fin con imágenes de más de 4096 de ancho reescaladas (image.zig:501), recursión sin tope en el compilador de PostScript (ps.zig, psc.zig), LZW y RunLength sin tope de salida, y Forms anidados con coste exponencial (hasta 48 niveles)."
  }
 };

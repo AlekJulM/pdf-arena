@@ -421,6 +421,7 @@
       onlyoffice: '测试结果：遇到 5 万层的页面树（arbol_hondo）被 SIGSEGV 干掉，遇到 20 万个不闭合的嵌套裁剪（clip_hondo）卡死，遇到 4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）爆内存：每个 q 都把整个图形状态（虚线也算在内）复制一遍。',
       galgo: '测试结果：扛住全部 24 个用例。面对恶意 PDF 只会 panic、abort 和无上限的内存增长（Deflate 区域、Trozos；documento.rs:628 的预测器溢出），不会损坏内存。',
       centollo: '测试结果：v1.0.0（自研引擎，不再用 hayro 和 vello）扛住全部 26 个用例和 fuzzing（150/150）；修好了 v0.2.0 的两处：ancho_gigante 曾爆内存（现在边长上限为 262,144），ccitt_gigante 曾 abort（SIGABRT）（现在 /Columns 必须等于 /Width）。遇到恶意 PDF 只会 panic；处处有上限（try_reserve），没有无限制的迭代，只有三处 unsafe（APFS 克隆的 mmap、Linux 的 pread64、scan-inflate 里的 SIMD/FFI）。',
+      zigzagpdf: "测试框架：v0.1.0（PR #45）扛住了全部28个用例和模糊测试（150/150），用ReleaseSafe编译也一样（Zig会检查越界、溢出和空可选值；这不是ASan）。审查中记录、但语料里没有用例的问题：Function.eval会往只有一格的缓冲区写最多32个输出（SMask的/TR；我们没能让它崩溃）；带/ImageMask的JPX图像会解包一个空可选值（image.zig）；@intCast转换遇到19位数字或巨大的/W会中止（text.zig）；宽度超过4096的缩放图像会无限循环（image.zig:501）；PostScript编译器递归没有上限（ps.zig、psc.zig）；LZW和RunLength输出没有上限；嵌套Form的代价呈指数增长（最多48层）。",
     },
 
     conformes: {

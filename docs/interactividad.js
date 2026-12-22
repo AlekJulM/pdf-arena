@@ -242,6 +242,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en C11, con una ruta rápida por cada monstruo y un intérprete general de respaldo",
    "autor": "XMihura",
    "emoji": null
+  },
+  {
+   "id": "zigzagpdf",
+   "nombre": "ZigZagPdf 0.1.0",
+   "nota": "motor propio en Zig",
+   "autor": "Somaliadreams",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -964,6 +971,29 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 0.25,
    "zoom1000": 1.88,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {}
+  },
+  "zigzagpdf": {
+   "inter": 0.9049,
+   "ms": {
+    "scroll": 2.53,
+    "salto": 3.33,
+    "zoom": 22.65,
+    "gigante": 630.23
+   },
+   "notas": {
+    "scroll": 0.927,
+    "salto": 1.0,
+    "zoom": 0.8825,
+    "gigante": 0.8103
+   },
+   "abrir": 1.02,
+   "zoom1000": 3.26,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
