@@ -7,6 +7,8 @@ PDF, intérprete de contenidos, rasterizador, fuentes, JPEG, CCITT, cifrado, un 
 única pieza ajena es `zlib`, que viene con PHP. No usa GD, Imagick, FFI ni ninguna librería de dibujo. Necesita PHP con `zlib`, y solo se ha probado con PHP 8.6.0; con `pcntl` reparte
 el trabajo entre los núcleos.
 
+Quien no se lo crea tiene la [demostración de que no puede existir](IMPOSIBLE.md). Este README explica cómo funciona.
+
 Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar antes.
 
 ## Aviso: genera y ejecuta código máquina
