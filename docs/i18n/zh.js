@@ -288,7 +288,7 @@
         '- **[Quijote](https://github.com/DVerdeV/quijote)**：基于 MuPDF 1.28.7 的自研引擎，由 CMake 从它的仓库下载并编译适配器里锁定的版本。普通光栅器要啃上好几分钟的东西（比像素还细的几何、嵌套图案、超长函数、巨型图像和网格），它用自研引擎来画，其余交给 MuPDF。所有核心一起干活。',
         '- **[Churro](medir/adaptadores/churro/README.md)**：纯 PHP，没有绘图库（只有 PHP 自带的 zlib），解析器、光栅器、解释器全部自己写。用从源码编译、开了 JIT 的 PHP 8.6.0 来测，昂贵的着色通过进程（`pcntl_fork`）分摊到各个核心。',
         '- **[Anacleto](medir/adaptadores/anacleto/README.md)**：从零写起的 C11 自研引擎，不用 MuPDF、不用 PDFium、没有外部依赖：解析器、解释器、并行 Inflate 解压、光栅器、着色、透明度和线程池全是自己的；从源码用 `cc -std=c11 -O3 -pthread` 编译。',
-        '- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**：就是 MuPDF，但它把每页切成 62,500 块 4 × 4 像素的瓷砖，每块开一个新进程：重新打开文档、渲染整页、只留下自己那一小块。不测：5 分钟的限时里它一页都画不完（最快的虚线那页也要大约 47 分钟）。',
+        '- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**：就是 MuPDF，但它把每页切成 62,500 块 4 × 4 像素的瓷砖，每块开一个新进程：重新打开文档、渲染整页、只留下自己那一小块。不测：90 秒的限时里它一页都画不完（最快的虚线那页也要大约 47 分钟）。',
         '- **[PDFinitivo](https://github.com/WinixRunFun/PDFinitivo)**：Rust 自研引擎，不用 MuPDF 也不用 PDFium，由 Cargo 从它的仓库下载并编译 `medir/arena.py` 里锁定的版本。多核渲染。',
         '- **[Darkline](https://github.com/anomalyco/darkline)**：Anomaly 出品的 Rust 阅读器，开源（MIT 或 Apache-2.0）。测的是它的引擎 `reader-core` crate（Linebender 的 hayro 加上它的补丁，用 vello_cpu 在 CPU 上渲染），从它的仓库按 `medir/arena.py` 里锁定的 commit 编译，适配器作为该 crate 的示例。像它的 `darkline render` 命令一样整页渲染，使用光栅器的线程（最多 8 个）。一页超出它的安全预算，它的引擎就停笔不画了。',
         '- **[ONLYOFFICE](https://github.com/ONLYOFFICE/core)**：它的 PDF 引擎（`PdfFile`，用魔改的 Xpdf 读 PDF，再用基于 AGG 的自家光栅器来画），也就是桌面应用里的那个；编译成 WebAssembly 后，又是 ONLYOFFICE Docs 阅读器里的那个。使用 Mac 版 ONLYOFFICE Desktop Editors 10.0.0 的官方库，搭配它仓库里同一构建的头文件。像它的阅读器一样整页渲染（`ConvertToPixels`）；系统字体在打开文档之前加载。',

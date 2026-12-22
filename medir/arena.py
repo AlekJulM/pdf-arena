@@ -2,7 +2,7 @@
 """La arena: enfrenta lectores de PDF a los monstruos y publica los resultados en una web (docs/).
 
     python3 medir/arena.py compilar                 # compila los adaptadores en lectores/bin
-    python3 medir/arena.py medir [--lectores ...] [--pdfs ...] [--limite 300]
+    python3 medir/arena.py medir [--lectores ...] [--pdfs ...] [--limite 90]
     python3 medir/arena.py ronda                    # PDFs con semilla nueva, medir todo, web, README y hoja (~4 h)
     python3 medir/arena.py web                      # datos e imágenes de la web de resultados (docs/)
     python3 medir/arena.py tabla                    # regenera el resumen del README
@@ -52,6 +52,10 @@ VEREDICTOS = os.path.join(MEDIR, 'veredictos.json')
 HOJA = os.path.join(MEDIR, 'hoja.png')
 README = os.path.join(RAIZ, 'README.md')
 LADO = 1000
+# Segundos por sesión (desde el 22-12-2026; antes, 300). Un lector que tarda minutos en enseñar una página, para quien
+# lo usa, no la enseña. Los resultados medidos con más margen se juzgan con este (al_limite). Cae en un hueco: en la
+# ronda de la semilla 186718383 el «ok» más lento por debajo tardó 84 s, y el más rápido por encima, 97 s.
+LIMITE = 90
 MEMORIA_GB = 24  # si un lector pasa de aquí se corta, para no tumbar la máquina
 
 PDFS = ['fractal', 'gigapixel', 'abismo', 'malla', 'infinito', 'babel', 'oraculo', 'firmamento', 'enigma', 'guiones',
@@ -711,7 +715,7 @@ TEXTO_LECTORES = """\
 - **[Quijote](https://github.com/DVerdeV/quijote)**: motor propio sobre MuPDF 1.28.7, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador. Dibuja con motores propios lo que a un rasterizador corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, imágenes y mallas enormes) y deja el resto a MuPDF. Reparte el trabajo entre todos los núcleos.
 - **[Churro](medir/adaptadores/churro/README.md)**: PHP puro, sin librerías de dibujo (solo el zlib de PHP), con analizador, rasterizador e intérprete propios. Se mide con PHP 8.6.0 compilado desde su código fuente, con el JIT activado, y reparte los sombreados caros entre los núcleos con procesos (`pcntl_fork`).
 - **[Anacleto](medir/adaptadores/anacleto/README.md)**: motor propio en C11 desde cero, sin MuPDF, sin PDFium y sin dependencias externas: analizador, intérprete, descompresor Inflate paralelo, rasterizador, sombreados, transparencia y pool de hilos propios; se compila con `cc -std=c11 -O3 -pthread` desde su código fuente.
-- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**: MuPDF, pero divide cada página en 62.500 baldosas de 4 × 4 píxeles y abre un proceso nuevo por baldosa, que reabre el documento, dibuja la página entera y conserva su trozo. No se mide: con el límite de 5 minutos no terminaría ninguna página (la más rápida, la de los guiones, le llevaría unos 47).
+- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**: MuPDF, pero divide cada página en 62.500 baldosas de 4 × 4 píxeles y abre un proceso nuevo por baldosa, que reabre el documento, dibuja la página entera y conserva su trozo. No se mide: con el límite de 90 segundos no terminaría ninguna página (la más rápida, la de los guiones, le llevaría unos 47).
 - **[PDFinitivo](https://github.com/WinixRunFun/PDFinitivo)**: motor propio en Rust, sin MuPDF ni PDFium, que Cargo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`. Dibuja con todos los núcleos.
 - **[Darkline](https://github.com/anomalyco/darkline)**: lector en Rust de Anomaly, de código abierto (MIT o Apache-2.0). Se mide su motor, el crate `reader-core` (hayro, de Linebender, con sus parches, dibujando en CPU con vello_cpu), compilado desde su repositorio en el commit fijado en `medir/arena.py` y con el adaptador como ejemplo del crate. Dibuja cada página entera como su orden `darkline render`, con los hilos del rasterizador (8 como mucho). Su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad.
 - **[ONLYOFFICE](https://github.com/ONLYOFFICE/core)**: su motor de PDF (`PdfFile`, que lee el PDF con un Xpdf modificado y dibuja con su propio rasterizador, sobre AGG), el de las aplicaciones de escritorio y, compilado a WebAssembly, el del visor de ONLYOFFICE Docs. Se usan las librerías oficiales de ONLYOFFICE Desktop Editors 10.0.0 para Mac, con las cabeceras de su repositorio en la misma compilación. Dibuja cada página entera como su visor (`ConvertToPixels`); las fuentes del sistema se cargan antes de abrir el documento.
@@ -734,13 +738,31 @@ TEXTO_HOJA = (
 )
 
 
+def al_limite(r, limite=LIMITE):
+    """El resultado `r`, medido quizá con un límite mayor, juzgado con `limite`: lo que no había terminado a los
+    `limite` segundos se habría cortado (los pasos que acaban después se quitan y la sesión queda en 'limite')."""
+    if r.get('limite', 0) <= limite:
+        return r
+    r = dict(r, limite=limite)
+    if r['real'] <= limite:
+        return r
+    t, pasos = 0.0, []
+    for p in r['pasos']:
+        t += p.get('s', 0)
+        if t > limite:
+            break
+        pasos.append(p)
+    r.update(estado='limite', pasos=pasos, real=float(limite), recortado=True)
+    return r
+
+
 def ultimos():
-    """El último resultado de cada prueba, solo con la última semilla de cada lector."""
+    """El último resultado de cada prueba, solo con la última semilla de cada lector, juzgado con el límite de hoy."""
     if not os.path.exists(RESULTADOS):
         return {}
     filas = [r for r in map(json.loads, open(RESULTADOS)) if r.get('semilla') is not None]
     semilla = {r['lector']: r['semilla'] for r in filas}
-    return {(r['lector'], r['pdf'], r['sesion']): r for r in filas if r['semilla'] == semilla[r['lector']]}
+    return {(r['lector'], r['pdf'], r['sesion']): al_limite(r) for r in filas if r['semilla'] == semilla[r['lector']]}
 
 
 def fmt_s(s):
@@ -1526,10 +1548,10 @@ def main():
                    choices=list(LECTORES))
     m.add_argument('--pdfs', nargs='+', default=PDFS, choices=PDFS)
     m.add_argument('--sesiones', nargs='+', choices=['portada', 'aleatoria', 'honda', 'zoom'])
-    m.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
+    m.add_argument('--limite', type=float, default=LIMITE, help=f'segundos por prueba ({LIMITE})')
     m.set_defaults(f=medir)
     o = sub.add_parser('ronda')
-    o.add_argument('--limite', type=float, default=300, help='segundos por prueba (300)')
+    o.add_argument('--limite', type=float, default=LIMITE, help=f'segundos por prueba ({LIMITE})')
     o.set_defaults(f=ronda)
     sub.add_parser('tabla').set_defaults(f=tabla_cmd)
     sub.add_parser('web').set_defaults(f=web)
