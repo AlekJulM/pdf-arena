@@ -286,7 +286,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "anacleto",
-   "nombre": "Anacleto 0.2.0",
+   "nombre": "Anacleto 0.3.0",
    "nota": "motor propio, desde cero",
    "autor": "vgb95",
    "emoji": null,
@@ -4583,7 +4583,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4596,7 +4596,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.04,
+    "real": 0.041,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4609,7 +4609,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4622,7 +4622,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4635,7 +4635,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4648,7 +4648,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4687,7 +4687,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 13.049,
+    "real": 0.072,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4700,7 +4700,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4739,7 +4739,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4752,7 +4752,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4765,7 +4765,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.003,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4804,7 +4804,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.062,
+    "real": 0.066,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4843,7 +4843,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4895,7 +4895,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.498,
+    "real": 0.845,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4908,13 +4908,39 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.007,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
      "senal": null,
      "sanitizer": false,
      "stderr": ""
+    }
+   },
+   "motas_colores": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.658,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "punto_guion": {
+    "estado": "cierre",
+    "senal": "SIGABRT",
+    "sanitizer": false,
+    "real": 0.017,
+    "stderr": "",
+    "asan": {
+     "estado": "cierre",
+     "senal": "SIGABRT",
+     "sanitizer": false,
+     "stderr": "==1706==ABORTING"
     }
    }
   },
@@ -8145,7 +8171,7 @@ window.ARENA_ESTABILIDAD = {
   "kriptapdf": "Arnés: se cae con un nombre escrito con #xx (nombre_hex), el caso dirigido a él: el prefiltro de sus franjas fijas (FIJO_FRANJAS, kripta_fijo_franjas.inc) copia los nombres sin decodificar, encuentra un Form donde el intérprete encuentra una imagen y la pinta a tamaño de página sobre una superficie falsa de 16 floats; en caja negra, SIGSEGV o SIGBUS, y con ASan, una escritura fuera de límites (composite_straight_px, bp_rast.c:411). Corrige el /Index de kret: indice_signo aguanta, también con ASan. Catalogados en la revisión, sin caso en el corpus: lectura por un puntero arbitrario si el número de objeto de una xref stream, pasado a int, coincide con el centinela de las imágenes en línea; desbordamiento entero en los recortes por franjas (c1_tmp_asegurar) con 2^26 aristas; carrera entre A70 y C1 con recortes en contenidos de 16 MiB o más; un /VE de contenido opcional de coste exponencial; bombas Flate en fuentes y Type3; y el (int)NaN de kret en x86-64.",
   "quijote": "Arnés: aguanta los 24 casos estructurales. Bajo UBSan, el fuzzing destapa UB al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280).",
   "churro": "Arnés: se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y con un /Length que apunta a su propio objeto (longitud_propia). Antes dejaba vivos los procesos de pcntl_fork al cortarlo con SIGTERM; la arena ahora mata el grupo entero cuando el adaptador termina.",
-  "anacleto": "Arnés: se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB, porque su JIT ARM64 (ar_parchear) no comprueba el alcance de los saltos (caso dirigido funcion_enorme); bajo UBSan, el fuzzing destapa UB al reparar la tabla de referencias (convierte 1e308 a unsigned long, pdf.c:2087). Catalogado en la revisión: un desbordamiento menor del heap al quedarse sin memoria (dispositivo.c:1557). Solo debe abrir los PDFs de la arena.",
+  "anacleto": "Arnés: se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB, porque su JIT ARM64 (ar_parchear) no comprueba el alcance de los saltos (caso dirigido funcion_enorme); bajo UBSan, el fuzzing destapa UB al reparar la tabla de referencias (convierte 1e308 a unsigned long, pdf.c:2087). Catalogado en la revisión: un desbordamiento menor del heap al quedarse sin memoria (dispositivo.c:1557). Solo debe abrir los PDFs de la arena. La 0.3.0 (PR n.º 46) se cae con punto_guion, el caso dirigido a ella: un free suelto en trazar_guion_micro (dispositivo.c:2723) libera la máscara de los puntos sin olvidar el puntero, y el punto siguiente la usa (heap-use-after-free bajo ASan, dispositivo.c:3014; en caja negra, SIGABRT del malloc de macOS). El resto lo aguanta, y el fuzzing, 150/150, también con ASan.",
   "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud). La v0.1.5 (PR n.º 48) aguanta ccitt_gigante y jpeg_sin_huffman, y se queda sin memoria en motas_colores, el caso dirigido a ella: junta los trazos de longitud cero seguidos en lotes y reserva unos 64 KB por cada cambio de color (8 GB con un millón de puntos que alternan). Catalogados en la revisión, sin caso en el corpus: juntar_guiones de coste cuadrático, mosaicos anidados hasta 192 niveles (pila o coste exponencial) y el flujo roto, cuadrático.",
   "onlyoffice": "Arnés: se cierra con SIGSEGV ante un árbol de páginas de 50.000 niveles (arbol_hondo), se cuelga con 200.000 recortes anidados sin cerrar (clip_hondo) y se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q.",
   "galgo": "Arnés: aguanta los 24 casos. Con PDFs hostiles solo provoca pánicos, abortos y crecimiento de memoria sin tope (zonas de Deflate, Trozos; desbordamiento del predictor en documento.rs:628), no corrupción.",
