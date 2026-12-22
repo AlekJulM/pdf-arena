@@ -1139,11 +1139,19 @@ static int pdf_nucleos_sistema(void);
 
 static int filtro_flate_nucleo(const uint8_t *src, size_t n, Buffer *salida) {
     size_t cap;
-    size_t mult = n >= (8u * 1024u * 1024u) ? 5u : 3u;
-    if (n > (SIZE_MAX - 1024) / mult) cap = PDF_DESCOMPRIMIDO_MAX;
+    size_t mult = n >= (8u * 1024u * 1024u) ? 7u : 3u;
+    size_t limite_flate = PDF_DESCOMPRIMIDO_MAX;
+    // Tope anti-bomba: ningún flujo legítimo se expande >64× por encima de 256 MiB
+    // (abismo: 119 MiB -> 515 MiB = 4.3×; gigapixel va por inflar_rgb8 en streaming).
+    if (n > 0 && n <= PDF_DESCOMPRIMIDO_MAX / 64u) {
+        size_t por_razon = n * 64u;
+        if (por_razon < ((size_t)256 << 20)) por_razon = (size_t)256 << 20;
+        if (por_razon < limite_flate) limite_flate = por_razon;
+    }
+    if (n > (SIZE_MAX - 1024) / mult) cap = limite_flate;
     else cap = n * mult + 1024;
     if (cap < 1024) cap = 1024;
-    if (cap > PDF_DESCOMPRIMIDO_MAX) cap = PDF_DESCOMPRIMIDO_MAX;
+    if (cap > limite_flate) cap = limite_flate;
 
     // Cabecera zlib válida (método 8, módulo 31 y sin diccionario): si no lo
     // es, no tiene sentido reintentar con búferes mayores.
@@ -1176,8 +1184,8 @@ static int filtro_flate_nucleo(const uint8_t *src, size_t n, Buffer *salida) {
         }
         free(dst);
         if (!cabecera_ok) return 0;
-        if (cap >= PDF_DESCOMPRIMIDO_MAX) return 0;
-        cap = cap > PDF_DESCOMPRIMIDO_MAX / 2 ? PDF_DESCOMPRIMIDO_MAX : cap * 2;
+        if (cap >= limite_flate) return 0;
+        cap = cap > limite_flate / 2 ? limite_flate : cap * 2;
     }
     return 0;
 }
@@ -2987,6 +2995,55 @@ typedef struct {
 #define INDICE_ATTR_ROTACION 8u
 #define INDICE_ATTR_USERUNIT 16u
 
+// Un object stream de la lista del índice, preparado antes de lanzar los hilos.
+// `raw` apunta al mmap del fichero (solo lectura) y `respaldo` solo lo escribe
+// el trabajador dueño de ese rango: no hay datos compartidos mutables.
+typedef struct {
+    uint32_t numstm;
+    uint32_t n_n;  // /N
+    uint64_t off;  // desplazamiento del /ObjStm en el fichero
+    size_t first;  // /First
+    const uint8_t *raw;
+    size_t raw_n;
+    uint8_t rapido;
+    uint8_t respaldo;
+} PlanStm;
+
+// Resultados privados de un trabajador: solo se leen tras pthread_join.
+typedef struct {
+    uint32_t num;
+    uint8_t es_dict;
+} ClaseSalida;
+
+typedef struct {
+    uint32_t num;
+    uint32_t referencia;
+    uint32_t off_hijos;  // inicio en el pool `hijos`
+    uint32_t n_hijos;
+    uint8_t tiene_kids;
+    uint8_t raro;
+    uint8_t attrs;
+} NodoSalida;
+
+typedef struct SalidaTrabajador {
+    PlanStm *plan;
+    const PdfDoc *d;             // solo lectura durante el trabajo: xref y xref_n
+    _Atomic uint32_t *siguiente;  // cola compartida: lotes de 4 object streams
+    _Atomic uint8_t *clase_at;    // clase compartida, un byte por objeto (o NULL)
+    _Atomic uint32_t *nodo_ref;   // índice directo sin fusión (o NULL)
+    uint32_t n_lista;
+    uint8_t trab_id;
+    size_t n_vistos;
+    ClaseSalida *clase;
+    size_t n_clase, cap_clase;
+    NodoSalida *nodos;
+    size_t n_nodos, cap_nodos;
+    uint32_t *hijos;
+    size_t n_hijos, cap_hijos;
+    uint64_t decodificados;
+    int error;
+} SalidaTrabajador;
+
 // Esqueleto /Pages mientras se construye el índice.
 typedef struct {
     NodoIndice *nodos;
@@ -2995,8 +3052,13 @@ typedef struct {
     uint32_t n_hijos, cap_hijos;
     uint32_t *nodo_de;   // por número de objeto: índice de nodo + 1 (0: no es nodo)
     uint32_t nodo_de_n;  // tamaño de nodo_de (el de la xref)
+    SalidaTrabajador *trab;
+    int n_trab;
+    _Atomic uint32_t *nodo_ref;  // (trab_id+1)<<27 | (local_idx+1)
     uint64_t bytes;      // memoria viva del esqueleto (64 bits)
 } Esqueleto;
+
+static void trabajador_liberar(SalidaTrabajador *t);
 
 // Lo que interesa de un objeto leído sin construirlo.
 typedef struct {
@@ -3101,6 +3163,11 @@ static uint32_t esqueleto_buscar(const Esqueleto *e, uint32_t num) {
 }
 
 static void esqueleto_liberar(Esqueleto *e) {
+    if (e->trab) {
+        for (int k = 0; k < e->n_trab; k++) trabajador_liberar(&e->trab[k]);
+        free(e->trab);
+    }
+    free(e->nodo_ref);
     free(e->nodos);
     free(e->hijos);
     free(e->nodo_de);
@@ -3410,7 +3477,26 @@ static int clase_tiene(const uint8_t *clase, size_t num, int dict) {
 }
 
 // Lee un object stream y anota sus nodos /Pages en el esqueleto.
-static int indice_escanear(PdfDoc *d, Esqueleto *e, uint32_t numstm, uint8_t *clase) {
+static inline void clase_marcar_any(_Atomic uint8_t *clase_at, uint8_t *clase,
+                                    size_t num, int es_dict, size_t *vistos) {
+    if (clase_at) {
+        uint8_t bits = (uint8_t)(1u | (es_dict ? 2u : 0u));
+        uint8_t prev = atomic_fetch_or_explicit(&clase_at[num], bits, memory_order_relaxed);
+        if (vistos && (prev & 1u) == 0) (*vistos)++;
+    } else if (clase) {
+        if (vistos && !clase_tiene(clase, num, 0)) (*vistos)++;
+        clase_marcar(clase, num, es_dict);
+    }
+}
+
+static inline int clase_es_dict_any(const _Atomic uint8_t *clase_at, const uint8_t *clase,
+                                    size_t num) {
+    if (clase_at) return (atomic_load_explicit(&clase_at[num], memory_order_relaxed) & 2u) != 0;
+    return clase ? clase_tiene(clase, num, 1) : 0;
+}
+
+static int indice_escanear(PdfDoc *d, Esqueleto *e, uint32_t numstm,
+                           _Atomic uint8_t *clase_at, uint8_t *clase, size_t *vistos) {
     const PdfObj *stm = resolver_numero(d, (int)numstm);
     if (!stm || stm->tipo != PDF_STREAM) return 0;
     const PdfObj *dic = stm->u.flujo.dic;
@@ -3447,7 +3533,7 @@ static int indice_escanear(PdfDoc *d, Esqueleto *e, uint32_t numstm, uint8_t *cl
         buf_hijos = nc.hijos;
         cap_hijos = nc.cap_hijos;
         if (!parsed) { ok_scan = 0; break; }
-        clase_marcar(clase, num, nc.es_dict);
+        clase_marcar_any(clase_at, clase, num, nc.es_dict, vistos);
         if (nc.es_dict && nc.tiene_kids) {
             if (nc.raro || !esqueleto_agregar(e, num, &nc)) { ok_scan = 0; break; }
         } else if (nc.es_ref && nc.referencia) {
@@ -3458,57 +3544,89 @@ static int indice_escanear(PdfDoc *d, Esqueleto *e, uint32_t numstm, uint8_t *cl
     return ok_scan;
 }
 
-// Números distintos de object stream según la xref activa, en orden.
+// Números distintos de object stream según la xref activa en una sola pasada,
+// contando a la vez el total de entradas comprimidas (tipo == 2).
 static int indice_object_streams(PdfDoc *d, uint32_t **lista_out, uint32_t *n_out,
-                                 uint64_t *bytes) {
+                                 size_t *total_tipo2_out, uint64_t *bytes) {
     *lista_out = NULL;
     *n_out = 0;
+    if (total_tipo2_out) *total_tipo2_out = 0;
     size_t bytes_vistos = ((size_t)d->xref_n + 7) / 8;
     if (bytes_vistos == 0) return 0;
     if (*bytes + bytes_vistos > PDF_INDICE_BYTES_MAX) return 0;
     uint8_t *vistos = a_calloc(bytes_vistos, 1);
     if (!vistos) return 0;
-    uint64_t total = 0;
-    for (size_t i = 1; i < d->xref_n; i++) {
-        XrefEntrada xe = xref_obtener(d, i);
-        if (xe.tipo != 2) continue;
-        uint32_t s = xe.objstm;
-        if ((size_t)s >= d->xref_n) {
-            free(vistos);
-            return 0;
+    uint32_t *lista = NULL;
+    size_t cap_lista = 0, n_lista = 0;
+    size_t total_tipo2 = 0;
+    int ok = 0;
+
+    if (d->usa_raw_xref && d->raw_xref && d->raw_xref_stride > 0) {
+        size_t ini = d->raw_xref_ini;
+        size_t fin = ini + d->raw_xref_cnt;
+        if (fin < ini || fin > d->xref_n) fin = d->xref_n;
+        size_t lo = ini > 1 ? ini : 1;
+        size_t w0 = d->raw_xref_w[0], w1 = d->raw_xref_w[1];
+        size_t stride = d->raw_xref_stride;
+        for (size_t i = lo; i < fin; i++) {
+            size_t fila = (i - ini) * stride;
+            if (fila > d->raw_xref_len || stride > d->raw_xref_len - fila) break;
+            const uint8_t *p = d->raw_xref + fila;
+            uint64_t tipo = w0 ? campo_xref(p, w0) : 1;
+            if (tipo != 2) continue;
+            uint64_t c2 = campo_xref(p + w0, w1);
+            uint64_t c3 = campo_xref(p + w0 + w1, d->raw_xref_w[2]);
+            if (c2 > UINT32_MAX || c3 > UINT32_MAX) continue;
+            total_tipo2++;
+            uint32_t s = (uint32_t)c2;
+            if ((size_t)s >= d->xref_n) goto fin;
+            if (vistos[s >> 3] & (1u << (s & 7))) continue;
+            vistos[s >> 3] |= (uint8_t)(1u << (s & 7));
+            if (n_lista == cap_lista) {
+                size_t ncap = cap_lista ? cap_lista * 2 : 256;
+                uint64_t viejo = (uint64_t)cap_lista * sizeof *lista;
+                uint64_t nuevo = (uint64_t)ncap * sizeof *lista;
+                if (!indice_cabe(*bytes + bytes_vistos + viejo, viejo, nuevo)) goto fin;
+                uint32_t *nl = a_realloc(lista, (size_t)nuevo);
+                if (!nl) goto fin;
+                lista = nl;
+                cap_lista = ncap;
+            }
+            lista[n_lista++] = s;
         }
-        if (vistos[s >> 3] & (1u << (s & 7))) continue;
-        vistos[s >> 3] |= (uint8_t)(1u << (s & 7));
-        total++;
+    } else {
+        for (size_t i = 1; i < d->xref_n; i++) {
+            XrefEntrada xe = xref_obtener(d, i);
+            if (xe.tipo != 2) continue;
+            total_tipo2++;
+            uint32_t s = xe.objstm;
+            if ((size_t)s >= d->xref_n) goto fin;
+            if (vistos[s >> 3] & (1u << (s & 7))) continue;
+            vistos[s >> 3] |= (uint8_t)(1u << (s & 7));
+            if (n_lista == cap_lista) {
+                size_t ncap = cap_lista ? cap_lista * 2 : 256;
+                uint64_t viejo = (uint64_t)cap_lista * sizeof *lista;
+                uint64_t nuevo = (uint64_t)ncap * sizeof *lista;
+                if (!indice_cabe(*bytes + bytes_vistos + viejo, viejo, nuevo)) goto fin;
+                uint32_t *nl = a_realloc(lista, (size_t)nuevo);
+                if (!nl) goto fin;
+                lista = nl;
+                cap_lista = ncap;
+            }
+            lista[n_lista++] = s;
+        }
     }
-    if (total == 0 || total > UINT32_MAX) {
-        free(vistos);
-        return 0;
-    }
-    uint64_t bytes_lista = total * sizeof(uint32_t);
-    if (bytes_lista > PDF_INDICE_BYTES_MAX - *bytes - bytes_vistos) {
-        free(vistos);
-        return 0;
-    }
-    uint32_t *lista = a_malloc((size_t)bytes_lista);
-    if (!lista) {
-        free(vistos);
-        return 0;
-    }
-    uint32_t k = 0;
-    for (size_t i = 1; i < d->xref_n; i++) {
-        XrefEntrada xe = xref_obtener(d, i);
-        if (xe.tipo != 2) continue;
-        uint32_t s = xe.objstm;
-        if (!(vistos[s >> 3] & (1u << (s & 7)))) continue;
-        vistos[s >> 3] &= (uint8_t)~(1u << (s & 7));
-        lista[k++] = s;
-    }
-    free(vistos);
-    *bytes += bytes_lista;
+    if (n_lista == 0 || n_lista > UINT32_MAX) goto fin;
+    *bytes += (uint64_t)cap_lista * sizeof *lista;
     *lista_out = lista;
-    *n_out = (uint32_t)total;
-    return 1;
+    *n_out = (uint32_t)n_lista;
+    if (total_tipo2_out) *total_tipo2_out = total_tipo2;
+    lista = NULL;
+    ok = 1;
+fin:
+    free(lista);
+    free(vistos);
+    return ok;
 }
 
 static int indice_empujar(EntradaIndice **pila, size_t *n, size_t *cap, uint64_t *bytes,
@@ -3614,8 +3732,8 @@ static int indice_apilar_hijos(EntradaIndice **pila, size_t *n, size_t *cap, uin
 // objeto de cada hoja y arrastra por el camino la herencia efectiva: al llegar a
 // una página ya se sabe su /Parent y el estado heredado de ese padre, sin subir
 // la cadena al abrirla.
-static int indice_recorrer(PdfDoc *d, Esqueleto *e, const uint8_t *clase, IndicePlano *plano,
-                           uint64_t *bytes) {
+static int indice_recorrer(PdfDoc *d, Esqueleto *e, const _Atomic uint8_t *clase_at,
+                           const uint8_t *clase, IndicePlano *plano, uint64_t *bytes) {
     EntradaIndice *pila = NULL;
     size_t n_pila = 0, cap_pila = 0;
     Conjunto directos = {0};
@@ -3668,6 +3786,34 @@ static int indice_recorrer(PdfDoc *d, Esqueleto *e, const uint8_t *clase, Indice
         if (xe.tipo != 1 && xe.tipo != 2) continue;
         if (visitados[ent.num >> 3] & (1u << (ent.num & 7))) continue;
         visitados[ent.num >> 3] |= (uint8_t)(1u << (ent.num & 7));
+        uint32_t tag =
+            e->nodo_ref ? atomic_load_explicit(&e->nodo_ref[ent.num], memory_order_relaxed) : 0;
+        if (tag != 0 && e->trab) {
+            uint32_t w = (tag >> 27) - 1u;
+            uint32_t idx_t = (tag & ((1u << 27) - 1u)) - 1u;
+            const SalidaTrabajador *tw = &e->trab[w];
+            const NodoSalida *nd = &tw->nodos[idx_t];
+            uint32_t estado = ent.estado;
+            if (herencia && nd->attrs) {
+                const PdfObj *o = pdf_resolver(d, resolver_numero(d, (int)ent.num));
+                if (!o || pdf_tipo(o) != PDF_DIC) goto fin;
+                Heredado h = plano->tabla[ent.estado];
+                heredado_fijar(o, &h);
+                if (!estado_guardar(&plano->tabla, &plano->n_tabla, &cap_tabla, bytes, &h, &estado))
+                    herencia = 0;
+            }
+            if (nd->referencia) {
+                if (!indice_empujar(&pila, &n_pila, &cap_pila, bytes, nd->referencia, ent.num,
+                                    estado, NULL))
+                    goto fin;
+                continue;
+            }
+            for (uint32_t i = nd->n_hijos; i-- > 0;)
+                if (!indice_empujar(&pila, &n_pila, &cap_pila, bytes,
+                                    tw->hijos[nd->off_hijos + i], ent.num, estado, NULL))
+                    goto fin;
+            continue;
+        }
         uint32_t idx = esqueleto_buscar(e, ent.num);
         if (idx != UINT32_MAX) {
             const NodoIndice *nd = &e->nodos[idx];
@@ -3695,7 +3841,7 @@ static int indice_recorrer(PdfDoc *d, Esqueleto *e, const uint8_t *clase, Indice
         }
         if (xe.tipo == 2) {
             // Hoja comprimida: ya se vio en su stream y no tenía /Kids.
-            if (!clase_tiene(clase, ent.num, 1)) continue;  // no era diccionario
+            if (!clase_es_dict_any(clase_at, clase, ent.num)) continue;  // no era diccionario
             if (!indice_anotar_pagina(plano, &cap_paginas, bytes, ent.num, ent.padre, ent.estado))
                 goto fin;
             continue;
@@ -3748,20 +3894,6 @@ fin:
 
 // ------------------------------------------------------------------ índice en paralelo
 
-// Un object stream de la lista del índice, preparado antes de lanzar los hilos.
-// `raw` apunta al mmap del fichero (solo lectura) y `respaldo` solo lo escribe
-// el trabajador dueño de ese rango: no hay datos compartidos mutables.
-typedef struct {
-    uint32_t numstm;
-    uint32_t n_n;  // /N
-    uint64_t off;  // desplazamiento del /ObjStm en el fichero
-    size_t first;  // /First
-    const uint8_t *raw;
-    size_t raw_n;
-    uint8_t rapido;
-    uint8_t respaldo;
-} PlanStm;
-
 // Orden del plan por desplazamiento en el fichero; a igual offset, por número.
 static int cmp_plan_off(const void *pa, const void *pb) {
     const PlanStm *a = pa;
@@ -3772,38 +3904,6 @@ static int cmp_plan_off(const void *pa, const void *pb) {
     if (a->numstm > b->numstm) return 1;
     return 0;
 }
-
-// Resultados privados de un trabajador: solo se leen tras pthread_join.
-typedef struct {
-    uint32_t num;
-    uint8_t es_dict;
-} ClaseSalida;
-
-typedef struct {
-    uint32_t num;
-    uint32_t referencia;
-    uint32_t off_hijos;  // inicio en el pool `hijos`
-    uint32_t n_hijos;
-    uint8_t tiene_kids;
-    uint8_t raro;
-    uint8_t attrs;
-} NodoSalida;
-
-typedef struct {
-    PlanStm *plan;
-    const PdfDoc *d;             // solo lectura durante el trabajo: xref y xref_n
-    _Atomic uint32_t *siguiente;  // cola compartida: lotes de 8 object streams
-    _Atomic uint8_t *clase_at;    // clase compartida, un byte por objeto (o NULL)
-    uint32_t n_lista;
-    ClaseSalida *clase;
-    size_t n_clase, cap_clase;
-    NodoSalida *nodos;
-    size_t n_nodos, cap_nodos;
-    uint32_t *hijos;
-    size_t n_hijos, cap_hijos;
-    uint64_t decodificados;
-    int error;
-} SalidaTrabajador;
 
 static int trabajador_clase(SalidaTrabajador *t, uint32_t num, int es_dict) {
     if (t->n_clase == t->cap_clase) {
@@ -4194,15 +4294,15 @@ static void *trabajador_indice(void *arg) {
     const size_t MAX_TRAB_DST = (size_t)16 << 20;
     const size_t tope_dst =
         MAX_TRAB_DST < PDF_DESCOMPRIMIDO_MAX ? MAX_TRAB_DST : PDF_DESCOMPRIMIDO_MAX;
-    // Work-stealing: cada hilo reclama el siguiente lote de 8 object streams.
-    // Cada índice tiene un único dueño, así que plan[i].respaldo y los
-    // resultados privados del trabajador no se comparten.
+    // Work-stealing: cada hilo reclama el siguiente lote de 4 object streams
+    // (equilibra mejor P-cores y E-cores al final). Cada índice tiene un único
+    // dueño, así que plan[i].respaldo y los resultados privados no se comparten.
     uint32_t i = 0, lote_fin = 0;
     for (;; i++) {
         if (i >= lote_fin) {
-            i = atomic_fetch_add_explicit(t->siguiente, 8u, memory_order_relaxed);
+            i = atomic_fetch_add_explicit(t->siguiente, 4u, memory_order_relaxed);
             if (i >= t->n_lista) break;
-            lote_fin = i + 8u;
+            lote_fin = i + 4u;
             if (lote_fin > t->n_lista) lote_fin = t->n_lista;
         }
         PlanStm *ps = &t->plan[i];
@@ -4306,8 +4406,9 @@ static void *trabajador_indice(void *arg) {
                     if (limpio && !tiene_hash && !tiene_arbol) {
                         if (t->clase_at) {
                             uint8_t bits = (uint8_t)(1u | 2u);  // visto y diccionario
-                            (void)atomic_fetch_or_explicit(&t->clase_at[num], bits,
-                                                          memory_order_relaxed);
+                            uint8_t prev = atomic_fetch_or_explicit(&t->clase_at[num], bits,
+                                                                    memory_order_relaxed);
+                            if ((prev & 1u) == 0) t->n_vistos++;
                         } else if (!trabajador_clase(t, num, 1)) {
                             ok = 0;
                             break;
@@ -4329,20 +4430,38 @@ static void *trabajador_indice(void *arg) {
             }
             if (t->clase_at) {
                 uint8_t bits = (uint8_t)(1u | (nc.es_dict ? 2u : 0u));
-                (void)atomic_fetch_or_explicit(&t->clase_at[num], bits, memory_order_relaxed);
+                uint8_t prev = atomic_fetch_or_explicit(&t->clase_at[num], bits,
+                                                        memory_order_relaxed);
+                if ((prev & 1u) == 0) t->n_vistos++;
             } else if (!trabajador_clase(t, num, nc.es_dict)) {
                 ok = 0;
                 break;
             }
             if (nc.es_dict && nc.tiene_kids) {
-                if (!trabajador_nodo(t, num, &nc, 1)) {
+                if (nc.raro || !trabajador_nodo(t, num, &nc, 1)) {
                     ok = 0;
                     break;
+                }
+                if (t->nodo_ref) {
+                    if (t->n_nodos > ((size_t)1 << 27) - 1u) {
+                        ok = 0;
+                        break;
+                    }
+                    uint32_t tag = ((uint32_t)(t->trab_id + 1u) << 27) | (uint32_t)t->n_nodos;
+                    atomic_store_explicit(&t->nodo_ref[num], tag, memory_order_relaxed);
                 }
             } else if (nc.es_ref && nc.referencia) {
                 if (!trabajador_nodo(t, num, &nc, 0)) {
                     ok = 0;
                     break;
+                }
+                if (t->nodo_ref) {
+                    if (t->n_nodos > ((size_t)1 << 27) - 1u) {
+                        ok = 0;
+                        break;
+                    }
+                    uint32_t tag = ((uint32_t)(t->trab_id + 1u) << 27) | (uint32_t)t->n_nodos;
+                    atomic_store_explicit(&t->nodo_ref[num], tag, memory_order_relaxed);
                 }
             }
         }
@@ -4398,10 +4517,7 @@ static int pdf_nucleos_sistema(void) {
 #if defined(__APPLE__)
     int n = 0;
     size_t tam = sizeof n;
-    // En Apple Silicon, perflevel0 son los núcleos de rendimiento.
-    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
-    n = 0;
-    tam = sizeof n;
+    // Todos los núcleos lógicos con robo dinámico de trabajo y QoS interactivo.
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0) return n > 0 ? n : 1;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
@@ -4413,8 +4529,9 @@ static int pdf_nucleos_sistema(void) {
 // Reparte la lista entre trabajadores si hay bastantes streams rápidos. Si no
 // se puede crear algún hilo, se descarta lo hecho y se sigue en serie (deja
 // plan[].rapido a 0). Devuelve 0 solo si el índice debe abandonarse.
-static int indice_paralelo(PdfDoc *d, Esqueleto *e, uint8_t *clase, PlanStm *plan,
-                           uint32_t n_lista, uint32_t n_rapidos) {
+static int indice_paralelo(PdfDoc *d, Esqueleto *e, _Atomic uint8_t *clase_at,
+                           uint8_t *clase, PlanStm *plan, uint32_t n_lista,
+                           uint32_t n_rapidos, size_t *vistos_out) {
     if (n_rapidos < 16) {
         plan_todo_serie(plan, n_lista);
         return 1;
@@ -4425,22 +4542,25 @@ static int indice_paralelo(PdfDoc *d, Esqueleto *e, uint8_t *clase, PlanStm *pla
         plan_todo_serie(plan, n_lista);
         return 1;
     }
+    if (clase_at && !e->nodo_ref &&
+        (size_t)d->xref_n > 0 &&
+        (uint64_t)d->xref_n * sizeof(*e->nodo_ref) <= PDF_INDICE_BYTES_MAX) {
+        e->nodo_ref = a_calloc((size_t)d->xref_n, sizeof *e->nodo_ref);
+    }
+    if (!clase && (!clase_at || !e->nodo_ref)) {
+        plan_todo_serie(plan, n_lista);
+        return 1;
+    }
     SalidaTrabajador *trab = a_calloc((size_t)n_hilos, sizeof *trab);
     pthread_t *hilos = a_malloc((size_t)n_hilos * sizeof *hilos);
     if (!trab || !hilos) {
         free(trab);
         free(hilos);
+        free(e->nodo_ref);
+        e->nodo_ref = NULL;
         plan_todo_serie(plan, n_lista);
         return 1;  // sin memoria para repartir: se sigue en serie
     }
-    // Tabla de clase compartida y sin cerrojos: un byte por objeto, así que
-    // cada trabajador marca su objeto con fetch_or sin pisar a los demás. Si
-    // no cabe en el tope del índice (o no hay memoria), cada trabajador se
-    // queda con su tabla privada como antes. calloc deja los bytes a cero,
-    // que es el valor válido de partida de un _Atomic uint8_t.
-    _Atomic uint8_t *clase_at = NULL;
-    if ((size_t)d->xref_n > 0 && (size_t)d->xref_n <= PDF_INDICE_BYTES_MAX)
-        clase_at = a_calloc((size_t)d->xref_n, sizeof *clase_at);
     _Atomic uint32_t siguiente = 0;
     int creados = 0;
     for (int k = 0; k < n_hilos; k++) {
@@ -4449,30 +4569,45 @@ static int indice_paralelo(PdfDoc *d, Esqueleto *e, uint8_t *clase, PlanStm *pla
         trab[k].siguiente = &siguiente;
         trab[k].n_lista = n_lista;
         trab[k].clase_at = clase_at;
+        trab[k].nodo_ref = (clase_at && e->nodo_ref) ? e->nodo_ref : NULL;
+        trab[k].trab_id = (uint8_t)k;
         if (pthread_create(&hilos[k], NULL, trabajador_indice, &trab[k]) != 0) break;
         creados++;
     }
     for (int k = 0; k < creados; k++) (void)pthread_join(hilos[k], NULL);
-    int ok = 1;
+    free(hilos);
     if (creados < n_hilos) {
         // A medias no compensa: se tira lo hecho y se procesa todo en serie.
+        for (int k = 0; k < creados; k++) trabajador_liberar(&trab[k]);
+        free(trab);
+        free(e->nodo_ref);
+        e->nodo_ref = NULL;
+        if (clase_at) memset(clase_at, 0, (size_t)d->xref_n * sizeof *clase_at);
         plan_todo_serie(plan, n_lista);
-    } else {
-        // El join da la relación pasa-antes: volcar la tabla compartida en la
-        // empaquetada antes de fusionar (indice_fusionar salta las tablas
-        // privadas vacías).
-        if (clase_at) {
-            for (size_t i = 1; i < d->xref_n; i++) {
-                uint8_t v = atomic_load_explicit(&clase_at[i], memory_order_relaxed);
-                if (v) clase_marcar(clase, i, (v & 2u) != 0);
-            }
-        }
-        ok = indice_fusionar(d, e, clase, trab, n_hilos);
+        return 1;
     }
+    if (clase_at && e->nodo_ref) {
+        int ok = 1;
+        size_t vistos = 0;
+        for (int k = 0; k < n_hilos; k++) {
+            if (trab[k].error) ok = 0;
+            d->objstm_decodificados += trab[k].decodificados;
+            vistos += trab[k].n_vistos;
+        }
+        if (ok) {
+            // El join garantiza visibilidad de nodos/hijos antes de recorrer.
+            e->trab = trab;
+            e->n_trab = n_hilos;
+            if (vistos_out) *vistos_out += vistos;
+            return 1;
+        }
+        for (int k = 0; k < n_hilos; k++) trabajador_liberar(&trab[k]);
+        free(trab);
+        return 0;
+    }
+    int ok = indice_fusionar(d, e, clase, trab, n_hilos);
     for (int k = 0; k < creados; k++) trabajador_liberar(&trab[k]);
-    free(clase_at);
     free(trab);
-    free(hilos);
     return ok;
 }
 
@@ -4487,18 +4622,26 @@ static int indice_construir(PdfDoc *d) {
     uint64_t bytes = 0;
     uint32_t *lista = NULL;
     uint32_t n_lista = 0;
+    size_t total_tipo2 = 0, vistos_total = 0;
     PlanStm *plan = NULL;
     Esqueleto e = {0};
     IndicePlano plano = {0};
+    _Atomic uint8_t *clase_at = NULL;
     uint8_t *clase = NULL;
     int ok = 0;
 
-    size_t bytes_clase = ((size_t)d->xref_n * 2 + 7) / 8;
-    if (bytes_clase == 0) bytes_clase = 1;
-    if (bytes_clase > PDF_INDICE_BYTES_MAX) goto fin;
-    clase = a_calloc(bytes_clase, 1);
-    if (!clase) goto fin;
-    bytes += bytes_clase;
+    if ((size_t)d->xref_n > 0 && (size_t)d->xref_n <= PDF_INDICE_BYTES_MAX) {
+        clase_at = a_calloc((size_t)d->xref_n, sizeof *clase_at);
+        if (clase_at) bytes += (size_t)d->xref_n;
+    }
+    if (!clase_at) {
+        size_t bytes_clase = ((size_t)d->xref_n * 2 + 7) / 8;
+        if (bytes_clase == 0) bytes_clase = 1;
+        if (bytes_clase > PDF_INDICE_BYTES_MAX) goto fin;
+        clase = a_calloc(bytes_clase, 1);
+        if (!clase) goto fin;
+        bytes += bytes_clase;
+    }
 
     e.nodo_de_n = (uint32_t)d->xref_n;
     uint64_t bytes_nodo_de = (uint64_t)d->xref_n * sizeof(uint32_t);
@@ -4508,7 +4651,7 @@ static int indice_construir(PdfDoc *d) {
     e.bytes = bytes_nodo_de;
     bytes += bytes_nodo_de;
 
-    if (!indice_object_streams(d, &lista, &n_lista, &bytes)) goto fin;
+    if (!indice_object_streams(d, &lista, &n_lista, &total_tipo2, &bytes)) goto fin;
     if ((uint64_t)n_lista <= (uint64_t)PDF_INDICE_BYTES_MAX / sizeof(PlanStm)) {
         // El plan solo lleva el número de cada stream: su encabezado lo lee el
         // propio trabajador del mmap (/N, /First, /Length y filtro directos).
@@ -4522,23 +4665,28 @@ static int indice_construir(PdfDoc *d) {
         }
         uint32_t n_rapidos = d->datos != NULL ? n_lista : 0;
         if (n_lista > 1) qsort(plan, n_lista, sizeof *plan, cmp_plan_off);
-        if (!indice_paralelo(d, &e, clase, plan, n_lista, n_rapidos)) goto fin;
+        if (!indice_paralelo(d, &e, clase_at, clase, plan, n_lista, n_rapidos, &vistos_total))
+            goto fin;
         for (uint32_t i = 0; i < n_lista; i++)
             if ((!plan[i].rapido || plan[i].respaldo) &&
-                !indice_escanear(d, &e, plan[i].numstm, clase))
+                !indice_escanear(d, &e, plan[i].numstm, clase_at, clase, &vistos_total))
                 goto fin;
         free(plan);
         plan = NULL;
     } else {
         for (uint32_t i = 0; i < n_lista; i++)
-            if (!indice_escanear(d, &e, lista[i], clase)) goto fin;
+            if (!indice_escanear(d, &e, lista[i], clase_at, clase, &vistos_total)) goto fin;
     }
     // Todo objeto que la xref da por comprimido debe haber salido en su stream.
-    for (size_t i = 1; i < d->xref_n; i++) {
-        if (xref_obtener(d, i).tipo != 2) continue;
-        if (!clase_tiene(clase, i, 0)) goto fin;
+    if (clase_at) {
+        if (vistos_total != total_tipo2) goto fin;
+    } else {
+        for (size_t i = 1; i < d->xref_n; i++) {
+            if (xref_obtener(d, i).tipo != 2) continue;
+            if (!clase_tiene(clase, i, 0)) goto fin;
+        }
     }
-    if (!indice_recorrer(d, &e, clase, &plano, &bytes)) goto fin;
+    if (!indice_recorrer(d, &e, clase_at, clase, &plano, &bytes)) goto fin;
     // /Count de la raíz como contraste, no como verdad: si no cuadra, no se usa.
     {
         const PdfObj *cuenta = pdf_dict_get(d->raiz, "Count");
@@ -4550,6 +4698,7 @@ static int indice_construir(PdfDoc *d) {
     ok = 1;
 fin:
     free(plan);
+    free(clase_at);
     free(clase);
     free(lista);
     esqueleto_liberar(&e);
@@ -4875,10 +5024,16 @@ uint8_t *pdf_pagina_contenido(const PdfPagina *p, size_t *n) {
             size_t m = 0;
             uint8_t *datos = pdf_stream(parte, &m);
             if (!datos) continue;
-            int bien = primera || buffer_agregar(&b, (const uint8_t *)"\n", 1);
+            if (primera) {
+                b.p = datos;
+                b.n = m;
+                b.cap = m;
+                primera = 0;
+                continue;
+            }
+            int bien = buffer_agregar(&b, (const uint8_t *)"\n", 1);
             if (bien) bien = buffer_agregar(&b, datos, m);
             free(datos);
-            primera = 0;
             if (!bien) {
                 // Se llegó al tope: mejor contenido vacío que medio contenido.
                 free(b.p);

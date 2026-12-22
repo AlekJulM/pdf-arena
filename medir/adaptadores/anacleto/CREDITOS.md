@@ -13,6 +13,14 @@ dinámico en `src/inflar.c`:
 - `fast_cl_kraft_ok`: su función del mismo nombre (portada, con el mismo nombre).
 - `validar_dinamico_rapido`: su `verify_block_candidate`.
 - El barrido de candidatos cada 48 bits y la comprobación de Kraft asociada.
+- El patrón SWAR de `buscar_dinamico_swar`, que prueba 48 posiciones a la vez:
+  `(~w) & (~(w >> 1)) & (w >> 2) & 0xFFFF…`.
+
+De su `src/pgb_ps.c`, en el JIT de rondas modulares (`rondas_pm16_mixto72_neon` y
+`rondas_pm16_mixto100_b12_neon` de `src/jit.c`), dos ideas:
+
+- Las tablas L1D que mezclan carriles NEON con escalares.
+- El esqueleto cruzado 2×.
 
 Aviso de licencia de BoquitaPDF:
 

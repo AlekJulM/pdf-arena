@@ -26,6 +26,9 @@
 #include "inflar.h"
 
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -932,8 +935,41 @@ static int bloque_datos(Decod *d, Lector *l) {
                     } while (off < largo);
                 } else if (dist >= largo) {
                     // Copia exacta sin escribir ni un byte más allá de
-                    // out + largo (obligatorio en fase 2).
-                    memcpy(out, out - dist, largo);
+                    // out + largo (obligatorio en fase 2), sin llamada a memmove.
+                    const uint8_t *src_m = out - dist;
+                    if (largo <= 16) {
+                        if (largo >= 8) {
+                            uint64_t a, b;
+                            memcpy(&a, src_m, 8);
+                            memcpy(&b, src_m + largo - 8, 8);
+                            memcpy(out, &a, 8);
+                            memcpy(out + largo - 8, &b, 8);
+                        } else if (largo >= 4) {
+                            uint32_t a, b;
+                            memcpy(&a, src_m, 4);
+                            memcpy(&b, src_m + largo - 4, 4);
+                            memcpy(out, &a, 4);
+                            memcpy(out + largo - 4, &b, 4);
+                        } else {
+                            out[0] = src_m[0];
+                            if (largo > 1) out[1] = src_m[1];
+                            if (largo > 2) out[2] = src_m[2];
+                        }
+                    } else {
+                        size_t off = 0;
+                        for (; off + 16 <= largo; off += 16) {
+                            uint64_t a, b;
+                            memcpy(&a, src_m + off, 8);
+                            memcpy(&b, src_m + off + 8, 8);
+                            memcpy(out + off, &a, 8);
+                            memcpy(out + off + 8, &b, 8);
+                        }
+                        uint64_t a, b;
+                        memcpy(&a, src_m + largo - 16, 8);
+                        memcpy(&b, src_m + largo - 8, 8);
+                        memcpy(out + largo - 16, &a, 8);
+                        memcpy(out + largo - 8, &b, 8);
+                    }
                 } else if (dist == 1) {
                     memset(out, out[-1], largo);
                 } else {
@@ -1936,7 +1972,9 @@ static int validar_dinamico_rapido(const uint8_t *src, size_t n, uint64_t bitpos
     return verificar_bloque_dinamico(rascunho, &l, 512, src, n, bfinal);
 }
 
-// Busca BFINAL=0, BTYPE=2 (patrón 100b) de 48 en 48 bits.
+// Busca BFINAL=0, BTYPE=2 (patrón 100b) de 48 en 48 bits. El patrón SWAR
+// (`(~w) & (~(w >> 1)) & (w >> 2)`) es de BoquitaPDF (MIT, AlekJulM,
+// src/pgb_deflate.c): su búsqueda simultánea de 48 posiciones. Ver CREDITOS.md.
 static int buscar_dinamico_swar(const uint8_t *src, size_t n, uint64_t ini_bit, uint64_t max_bit,
                                 uint64_t *hallada, Decod *rascunho) {
     uint64_t lim = (uint64_t)n * 8u > 128u ? (uint64_t)n * 8u - 128u : 0u;
@@ -2070,24 +2108,42 @@ typedef struct {
     uint64_t maximo;
     uint64_t hallada;
     int ok;
+    Decod *dec_reuso;
+    uint8_t *val_reuso;
 } Busqueda;
+
+// Reinicia solo la cabecera de un Decod reutilizado sin tocar mem_lit/mem_dist.
+static inline void decod_reiniciar(Decod *d) {
+    memset(&d->s, 0, sizeof d->s);
+    memset(&d->lit, 0, sizeof d->lit);
+    memset(&d->dist, 0, sizeof d->dist);
+    memset(&d->cl, 0, sizeof d->cl);
+    d->fijos = 0;
+    d->nmarcas = 0;
+    d->marcas_llenas = 0;
+}
 
 // Cada hilo lleva su propio Decod: no comparte estado con los demás.
 static void *trabajo_busqueda(void *arg) {
     Busqueda *b = arg;
-    Decod *rascunho = calloc(1, sizeof *rascunho);
-    uint8_t *anillo_val = malloc(32768u + 65536u);
-    if (!rascunho || !anillo_val) {
-        free(rascunho);
-        free(anillo_val);
+    if (!b->src) {
         b->ok = 0;
         return NULL;
     }
+    Decod *rascunho = b->dec_reuso ? b->dec_reuso : calloc(1, sizeof *rascunho);
+    uint8_t *anillo_val = b->val_reuso ? b->val_reuso : malloc(32768u + 65536u);
+    if (!rascunho || !anillo_val) {
+        if (!b->dec_reuso) free(rascunho);
+        if (!b->val_reuso) free(anillo_val);
+        b->ok = 0;
+        return NULL;
+    }
+    if (b->dec_reuso) decod_reiniciar(rascunho);
     memset(anillo_val, 0, 32768u);
     b->ok = buscar_frontera(b->src, b->n, b->minimo, b->objetivo, b->maximo, &b->hallada, rascunho,
                             anillo_val);
-    free(anillo_val);
-    free(rascunho);
+    if (!b->val_reuso) free(anillo_val);
+    if (!b->dec_reuso) free(rascunho);
     return NULL;
 }
 
@@ -2404,6 +2460,24 @@ static void rgb8_consumir(void *ctx, const uint8_t *buf, size_t n, uint64_t abs_
             if (run > m) run = m;
             {
                 size_t k = 0;
+#if defined(ANACLETO_NEON) && defined(__aarch64__)
+                while (k + 16 <= run) {
+                    size_t lim = k + 16384u;
+                    if (lim > run) lim = run;
+                    uint32x4_t vr = vdupq_n_u32(0);
+                    uint32x4_t vg = vdupq_n_u32(0);
+                    uint32x4_t vb = vdupq_n_u32(0);
+                    for (; k + 16 <= lim; k += 16, i += 48) {
+                        uint8x16x3_t px = vld3q_u8(buf + i);
+                        vr = vpadalq_u16(vr, vpaddlq_u8(px.val[0]));
+                        vg = vpadalq_u16(vg, vpaddlq_u8(px.val[1]));
+                        vb = vpadalq_u16(vb, vpaddlq_u8(px.val[2]));
+                    }
+                    ar += vaddvq_u32(vr);
+                    ag += vaddvq_u32(vg);
+                    ab += vaddvq_u32(vb);
+                }
+#endif
                 for (; k + 4 <= run; k += 4, i += 12) {
                     ar += (uint32_t)buf[i] + buf[i + 3] + buf[i + 6] + buf[i + 9];
                     ag += (uint32_t)buf[i + 1] + buf[i + 4] + buf[i + 7] + buf[i + 10];
@@ -2439,7 +2513,7 @@ static void rgb8_consumir(void *ctx, const uint8_t *buf, size_t n, uint64_t abs_
 
 // ------------------------------------------------ oleadas de un solo pase (RGB8)
 
-#define ONDA_HILOS_MAX 12
+#define ONDA_HILOS_MAX 16
 #define ONDA_TROZO (((size_t)3) << 19)          // ~1,5 MiB comprimidos por tramo
 #define ONDA_SIM_TOPE (((size_t)64) << 20)      // tope 64 MiB de salida uint16 por tramo
 #define ONDA_MIN_STREAM (((size_t)8) << 20)
@@ -2502,6 +2576,8 @@ typedef struct {
     size_t clean_len;
     uint32_t adler;
     uint32_t adler_esperado;
+    Decod *dec_reuso;
+    uint8_t *anillo_reuso;
 } TrozoOnda;
 
 static void trozo_onda_liberar(TrozoOnda *t) {
@@ -2585,19 +2661,19 @@ static int leer_adler_trailer(const uint8_t *src, size_t n, uint64_t fin_bits, i
 
 // Decodifica un tramo con ventana exacta y recoge los bytes producidos.
 static int decodificar_exacto_bytes(TrozoOnda *t) {
-    Decod *d = calloc(1, sizeof *d);
-    uint8_t *anillo = NULL;
+    Decod *d = t->dec_reuso ? t->dec_reuso : calloc(1, sizeof *d);
+    uint8_t *anillo = t->anillo_reuso ? t->anillo_reuso : malloc(32768u + ANILLO_CAP);
     Recolector rec;
     Lector l;
     int final = 0;
     int r;
-    if (!d) return -1;
-    memset(&rec, 0, sizeof rec);
-    anillo = malloc(32768u + ANILLO_CAP);
-    if (!anillo) {
-        free(d);
+    if (!d || !anillo) {
+        if (!t->dec_reuso) free(d);
+        if (!t->anillo_reuso) free(anillo);
         return -1;
     }
+    if (t->dec_reuso) decod_reiniciar(d);
+    memset(&rec, 0, sizeof rec);
     if (t->tiene_ventana && t->ventana) memcpy(anillo, t->ventana, 32768u);
     else memset(anillo, 0, 32768u);
     d->s.anillo = anillo;
@@ -2629,15 +2705,15 @@ static int decodificar_exacto_bytes(TrozoOnda *t) {
             r = -1;
     }
     free(rec.p);
-    free(anillo);
-    free(d);
+    if (!t->anillo_reuso) free(anillo);
+    if (!t->dec_reuso) free(d);
     return r;
 }
 
 // Decodifica un tramo especulativo: primero uint16_t simbólico y, en cuanto la
 // cola de 32 KB queda limpia, el resto en uint8_t concreto.
 static int decodificar_especulativo_u16(TrozoOnda *t) {
-    Decod *d = calloc(1, sizeof *d);
+    Decod *d = t->dec_reuso ? t->dec_reuso : calloc(1, sizeof *d);
     uint16_t *anillo16 = NULL;
     uint8_t *anillo = NULL;
     EmisorU16 e = {0};
@@ -2649,12 +2725,13 @@ static int decodificar_especulativo_u16(TrozoOnda *t) {
     size_t i, cap0;
     size_t tope = ONDA_SIM_TOPE / sizeof(uint16_t);
     if (!d) return -1;
+    if (t->dec_reuso) decod_reiniciar(d);
     memset(&rec, 0, sizeof rec);
     cap0 = 262144u;
     if (cap0 > tope) cap0 = tope;
     anillo16 = malloc((32768u + cap0) * sizeof *anillo16);
     if (!anillo16) {
-        free(d);
+        if (!t->dec_reuso) free(d);
         return -1;
     }
     for (i = 0; i < 32768u; i++) anillo16[i] = (uint16_t)(0x8000u | i);
@@ -2716,22 +2793,22 @@ static int decodificar_especulativo_u16(TrozoOnda *t) {
 
     if (r != 0) {
         free(e.anillo);
-        free(d);
+        if (!t->dec_reuso) free(d);
         return -1;
     }
 
     if (transicionado) {
         if (e.pos > t->cap) {
             free(e.anillo);
-            free(d);
+            if (!t->dec_reuso) free(d);
             return -1;
         }
         t->pre_len = (size_t)e.pos;
         t->anillo16 = e.anillo;
         e.anillo = NULL;
-        anillo = malloc(32768u + ANILLO_CAP);
+        anillo = t->anillo_reuso ? t->anillo_reuso : malloc(32768u + ANILLO_CAP);
         if (!anillo) {
-            free(d);
+            if (!t->dec_reuso) free(d);
             return -1;
         }
         for (i = 0; i < 32768u; i++)
@@ -2748,7 +2825,7 @@ static int decodificar_especulativo_u16(TrozoOnda *t) {
             recolectar_bytes(&rec, anillo + 32768, d->s.anillo_usado,
                              d->s.pos - d->s.anillo_usado);
         }
-        free(anillo);
+        if (!t->anillo_reuso) free(anillo);
         if (r == 0 && rec.fallo) r = -1;
         if (r == 0) {
             t->clean_len = rec.n;
@@ -2765,7 +2842,7 @@ static int decodificar_especulativo_u16(TrozoOnda *t) {
                 r = -1;
         }
         free(rec.p);
-        free(d);
+        if (!t->dec_reuso) free(d);
         return r;
     }
 
@@ -2784,7 +2861,7 @@ static int decodificar_especulativo_u16(TrozoOnda *t) {
             r = -1;
     }
     free(e.anillo);
-    free(d);
+    if (!t->dec_reuso) free(d);
     return r;
 }
 
@@ -2878,21 +2955,158 @@ static void *trabajo_resolver_onda(void *arg) {
     return NULL;
 }
 
+// Pool persistente local para inflar_rgb8_ondas(): evita crear y unir hilos
+// en cada una de las 3 fases por oleada. Se mantiene autónomo respecto a hilos.c
+// para que test_inflar siga enlazando sin dependencias.
+typedef struct OndaPool OndaPool;
+typedef struct {
+    OndaPool *pool;
+    int id;
+} OndaTrabArg;
+
+struct OndaPool {
+    pthread_mutex_t mu;
+    pthread_cond_t cv_ini;
+    pthread_cond_t cv_fin;
+    pthread_t hilos[ONDA_HILOS_MAX];
+    OndaTrabArg args[ONDA_HILOS_MAX];
+    int n_trab;
+    int activos;
+    int terminados;
+    int cerrar;
+    uint64_t gen;
+    void *(*fn)(void *);
+    uint8_t *base;
+    size_t stride;
+    int base_idx;
+    int count;
+    int iniciado;
+};
+
+static void *onda_pool_trabajador(void *arg) {
+    OndaTrabArg *a = arg;
+    OndaPool *p = a->pool;
+    int id = a->id;
+    uint64_t vista = 0;
+#if defined(__APPLE__)
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    for (;;) {
+        void *(*fn)(void *);
+        uint8_t *base;
+        size_t stride;
+        int base_idx, count, paso;
+        pthread_mutex_lock(&p->mu);
+        while (!p->cerrar && p->gen == vista) pthread_cond_wait(&p->cv_ini, &p->mu);
+        if (p->cerrar) {
+            pthread_mutex_unlock(&p->mu);
+            return NULL;
+        }
+        vista = p->gen;
+        fn = p->fn;
+        base = p->base;
+        stride = p->stride;
+        base_idx = p->base_idx;
+        count = p->count;
+        paso = p->n_trab + 1;
+        pthread_mutex_unlock(&p->mu);
+
+        if (id < count) {
+            for (int k = id; k < count; k += paso)
+                fn(base + (size_t)(base_idx + k) * stride);
+            pthread_mutex_lock(&p->mu);
+            if (++p->terminados == p->activos) pthread_cond_signal(&p->cv_fin);
+            pthread_mutex_unlock(&p->mu);
+        }
+    }
+}
+
+static void onda_pool_inicia(OndaPool *p, int n_hilos) {
+    memset(p, 0, sizeof *p);
+    if (n_hilos < 2) return;
+    if (n_hilos > ONDA_HILOS_MAX) n_hilos = ONDA_HILOS_MAX;
+    if (pthread_mutex_init(&p->mu, NULL) != 0) return;
+    if (pthread_cond_init(&p->cv_ini, NULL) != 0) {
+        pthread_mutex_destroy(&p->mu);
+        return;
+    }
+    if (pthread_cond_init(&p->cv_fin, NULL) != 0) {
+        pthread_cond_destroy(&p->cv_ini);
+        pthread_mutex_destroy(&p->mu);
+        return;
+    }
+    p->iniciado = 1;
+    int creados = 0;
+    for (int i = 1; i < n_hilos; i++) {
+        p->args[i - 1].pool = p;
+        p->args[i - 1].id = i;
+        if (pthread_create(&p->hilos[i - 1], NULL, onda_pool_trabajador, &p->args[i - 1]) != 0)
+            break;
+        creados++;
+    }
+    p->n_trab = creados;
+}
+
+static void onda_pool_ejecutar(OndaPool *p, void *(*fn)(void *), void *arr,
+                               size_t stride, int base_idx, int count) {
+    uint8_t *base = arr;
+    if (count <= 0) return;
+    if (!p || !p->iniciado || p->n_trab == 0 || count == 1) {
+        for (int k = 0; k < count; k++)
+            fn(base + (size_t)(base_idx + k) * stride);
+        return;
+    }
+    int activos = count - 1;
+    if (activos > p->n_trab) activos = p->n_trab;
+    int paso = p->n_trab + 1;
+
+    pthread_mutex_lock(&p->mu);
+    p->fn = fn;
+    p->base = base;
+    p->stride = stride;
+    p->base_idx = base_idx;
+    p->count = count;
+    p->activos = activos;
+    p->terminados = 0;
+    p->gen++;
+    pthread_cond_broadcast(&p->cv_ini);
+    pthread_mutex_unlock(&p->mu);
+
+    for (int k = 0; k < count; k += paso)
+        fn(base + (size_t)(base_idx + k) * stride);
+
+    pthread_mutex_lock(&p->mu);
+    while (p->terminados < p->activos) pthread_cond_wait(&p->cv_fin, &p->mu);
+    pthread_mutex_unlock(&p->mu);
+}
+
+static void onda_pool_destruir(OndaPool *p) {
+    if (!p || !p->iniciado) return;
+    pthread_mutex_lock(&p->mu);
+    p->cerrar = 1;
+    pthread_cond_broadcast(&p->cv_ini);
+    pthread_mutex_unlock(&p->mu);
+    for (int i = 0; i < p->n_trab; i++) pthread_join(p->hilos[i], NULL);
+    pthread_cond_destroy(&p->cv_fin);
+    pthread_cond_destroy(&p->cv_ini);
+    pthread_mutex_destroy(&p->mu);
+    p->iniciado = 0;
+    p->n_trab = 0;
+}
+
 // Busca nc-1 fronteras interiores y, si buscar_fin, el final de oleada en el
-// mismo lote de hilos. Devuelve cuántas fronteras hay (incluyendo bit_ini) o 0.
-static size_t fronteras_onda(const uint8_t *src, size_t n, uint64_t bit_ini, uint64_t bit_fin,
-                             size_t nc, uint64_t *fronteras, int buscar_fin, uint64_t *bit_fin_out) {
-    pthread_t ids[ONDA_HILOS_MAX + 1];
+// mismo pool persistente. Devuelve cuántas fronteras hay (incluyendo bit_ini) o 0.
+static size_t fronteras_onda(OndaPool *pool, Decod *dec_pool[ONDA_HILOS_MAX + 1],
+                             uint8_t *val_pool[ONDA_HILOS_MAX + 1], const uint8_t *src,
+                             size_t n, uint64_t bit_ini, uint64_t bit_fin, size_t nc,
+                             uint64_t *fronteras, int buscar_fin, uint64_t *bit_fin_out) {
     Busqueda bq[ONDA_HILOS_MAX + 1];
-    int lanzado[ONDA_HILOS_MAX + 1];
     size_t k, ac, ultimo_hilo;
     uint64_t prev, fin_usado;
-    int fallo = 0;
     if (bit_fin_out) *bit_fin_out = bit_fin;
     if (nc < 2 || bit_fin <= bit_ini + SEPARACION_MIN) return 0;
     if (nc > ONDA_HILOS_MAX) nc = ONDA_HILOS_MAX;
     memset(bq, 0, sizeof bq);
-    memset(lanzado, 0, sizeof lanzado);
     fronteras[0] = bit_ini;
     fin_usado = bit_fin;
     ultimo_hilo = buscar_fin ? nc : (nc - 1u);
@@ -2925,40 +3139,31 @@ static size_t fronteras_onda(const uint8_t *src, size_t n, uint64_t bit_ini, uin
         bq[k].minimo = min;
         bq[k].objetivo = obj;
         bq[k].maximo = upper;
-        if (pthread_create(&ids[k], NULL, trabajo_busqueda, &bq[k])) {
-            fallo = 1;
-            break;
-        }
-        lanzado[k] = 1;
+        if (!dec_pool[k]) dec_pool[k] = calloc(1, sizeof *dec_pool[k]);
+        if (!val_pool[k]) val_pool[k] = malloc(32768u + 65536u);
+        bq[k].dec_reuso = dec_pool[k];
+        bq[k].val_reuso = val_pool[k];
     }
-    for (k = 1; k <= ultimo_hilo; k++)
-        if (lanzado[k]) pthread_join(ids[k], NULL);
-    if (fallo) return 0;
+    onda_pool_ejecutar(pool, trabajo_busqueda, bq, sizeof bq[0], 1, (int)ultimo_hilo);
     if (buscar_fin) {
         if (bq[nc].ok && bq[nc].hallada >= bit_fin) {
             fin_usado = bq[nc].hallada;
         } else {
-            Decod *rascunho = calloc(1, sizeof *rascunho);
-            uint8_t *anillo_val = malloc(32768u + 65536u);
+            if (!dec_pool[0]) dec_pool[0] = calloc(1, sizeof *dec_pool[0]);
+            if (!val_pool[0]) val_pool[0] = malloc(32768u + 65536u);
+            if (!dec_pool[0] || !val_pool[0]) return 0;
             uint64_t hallada = 0;
             uint64_t minimo = bit_fin;
             uint64_t maximo = bit_fin + MARGEN_BITS;
             if (maximo < bit_fin) maximo = (uint64_t)n * 8u;
-            if (!rascunho || !anillo_val) {
-                free(rascunho);
-                free(anillo_val);
-                return 0;
-            }
-            memset(anillo_val, 0, 32768u);
-            if (!buscar_frontera(src, n, minimo, bit_fin, maximo, &hallada, rascunho, anillo_val) ||
+            decod_reiniciar(dec_pool[0]);
+            memset(val_pool[0], 0, 32768u);
+            if (!buscar_frontera(src, n, minimo, bit_fin, maximo, &hallada, dec_pool[0],
+                                 val_pool[0]) ||
                 hallada < bit_fin) {
-                free(anillo_val);
-                free(rascunho);
                 return 0;
             }
             fin_usado = hallada;
-            free(anillo_val);
-            free(rascunho);
         }
     }
     if (bit_fin_out) *bit_fin_out = fin_usado;
@@ -2976,27 +3181,16 @@ static size_t fronteras_onda(const uint8_t *src, size_t n, uint64_t bit_ini, uin
     return ac;
 }
 
-static int lanzar_trozos_onda(TrozoOnda *ts, pthread_t *ids, size_t nt) {
-    size_t k, lanzados = 0;
-    for (k = 0; k < nt; k++) {
-        ts[k].fallo = 0;
-        if (pthread_create(&ids[k], NULL, trabajo_trozo_onda, &ts[k])) break;
-        lanzados++;
-    }
-    for (k = 0; k < lanzados; k++) pthread_join(ids[k], NULL);
-    for (k = lanzados; k < nt; k++) ts[k].fallo = 1;
-    return lanzados == nt ? 0 : -1;
+static int lanzar_trozos_onda(OndaPool *pool, TrozoOnda *ts, size_t nt) {
+    for (size_t k = 0; k < nt; k++) ts[k].fallo = 0;
+    onda_pool_ejecutar(pool, trabajo_trozo_onda, ts, sizeof ts[0], 0, (int)nt);
+    return 0;
 }
 
-static int lanzar_resolver_onda(ResolverOnda *rs, pthread_t *ids, size_t nt) {
-    size_t k, lanzados = 0;
-    for (k = 0; k < nt; k++) {
-        rs[k].fallo = 0;
-        if (pthread_create(&ids[k], NULL, trabajo_resolver_onda, &rs[k])) break;
-        lanzados++;
-    }
-    for (k = 0; k < lanzados; k++) pthread_join(ids[k], NULL);
-    return lanzados == nt ? 0 : -1;
+static int lanzar_resolver_onda(OndaPool *pool, ResolverOnda *rs, size_t nt) {
+    for (size_t k = 0; k < nt; k++) rs[k].fallo = 0;
+    onda_pool_ejecutar(pool, trabajo_resolver_onda, rs, sizeof rs[0], 0, (int)nt);
+    return 0;
 }
 
 // Resuelve solo la cola de 32 KB de un tramo especulativo contra su ventana.
@@ -3055,11 +3249,16 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
     uint32_t adler = 1;
     uint32_t adler_esperado = 0;
     uint8_t win[32768];
-    uint8_t wins[ONDA_HILOS_MAX][32768];
+    uint8_t (*wins)[32768] = NULL;
+    Decod *dec_pool[ONDA_HILOS_MAX + 1];
+    uint8_t *val_pool[ONDA_HILOS_MAX + 1];
+    uint8_t *anillo_pool[ONDA_HILOS_MAX];
+    uint32_t *acc_pool[ONDA_HILOS_MAX];
+    size_t acc_cap[ONDA_HILOS_MAX];
+    OndaPool pool;
     TrozoOnda ts[ONDA_HILOS_MAX];
     ResolverOnda rs[ONDA_HILOS_MAX];
     ReductorTramo rts[ONDA_HILOS_MAX];
-    pthread_t ids[ONDA_HILOS_MAX];
     uint64_t fronteras[ONDA_HILOS_MAX + 1];
     uint64_t offs[ONDA_HILOS_MAX];
     uint32_t *acc_global = NULL;
@@ -3071,25 +3270,36 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
     uint64_t est;
     const char *razon = "front";
 
+    memset(&pool, 0, sizeof pool);
+    memset(dec_pool, 0, sizeof dec_pool);
+    memset(val_pool, 0, sizeof val_pool);
+    memset(anillo_pool, 0, sizeof anillo_pool);
+    memset(acc_pool, 0, sizeof acc_pool);
+    memset(acc_cap, 0, sizeof acc_cap);
+
     if (nc_max > ONDA_HILOS_MAX) nc_max = ONDA_HILOS_MAX;
     if (nc_max < 2 || m < ONDA_MIN_STREAM) {
         if (razon_out) *razon_out = "front";
         return -1;
     }
 
-    est = total_esperado ? ((uint64_t)m * (4ull << 20)) / total_esperado : (uint64_t)ONDA_TROZO;
+    est = total_esperado ? ((uint64_t)m * (8ull << 20)) / total_esperado : (uint64_t)ONDA_TROZO;
     if (est < (256ull << 10)) est = 256ull << 10;
-    if (est > (2ull << 20)) est = 2ull << 20;
+    if (est > (4ull << 20)) est = 4ull << 20;
     onda_trozo = (size_t)est;
 
+    wins = calloc(ONDA_HILOS_MAX, 32768u);
     acc_global = calloc((size_t)dst_h * (size_t)dst_w * 3u, sizeof *acc_global);
-    if (!acc_global) {
+    if (!wins || !acc_global) {
+        free(wins);
+        free(acc_global);
         if (razon_out) *razon_out = "alloc";
         return -1;
     }
     memset(win, 0, sizeof win);
     memset(ts, 0, sizeof ts);
     memset(rts, 0, sizeof rts);
+    onda_pool_inicia(&pool, (int)nc_max);
 
     while (!visto_final && bit_pos < (uint64_t)m * 8u) {
         size_t byte_ini = (size_t)(bit_pos >> 3);
@@ -3111,7 +3321,8 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
         ultima_onda = bit_fin_obj >= (uint64_t)m * 8u;
         bit_fin = bit_fin_obj;
 
-        nfront = fronteras_onda(p, m, bit_pos, ultima_onda ? bit_fin : bit_fin_obj, nc, fronteras,
+        nfront = fronteras_onda(&pool, dec_pool, val_pool, p, m, bit_pos,
+                                ultima_onda ? bit_fin : bit_fin_obj, nc, fronteras,
                                 ultima_onda ? 0 : 1, &bit_fin);
         if (!ultima_onda) {
             if (nfront == 0 || bit_fin <= bit_pos) {
@@ -3141,6 +3352,10 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
             t->especulativo = (k != 0);
             t->tiene_ventana = ventana_ok;
             t->ventana = ventana_ok ? win : NULL;
+            if (!dec_pool[k]) dec_pool[k] = calloc(1, sizeof *dec_pool[k]);
+            if (!anillo_pool[k]) anillo_pool[k] = malloc(32768u + ANILLO_CAP);
+            t->dec_reuso = dec_pool[k];
+            t->anillo_reuso = anillo_pool[k];
         }
 
         if (nc == 1) {
@@ -3148,7 +3363,7 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
                 razon = "t0";
                 goto salir;
             }
-        } else if (lanzar_trozos_onda(ts, ids, nc)) {
+        } else if (lanzar_trozos_onda(&pool, ts, nc)) {
             // El tramo 0 es exacto: si falló, no hay costura que salvar.
             if (ts[0].fallo) {
                 razon = "t0";
@@ -3264,7 +3479,6 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
                 if (sy1 >= src_h) sy1 = src_h - 1;
                 if (sy0 < 0) sy0 = 0;
                 if (sy1 < 0) sy1 = 0;
-                free(rt->acc);
                 memset(rt, 0, sizeof *rt);
                 rt->src_w = src_w;
                 rt->src_h = src_h;
@@ -3276,11 +3490,19 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
                 rt->dx_end = dx_end;
                 rt->dy_lut = dy_lut;
                 rt->adler = 1;
-                rt->acc = calloc((size_t)(rt->dy1 - rt->dy0 + 1) * (size_t)dst_w * 3u,
-                                 sizeof *rt->acc);
-                if (!rt->acc) {
-                    razon = "alloc";
-                    goto salir;
+                {
+                    size_t need_acc = (size_t)(rt->dy1 - rt->dy0 + 1) * (size_t)dst_w * 3u;
+                    if (need_acc > acc_cap[k]) {
+                        uint32_t *na = realloc(acc_pool[k], need_acc * sizeof *na);
+                        if (!na) {
+                            razon = "alloc";
+                            goto salir;
+                        }
+                        acc_pool[k] = na;
+                        acc_cap[k] = need_acc;
+                    }
+                    memset(acc_pool[k], 0, need_acc * sizeof *acc_pool[k]);
+                    rt->acc = acc_pool[k];
                 }
                 rs[k].t = t;
                 rs[k].rt = rt;
@@ -3289,7 +3511,7 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
                 rs[k].fallo = 0;
             }
             if (nc == 1) trabajo_resolver_onda(&rs[0]);
-            else if (lanzar_resolver_onda(rs, ids, nc)) {
+            else if (lanzar_resolver_onda(&pool, rs, nc)) {
                 razon = "resolve";
                 goto salir;
             }
@@ -3309,7 +3531,6 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
                     for (i = 0; i < (size_t)dst_w * 3u; i++) dst_f[i] += src_f[i];
                 }
                 trozo_onda_liberar(&ts[k]);
-                free(rt->acc);
                 rt->acc = NULL;
             }
             total = base;
@@ -3360,10 +3581,20 @@ static int inflar_rgb8_ondas(const uint8_t *src, size_t n, const uint8_t *p, siz
 
 salir:
     if (razon_out) *razon_out = (r == 0) ? "ondas" : razon;
+    onda_pool_destruir(&pool);
     for (k = 0; k < ONDA_HILOS_MAX; k++) {
         trozo_onda_liberar(&ts[k]);
-        free(rts[k].acc);
+        free(anillo_pool[k]);
+        free(acc_pool[k]);
     }
+    for (k = 0; k < ONDA_HILOS_MAX + 1u; k++) {
+        if (dec_pool[k]) {
+            free(dec_pool[k]->marcas);
+            free(dec_pool[k]);
+        }
+        free(val_pool[k]);
+    }
+    free(wins);
     free(acc_global);
     return r;
 }

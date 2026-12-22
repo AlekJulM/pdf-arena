@@ -64,10 +64,8 @@ int hilos_nucleos_sistema(void) {
 #if defined(__APPLE__)
     int n = 0;
     size_t tam = sizeof n;
-    // En Apple Silicon, perflevel0 son los núcleos de rendimiento.
-    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
-    n = 0;
-    tam = sizeof n;
+    // Todos los núcleos lógicos: pool_paralelo reparte con robo de trabajo
+    // dinámico y QOS_CLASS_USER_INTERACTIVE, sin colas lentas en E-cores.
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);

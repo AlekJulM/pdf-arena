@@ -30,12 +30,14 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #if defined(__APPLE__)
+#include <pthread/qos.h>
 #include <sys/sysctl.h>
 #endif
 
@@ -284,13 +286,25 @@ static const uint8_t ES_ESPACIO[256] = {
     [0] = 1, [9] = 1, [10] = 1, [12] = 1, [13] = 1, [32] = 1,
 };
 
-static int es_espacio(unsigned char c) {
+// Delimitadores del PDF (ISO 32000 7.2.2): ( ) < > [ ] { } / %.
+static const uint8_t ES_DELIM[256] = {
+    ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1, ['['] = 1,
+    [']'] = 1, ['{'] = 1, ['}'] = 1, ['/'] = 1, ['%'] = 1,
+};
+
+// Blancos o delimitadores: un byte con ES_SEP[c] == 1 termina cualquier token.
+static const uint8_t ES_SEP[256] = {
+    [0] = 1, [9] = 1, [10] = 1, [12] = 1, [13] = 1, [32] = 1,
+    ['('] = 1, [')'] = 1, ['<'] = 1, ['>'] = 1, ['['] = 1,
+    [']'] = 1, ['{'] = 1, ['}'] = 1, ['/'] = 1, ['%'] = 1,
+};
+
+static inline int es_espacio(unsigned char c) {
     return ES_ESPACIO[c];
 }
 
-static int es_delimitador(unsigned char c) {
-    return c == '(' || c == ')' || c == '<' || c == '>' || c == '[' || c == ']' ||
-           c == '{' || c == '}' || c == '/' || c == '%';
+static inline int es_delimitador(unsigned char c) {
+    return ES_DELIM[c];
 }
 
 static void salta_blancos(Lexico *l) {
@@ -875,6 +889,7 @@ typedef struct {
 typedef struct {
     Lexico lex;
     const PdfObj *recursos;
+    Matriz ctm_patron;  // CTM inicial del marco (ISO 32000-1 §8.7.2)
     int cierra_q;
     int cierra_grupo;
     int n_estado_base;
@@ -1581,6 +1596,26 @@ static void camino_linea(Interprete *it, double x, double y) {
     it->camino.n++;
 }
 
+static inline int bezier_es_recta(Punto p0, Punto c1, Punto c2, Punto p3) {
+    if (!isfinite(p0.x) || !isfinite(p0.y) || !isfinite(c1.x) || !isfinite(c1.y) ||
+        !isfinite(c2.x) || !isfinite(c2.y) || !isfinite(p3.x) || !isfinite(p3.y))
+        return 0;
+    if ((c1.x == p0.x && c1.y == p0.y && c2.x == p3.x && c2.y == p3.y) ||
+        (c1.x == p0.x && c1.y == p0.y && c2.x == p0.x && c2.y == p0.y) ||
+        (c1.x == p3.x && c1.y == p3.y && c2.x == p3.x && c2.y == p3.y))
+        return 1;
+    double dx = p3.x - p0.x, dy = p3.y - p0.y;
+    double len2 = dx * dx + dy * dy;
+    if (len2 == 0.0)
+        return c1.x == p0.x && c1.y == p0.y && c2.x == p0.x && c2.y == p0.y;
+    double cr1 = (c1.x - p0.x) * dy - (c1.y - p0.y) * dx;
+    double cr2 = (c2.x - p0.x) * dy - (c2.y - p0.y) * dx;
+    if (fabs(cr1) > 1e-12 * len2 || fabs(cr2) > 1e-12 * len2) return 0;
+    double t1 = ((c1.x - p0.x) * dx + (c1.y - p0.y) * dy) / len2;
+    double t2 = ((c2.x - p0.x) * dx + (c2.y - p0.y) * dy) / len2;
+    return t1 >= -1e-9 && t1 <= 1.0 + 1e-9 && t2 >= -1e-9 && t2 <= 1.0 + 1e-9;
+}
+
 // variante: 0 = c, 1 = v (primer control = punto actual), 2 = y (segundo = fin)
 static void camino_curva(Interprete *it, double x1, double y1, double x2, double y2,
                          double x3, double y3, int variante) {
@@ -1589,6 +1624,10 @@ static void camino_curva(Interprete *it, double x1, double y1, double x2, double
     Punto fin = {x3, y3};
     if (variante == 1) c1 = it->actual;
     else if (variante == 2) c2 = fin;
+    if (it->camino.n > 0 && bezier_es_recta(it->actual, c1, c2, fin)) {
+        camino_linea(it, fin.x, fin.y);
+        return;
+    }
     Segmento *s = camino_reserva(it);
     if (!s) return;
     s->tipo = SEG_CURVA;
@@ -1675,6 +1714,13 @@ static void camino_rect(Interprete *it, double x, double y, double w, double h) 
 // Se define tras abre_grupo_sombreado(); pinta() y mostrar() lo usan.
 static int abre_grupo_fusion(Interprete *it);
 
+static inline double escala_ctm_trazo(Matriz m) {
+    double det = fabs(m.a * m.d - m.b * m.c);
+    if (!isfinite(det) || !(det > 0.0)) return 1.0;
+    double s = sqrt(det);
+    return (isfinite(s) && s > 0.0) ? s : 1.0;
+}
+
 static void pinta(Interprete *it, int rellena, int traza, int cierra, int regla) {
     Estado *e = &it->estado;
     if (cierra) camino_cerrar(it);
@@ -1689,8 +1735,11 @@ static void pinta(Interprete *it, int rellena, int traza, int cierra, int regla)
             if (it->disp->rellenar_patron) {
                 PatronRelleno pr;
                 pr.objeto = e->patron_r;
+                Matriz ctm_pat = it->n_marcos > 0
+                                     ? it->marcos[it->n_marcos - 1].ctm_patron
+                                     : matriz_identidad();
                 pr.matriz =
-                    matriz_mul(matriz_de(dget(it, e->patron_r, "Matrix")), e->ctm);
+                    matriz_mul(matriz_de(dget(it, e->patron_r, "Matrix")), ctm_pat);
                 pr.color_base = e->color_base_r;
                 pr.sin_color = e->sin_color_r;
                 it->disp->rellenar_patron(it->ctx, &it->camino, regla, &pr, &clip);
@@ -1698,10 +1747,20 @@ static void pinta(Interprete *it, int rellena, int traza, int cierra, int regla)
         } else if (rellena && it->disp->rellenar)
             it->disp->rellenar(it->ctx, &it->camino, regla, e->relleno, e->opacidad_r,
                                &clip);
-        if (traza && it->disp->trazar)
-            it->disp->trazar(it->ctx, &it->camino, e->trazo, e->opacidad_t, e->grosor,
-                             e->extremo, e->union_, e->inglete,
-                             e->n_guion ? e->guion : NULL, e->n_guion, e->fase, &clip);
+        if (traza && it->disp->trazar) {
+            double sc = escala_ctm_trazo(e->ctm);
+            double g_esc[16];
+            const double *gp = e->n_guion ? e->guion : NULL;
+            double fase = e->fase;
+            if (gp && sc != 1.0) {
+                for (int gi = 0; gi < e->n_guion; gi++) g_esc[gi] = e->guion[gi] * sc;
+                gp = g_esc;
+                fase *= sc;
+            }
+            it->disp->trazar(it->ctx, &it->camino, e->trazo, e->opacidad_t,
+                             e->grosor * sc, e->extremo, e->union_, e->inglete,
+                             gp, e->n_guion, fase, &clip);
+        }
     }
     if (grupo) it->disp->grupo_fin(it->ctx);
     if (e->hay_w) {
@@ -2468,6 +2527,7 @@ static int empuja_marco(Interprete *it, const uint8_t *datos, size_t n,
     m->lex.nombres = &it->nombres;
     m->lex.datos_libres = datos_libres;
     m->recursos = recursos;
+    m->ctm_patron = it->estado.ctm;
     m->cierra_q = cierra_q;
     m->cierra_grupo = cierra_grupo;
     m->n_estado_base = n_estado_base;
@@ -2570,14 +2630,7 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
     size_t n = 0;
     const uint8_t *datos = NULL;
     int datos_libres = 0;
-    if (!cache_busca(&it->cache, xo, &datos, &n)) {
-        uint8_t *d = pdf_stream(xo, &n);
-        if (!d) return;
-        datos = d;
-        // Si la caché lo admite, es dueña del flujo y el marco no lo libera;
-        // si no, lo libera cierra_marco al salir del Form.
-        datos_libres = !cache_guarda(&it->cache, xo, d, n);
-    }
+    int cache_probada = 0;
 
     int n_estado_base = it->n_estado;
     int n_pila_base = it->n_pila;
@@ -2646,8 +2699,23 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
     const PdfObj *rec = dget(it, xo, "Resources");
     if (!rec) rec = it->marcos[it->n_marcos - 1].recursos;
 
+    // ¿Merece la pena ofrecerlo a la caché del dispositivo? Se decide sin
+    // descomprimir: si ya está en la caché, su tamaño decodificado; si no, los
+    // bytes en bruto del flujo (el Form con /Group no usa esta heurística).
     int grupo = 0;
     const PdfObj *g = dget(it, xo, "Group");
+    int grande = 0;
+    if (!g && hay_caja) {
+        if (cache_busca(&it->cache, xo, &datos, &n)) {
+            grande = n >= 256;
+        } else {
+            size_t raw_n = 0;
+            (void)pdf_stream_crudo(xo, &raw_n);
+            grande = raw_n >= 128;
+        }
+        cache_probada = 1;
+    }
+
     if (g && pdf_tipo(g) == PDF_DICT && it->disp->grupo_inicio) {
         const char *st = nombre_de(dget(it, g, "S"));
         if (!st || !strcmp(st, "Transparency")) {
@@ -2684,11 +2752,11 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
             it->estado.opacidad_t = 1.0;
             it->estado.fusion = "Normal";
             if (it->disp->saltando && it->disp->saltando(it->ctx)) {
-                form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
+                form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
                 return;
             }
         }
-    } else if (!g && hay_caja && !form_recortado && !it->mascara_actual && n >= 256 &&
+    } else if (!g && hay_caja && !form_recortado && !it->mascara_actual && grande &&
                it->n_marcos == 1 && it->estado.opacidad_r >= 0.999 &&
                it->estado.opacidad_t >= 0.999 &&
                (!it->estado.fusion || strcmp(it->estado.fusion, "Normal") == 0) &&
@@ -2717,10 +2785,40 @@ static void hacer_xobject(Interprete *it, const char *nombre) {
             it->estado.opacidad_t = 1.0;
             it->estado.fusion = "Normal";
             if (it->disp->saltando && it->disp->saltando(it->ctx)) {
-                form_saltado(it, datos, datos_libres, n_estado_base, n_pila_base);
+                form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
                 return;
             }
         }
+    }
+
+    // Descompresión perezosa: solo ahora, cuando el Form se va a ejecutar de
+    // verdad (ni el dispositivo lo está saltando por su caché ni el clip lo
+    // dejó vacío), se decodifica el flujo.
+    if (!datos) {
+        if (!cache_probada) (void)cache_busca(&it->cache, xo, &datos, &n);
+        if (!datos) {
+            uint8_t *d = pdf_stream(xo, &n);
+            if (d) {
+                datos = d;
+                // Si la caché lo admite, es dueña del flujo y el marco no lo
+                // libera; si no, lo libera cierra_marco al salir del Form.
+                datos_libres = !cache_guarda(&it->cache, xo, d, n);
+            }
+        }
+    }
+    if (!datos) {
+        if (grupo) {
+            form_saltado(it, NULL, 0, n_estado_base, n_pila_base);
+            return;
+        }
+        it->estado = it->pila_estado[n_estado_base];
+        it->n_estado = n_estado_base;
+        it->n_pila = n_pila_base;
+        it->n_recortes = it->estado.n_recortes;
+        it->caja_clip = it->estado.caja_clip;
+        arena_rebobina(&it->arena_clip, it->estado.marca_clip);
+        reconciliar_mascara(it);
+        return;
     }
 
     if (!empuja_marco(it, datos, n, rec, 1, grupo, n_estado_base, n_pila_base, prof,
@@ -3313,7 +3411,7 @@ static int inicio_numero(unsigned char c) {
 // (dígitos totales < 18) y terminador blanco, delimitador o fin. Si algo no
 // encaja (exponente, segundo punto, demasiados dígitos...), no consume nada y
 // devuelve 0: bucle() lo leerá con lee_numero() y hará lo mismo de siempre.
-static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *out) {
+static inline int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *out) {
     size_t pos = *pp;
     int neg = 0;
     if (pos < len) {
@@ -3323,8 +3421,8 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
     uint64_t mant = 0;
     int digitos = 0;
     while (pos < len && digitos < 15) {
-        unsigned d = datos[pos] - '0';
-        if (d > 9) break;
+        unsigned d = (unsigned)(datos[pos] - '0');
+        if (d > 9u) break;
         mant = mant * 10u + d;
         digitos++;
         pos++;
@@ -3332,16 +3430,18 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
     if (pos < len && datos[pos] == '.' && digitos < 15) {
         size_t q = pos + 1;
         uint64_t m = mant;
+        int max_f = 18 - digitos;
+        if (max_f > 9) max_f = 9;
         int frac_f = 0;
-        while (q < len && frac_f < 9 && digitos + frac_f < 18) {
-            unsigned d = datos[q] - '0';
-            if (d > 9) break;
+        while (q < len && frac_f < max_f) {
+            unsigned d = (unsigned)(datos[q] - '0');
+            if (d > 9u) break;
             m = m * 10u + d;
             frac_f++;
             q++;
         }
         if ((digitos > 0 || frac_f > 0) &&
-            (q >= len || ES_ESPACIO[datos[q]] || es_delimitador(datos[q]))) {
+            (q >= len || ES_SEP[datos[q]])) {
             double v = (double)m / POT10[frac_f];
             *out = neg ? -v : v;
             *pp = q;
@@ -3350,7 +3450,7 @@ static int numero_rapido(const uint8_t *datos, size_t len, size_t *pp, double *o
         return 0;
     }
     if (digitos > 0 &&
-        (pos >= len || ES_ESPACIO[datos[pos]] || es_delimitador(datos[pos]))) {
+        (pos >= len || ES_SEP[datos[pos]])) {
         double v = (double)mant;
         *out = neg ? -v : v;
         *pp = pos;
@@ -3477,7 +3577,7 @@ static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const Entorno
         if (c == '/') {
             if (pendiente != 0) return 0;
             size_t r = q + 1;
-            while (r < len && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            while (r < len && !ES_SEP[datos[r]]) r++;
             nom_ini = q + 1;
             nom_fin = r;
             q = r;
@@ -3496,7 +3596,7 @@ static int bt_rapido(const uint8_t *datos, size_t len, size_t ini, const Entorno
         }
         // Operador: hasta el blanco o delimitador.
         size_t oi = q;
-        while (q < len && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        while (q < len && !ES_SEP[datos[q]]) q++;
         size_t on = q - oi;
         if (on == 0) return 0;
         const uint8_t *op = datos + oi;
@@ -3666,7 +3766,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             const uint8_t *stmt_ini = p;
             const uint8_t *nom = p + 1;
             const uint8_t *q = nom;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             size_t nlen = (size_t)(q - nom);
             const PdfObj *rec =
                 it->n_marcos > 0 ? it->marcos[it->n_marcos - 1].recursos : NULL;
@@ -3678,7 +3778,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
                 const uint8_t *r = q;
                 while (r < fin && ES_ESPACIO[*r]) r++;
                 const uint8_t *op2 = r;
-                while (r < fin && !ES_ESPACIO[*r] && !es_delimitador(*r)) r++;
+                while (r < fin && !ES_SEP[*r]) r++;
                 size_t oplen2 = (size_t)(r - op2);
                 int trazo = -1;
                 if (oplen2 == 2 && op2[0] == 'c' && op2[1] == 's') trazo = 0;
@@ -3718,7 +3818,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q = datos + off;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'f') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3755,7 +3855,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q++;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'j') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3788,7 +3888,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             }
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'j') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3846,7 +3946,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             q++;
             while (q < fin && ES_ESPACIO[*q]) q++;
             const uint8_t *op2 = q;
-            while (q < fin && !ES_ESPACIO[*q] && !es_delimitador(*q)) q++;
+            while (q < fin && !ES_SEP[*q]) q++;
             if ((size_t)(q - op2) != 2 || op2[0] != 'T' || op2[1] != 'J') {
                 vuelca_y_sale(it, l, nums, nn, stmt_ini);
                 return;
@@ -3872,7 +3972,7 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
             return;
         }
         const uint8_t *op = p;
-        while (p < fin && !ES_ESPACIO[*p] && !es_delimitador(*p)) p++;
+        while (p < fin && !ES_SEP[*p]) p++;
         size_t oplen = (size_t)(p - op);
         // Bloque BT...ET de texto subpíxel: se salta entero (ver bt_rapido).
         // Si no es simple o algún rótulo se vería, se rehace con bucle().
@@ -3960,6 +4060,18 @@ static void bucle_rapido(Interprete *it, int idx_marco) {
                 if (nn == 6)
                     camino_curva(it, nums[0], nums[1], nums[2], nums[3], nums[4],
                                  nums[5], 0);
+                else
+                    hecho = 0;
+                break;
+            case 'v':
+                if (nn == 4)
+                    camino_curva(it, 0, 0, nums[0], nums[1], nums[2], nums[3], 1);
+                else
+                    hecho = 0;
+                break;
+            case 'y':
+                if (nn == 4)
+                    camino_curva(it, nums[0], nums[1], 0, 0, nums[2], nums[3], 2);
                 else
                     hecho = 0;
                 break;
@@ -4301,8 +4413,8 @@ static void bucle_hasta(Interprete *it, size_t fin) {
 // ------------------------------------------------------------------ en paralelo
 //
 // Los flujos enormes y simples (millones de "números operador": un mapa urbano
-// con sus manzanas, edificios y rótulos) se reparten en olas de 32 MiB entre
-// los núcleos. Cada trabajador interpreta su tramo sobre una instantánea de
+// con sus manzanas, edificios y rótulos) se reparten en olas de 4 MiB por núcleo
+// entre los núcleos. Cada trabajador interpreta su tramo sobre una instantánea de
 // solo lectura y apunta en un vector plano las órdenes que cambian el estado
 // (camino, color, grosor, pintado). El hilo principal las reproduce en orden
 // sobre el intérprete real, con las mismas funciones que usa el intérprete
@@ -4312,8 +4424,11 @@ static void bucle_hasta(Interprete *it, size_t fin) {
 // Se usan pthreads directamente (y no hilos.c) para que contenido.c siga
 // enlazándose solo: las pruebas enlazan test_contenido con contenido.o.
 
-#define OLA_BYTES ((size_t)32 << 20)
+// Bytes que reparte cada tramo de una ola: 1,5 MiB con robo de trabajo
+// dinámico (varios tramos por hilo) para ocultar la cola de núcleos lentos.
+#define OLA_TRAMO_BYTES ((size_t)1536 << 10)
 #define MAX_TRABAJADORES 12
+#define MAX_TRAMOS_OLA 36
 // Tope de órdenes por tramo: acota la memoria de los vectores (40 B cada una).
 #define CMDS_MAX ((size_t)1 << 20)
 
@@ -4323,6 +4438,7 @@ enum {
     CR_GROSOR,        // v[0]
     CR_MOVER,         // v[0], v[1]
     CR_LINEA,         // v[0], v[1]
+    CR_CURVA,         // v[0..5]: c1x, c1y, c2x, c2y, p3x, p3y
     CR_RECT,          // v[0..3]
     CR_CERRAR,
     CR_FILL,
@@ -4333,10 +4449,15 @@ enum {
     CR_NADA,          // relleno minúsculo: v[0] = regla; limpia si el camino era solo su rect
     CR_CS_R,          // /DeviceRGB cs
     CR_CS_T,          // /DeviceRGB CS
+    CR_GUION,         // v[0] = fase, v[1..n_v-1] = guiones (hasta 4)
+    CR_CLIP,          // W
+    CR_CLIP_PAR,      // W*
+    CR_PUNTO_TRAZO,   // v[0], v[1]: x y m x y l S (subcamino de longitud cero)
+    CR_TRAMO_SERIE,   // v[0], v[1]: [bt_ini, bt_fin) ejecutado con bucle_hasta()
 };
 
 typedef struct {
-    double v[4];
+    double v[6];
     uint16_t ops;  // tokens de la orden, para el recuento exacto
     uint8_t op;
     uint8_t n_v;
@@ -4358,17 +4479,21 @@ typedef struct {
     double escala_disp;  // píxeles por unidad de página
     int hay_w;           // hay un W pendiente de aplicar
     int hay_camino;      // ya había un camino abierto al empezar la ola
+    int extremo;         // estilo de remate vivo (1 = redondo, ISO 32000-1 §8.4.3.3)
 } Instantanea;
 
 typedef struct {
     const uint8_t *datos;     // flujo (solo lectura)
     const Instantanea *snap; // instantánea (solo lectura)
     size_t ini, fin;
+    size_t fin_op_end;       // fin del token operador si corte_local_usado == 1
+    int corte_local_usado;   // 1: fin viene de corte_local (verificar al caer a serie)
     int fallback;  // 1: el tramo se rehace con bucle()
     CmdRapido *cmds;
     size_t n_cmds, cap_cmds;
     int64_t total_ops;
     int req_esp_r, req_esp_t;  // usa sc/scn (o SC/SCN) sin cs: el espacio vivo debe ser RGB
+    int usa_extremo;           // el tramo optimizó un trazo de longitud cero con snap->extremo
     int texto_cambiado, tf_usado;
     Matriz tm, tlm;
     double tam_fuente;
@@ -4380,14 +4505,9 @@ static int espacio_rgb3(const Espacio *e) {
 
 static int cont_nucleos(void) {
 #if defined(__APPLE__)
-    // En Apple Silicon los núcleos de rendimiento (perflevel0) son los que
-    // marcan el paso; hw.ncpu añadiría los de eficiencia y repartiría de más.
+    // Igual que hilos.c y pdf.c: todos los núcleos lógicos.
     int n = 0;
     size_t tam = sizeof n;
-    if (sysctlbyname("hw.perflevel0.logicalcpu", &n, &tam, NULL, 0) == 0 && n > 0)
-        return n;
-    n = 0;
-    tam = sizeof n;
     if (sysctlbyname("hw.ncpu", &n, &tam, NULL, 0) == 0 && n > 0) return n;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
@@ -4407,41 +4527,48 @@ static const uint8_t ES_ESPECIAL_CORTE[256] = {
 
 // ¿El token [tok_ini, tok_fin) es un operador que termina una sentencia? Solo
 // ahí se puede cortar un tramo: la pila queda vacía y el siguiente empieza en
-// un límite de sentencia, sin depender de nada anterior.
+// un límite de sentencia. Devuelve 2 para un cierre de subcamino/sentencia
+// limpia (preferido), 1 para una orden intermedia de camino (corte blando,
+// evita fallbacks en v/y cuando hay un cierre cerca) y 0 en otro caso.
 static int fin_de_operador(const uint8_t *d, size_t tok_ini, size_t tok_fin) {
     const uint8_t *p = d + tok_ini;
     size_t n = tok_fin - tok_ini;
     if (n == 1) {
         switch (p[0]) {
-        case 'f': case 'F': case 'S': case 's': case 'B': case 'b': case 'n':
-        case 'h': case 'm': case 'l': case 'c': case 'v': case 'y': case 'g':
-        case 'G': case 'k': case 'K': case 'w': case 'J': case 'j': case 'M':
-        case 'd': case 'q': case 'Q':
+        case 'm': case 'l': case 'c': case 'v': case 'y':
             return 1;
+        case 'f': case 'F': case 'S': case 's': case 'B': case 'b': case 'n':
+        case 'h': case 'g': case 'G': case 'k': case 'K': case 'w': case 'J':
+        case 'j': case 'M': case 'd': case 'q': case 'Q':
+            return 2;
         default:
             return 0;
         }
     }
     if (n == 2) {
+        int ok = 0;
         switch (p[0]) {
-        case 'r': return p[1] == 'e' || p[1] == 'g';
-        case 'R': return p[1] == 'G';
-        case 's': return p[1] == 'c' || p[1] == 'h';
-        case 'S': return p[1] == 'C';
-        case 'c': return p[1] == 's' || p[1] == 'm';
-        case 'C': return p[1] == 'S';
-        case 'f': return p[1] == '*';
-        case 'B': return p[1] == '*';
-        case 'b': return p[1] == '*';
-        case 'E': return p[1] == 'T';
-        case 'g': return p[1] == 's';
-        case 'D': return p[1] == 'o';
-        default: return 0;
+        case 'r': ok = (p[1] == 'e' || p[1] == 'g'); break;
+        case 'R': ok = (p[1] == 'G'); break;
+        case 's': ok = (p[1] == 'c' || p[1] == 'h'); break;
+        case 'S': ok = (p[1] == 'C'); break;
+        case 'c': ok = (p[1] == 's' || p[1] == 'm'); break;
+        case 'C': ok = (p[1] == 'S'); break;
+        case 'f': ok = (p[1] == '*'); break;
+        case 'B': ok = (p[1] == '*'); break;
+        case 'b': ok = (p[1] == '*'); break;
+        case 'E': ok = (p[1] == 'T'); break;
+        case 'g': ok = (p[1] == 's'); break;
+        case 'D': ok = (p[1] == 'o'); break;
+        default: break;
         }
+        return ok ? 2 : 0;
     }
     if (n == 3)
-        return (p[0] == 's' && p[1] == 'c' && p[2] == 'n') ||
-               (p[0] == 'S' && p[1] == 'C' && p[2] == 'N');
+        return ((p[0] == 's' && p[1] == 'c' && p[2] == 'n') ||
+                (p[0] == 'S' && p[1] == 'C' && p[2] == 'N'))
+                   ? 2
+                   : 0;
     return 0;
 }
 
@@ -4459,7 +4586,11 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
     int en_cadena = 0, nivel = 0, en_hex = 0, escapa = 0, en_comentario = 0, prof = 0;
     int binario = 0, en_bt = 0;
     size_t i = desde;
+    size_t corte_blando = 0;
+    size_t lim_duro =
+        (objetivo < fin && fin - objetivo > 4096u) ? objetivo + 4096u : fin;
     while (i < fin) {
+        if (corte_blando && i >= lim_duro) return corte_blando;
         unsigned char c = d[i];
         if (binario) {
             // Fin de una imagen inline: blanco + "EI" + blanco (o fin), como
@@ -4505,6 +4636,12 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         // Antes del objetivo basta con mirar los bytes que cambian de estado;
         // se saltan de golpe todos los que no.
         if (i < objetivo && !ES_ESPECIAL_CORTE[c]) {
+            while (i + 8 <= objetivo &&
+                   !(ES_ESPECIAL_CORTE[d[i]] | ES_ESPECIAL_CORTE[d[i + 1]] |
+                     ES_ESPECIAL_CORTE[d[i + 2]] | ES_ESPECIAL_CORTE[d[i + 3]] |
+                     ES_ESPECIAL_CORTE[d[i + 4]] | ES_ESPECIAL_CORTE[d[i + 5]] |
+                     ES_ESPECIAL_CORTE[d[i + 6]] | ES_ESPECIAL_CORTE[d[i + 7]]))
+                i += 8;
             while (i < objetivo && !ES_ESPECIAL_CORTE[d[i]]) i++;
             continue;
         }
@@ -4555,13 +4692,13 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         if (c == '/') {
             // Un nombre entero: sus bytes nunca son operadores.
             i++;
-            while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+            while (i < fin && !ES_SEP[d[i]]) i++;
             continue;
         }
         // Inicio de los datos de una imagen inline: el token ID.
         if (i + 1 < fin && c == 'I' && d[i + 1] == 'D' &&
-            (i == desde || ES_ESPACIO[d[i - 1]] || es_delimitador(d[i - 1])) &&
-            (i + 2 >= fin || ES_ESPACIO[d[i + 2]] || es_delimitador(d[i + 2]))) {
+            (i == desde || ES_SEP[d[i - 1]]) &&
+            (i + 2 >= fin || ES_SEP[d[i + 2]])) {
             binario = 1;
             i += 2;
             continue;
@@ -4590,26 +4727,211 @@ static size_t corte_seguro(const uint8_t *d, size_t desde, size_t objetivo, size
         // operador de fin de sentencia marca el corte. La comprobación del
         // byte anterior descarta tokens parciales (el objetivo cayó dentro).
         size_t tok_ini = i;
-        while (i < fin && !ES_ESPACIO[d[i]] && !es_delimitador(d[i])) i++;
+        while (i < fin && !ES_SEP[d[i]]) i++;
         if (i >= objetivo && !en_bt && prof == 0 &&
             (tok_ini == desde || ES_ESPACIO[d[tok_ini - 1]] ||
-             (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/')) &&
-            fin_de_operador(d, tok_ini, i))
-            return i;
+             (es_delimitador(d[tok_ini - 1]) && d[tok_ini - 1] != '/'))) {
+            int fo = fin_de_operador(d, tok_ini, i);
+            if (fo == 2) return i;
+            if (fo == 1 && !corte_blando) corte_blando = i;
+        }
     }
+    if (corte_blando) return corte_blando;
     return fin;
 }
 
-static int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
-    if (b->n_cmds == b->cap_cmds) {
-        if (b->cap_cmds >= CMDS_MAX) return 0;
-        size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 256;
-        if (ncap > CMDS_MAX) ncap = CMDS_MAX;
-        CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
-        if (!nc) return 0;
-        b->cmds = nc;
-        b->cap_cmds = ncap;
+// Búsqueda rápida O(1) de un fin de sentencia duro seguido de '\n' en
+// [objetivo, min(objetivo + 4096, tope)). Nunca garantiza el estado previo
+// (el bucle paralelo lo verifica por inducción en analiza_tramo o con
+// corte_seguro al caer a serie). Devuelve 0 si no encuentra candidato limpio.
+static size_t corte_local(const uint8_t *d, size_t objetivo, size_t tope,
+                          size_t *out_op_end) {
+    if (objetivo >= tope) return 0;
+    size_t lim = objetivo + 4096u;
+    if (lim < objetivo || lim > tope) lim = tope;
+    size_t lin_ini = objetivo;
+    // Seguimiento continuo para aceptar también BT..ET partidos en varias líneas.
+    int en_cad = 0, p_par = 0, esc = 0, en_hex = 0, p_cor = 0, en_com = 0;
+    int vio_bt = 0, ok_bt = 1;
+    for (size_t i = objetivo; i < lim; i++) {
+        if (d[i] != '\n') continue;
+        size_t end = i;
+        while (end > lin_ini &&
+               (d[end - 1] == ' ' || d[end - 1] == '\t' || d[end - 1] == '\r'))
+            end--;
+        size_t tok_ini = end;
+        while (tok_ini > lin_ini && !ES_SEP[d[tok_ini - 1]]) tok_ini--;
+        int tok_ok = end > tok_ini &&
+                     (tok_ini > objetivo ||
+                      (tok_ini == objetivo &&
+                       (objetivo == 0 ||
+                        (ES_SEP[d[objetivo - 1]] && d[objetivo - 1] != '/'))));
+        if (tok_ok && !vio_bt && !en_cad && !en_hex && !en_com && p_cor == 0) {
+            size_t len = end - tok_ini;
+            const uint8_t *t = d + tok_ini;
+            int duro = (len == 1 &&
+                        (t[0] == 'f' || t[0] == 'F' || t[0] == 'S' ||
+                         t[0] == 's' || t[0] == 'n' || t[0] == 'Q' ||
+                         t[0] == 'h')) ||
+                       (len == 2 && t[0] == 'f' && t[1] == '*');
+            if (duro) {
+                int limpia = 1;
+                for (size_t j = lin_ini; j < tok_ini; j++) {
+                    unsigned char ch = d[j];
+                    if (ch == '(' || ch == ')' || ch == '<' || ch == '>' ||
+                        ch == '%' || ch == '\\' || ch == '/' || ch == '[' ||
+                        ch == ']') {
+                        limpia = 0;
+                        break;
+                    }
+                }
+                if (limpia) {
+                    if (out_op_end) *out_op_end = end;
+                    return i + 1;
+                }
+            }
+        }
+        // Avanza el estado de la línea [lin_ini, i) buscando BT..ET limpio.
+        for (size_t j = lin_ini; j < i; j++) {
+            unsigned char ch = d[j];
+            if (en_com) continue;
+            if (en_cad) {
+                if (esc) esc = 0;
+                else if (ch == '\\') esc = 1;
+                else if (ch == '(') p_par++;
+                else if (ch == ')' && --p_par <= 0) en_cad = 0;
+                continue;
+            }
+            if (en_hex) {
+                if (ch == '>') en_hex = 0;
+                continue;
+            }
+            if (ch == '%') { en_com = 1; continue; }
+            if (ch == '(') { en_cad = 1; p_par = 1; continue; }
+            if (ch == ')') { ok_bt = 0; continue; }
+            if (ch == '<') {
+                if (j + 1 < i && d[j + 1] == '<') ok_bt = 0;
+                else en_hex = 1;
+                continue;
+            }
+            if (ch == '>') { ok_bt = 0; continue; }
+            if (ch == '[') { p_cor++; continue; }
+            if (ch == ']') { if (--p_cor < 0) ok_bt = 0; continue; }
+            if (ch == 'B' && j + 1 < i && d[j + 1] == 'T' &&
+                (j == lin_ini || ES_SEP[d[j - 1]]) &&
+                (j + 2 >= i || (ES_SEP[d[j + 2]] && d[j + 2] != '/'))) {
+                vio_bt = 1;
+                ok_bt = 1;
+            }
+        }
+        if (tok_ok && vio_bt && ok_bt && !en_cad && !en_hex && p_cor == 0 &&
+            end - tok_ini == 2 && d[tok_ini] == 'E' && d[tok_ini + 1] == 'T') {
+            if (out_op_end) *out_op_end = end;
+            return i + 1;
+        }
+        if (en_com) en_com = 0;
+        if (!ok_bt) { vio_bt = 0; ok_bt = 1; p_cor = 0; }
+        lin_ini = i + 1;
     }
+    return 0;
+}
+
+// Localiza el final de un bloque BT..ET aislado (para ejecutarlo en serie sin
+// descartar el resto del tramo). Devuelve 0 si no es un bloque simple y seguro.
+static size_t busca_fin_bt_simple(const uint8_t *d, size_t oi, size_t fin) {
+    size_t lim = oi + 4096u;
+    if (lim < oi || lim > fin) lim = fin;
+    if (lim > ((size_t)1 << 52)) return 0;
+    size_t i = oi + 2;
+    int en_cadena = 0, nivel = 0, escapa = 0, en_hex = 0, en_com = 0;
+    while (i < lim) {
+        unsigned char c = d[i];
+        if (en_com) {
+            if (c == '\n' || c == '\r') en_com = 0;
+            i++;
+            continue;
+        }
+        if (en_cadena) {
+            if (escapa) escapa = 0;
+            else if (c == '\\') escapa = 1;
+            else if (c == '(') nivel++;
+            else if (c == ')' && --nivel <= 0) en_cadena = 0;
+            i++;
+            continue;
+        }
+        if (en_hex) {
+            if (c == '>') en_hex = 0;
+            i++;
+            continue;
+        }
+        if (ES_ESPACIO[c]) { i++; continue; }
+        if (c == '%') { en_com = 1; i++; continue; }
+        if (c == '(') { en_cadena = 1; nivel = 1; i++; continue; }
+        if (c == '<') {
+            if (i + 1 < lim && d[i + 1] == '<') return 0;
+            en_hex = 1;
+            i++;
+            continue;
+        }
+        if (c == '/') {
+            i++;
+            while (i < lim && !ES_SEP[d[i]]) i++;
+            continue;
+        }
+        if (c == '[' || c == ']' || es_delimitador(c) || inicio_numero(c)) {
+            if (es_delimitador(c) && c != '[' && c != ']') i++;
+            else if (c == '[' || c == ']') i++;
+            else {
+                while (i < lim && !ES_SEP[d[i]]) i++;
+            }
+            continue;
+        }
+        size_t ti = i;
+        while (i < lim && !ES_SEP[d[i]]) i++;
+        size_t tn = i - ti;
+        const uint8_t *t = d + ti;
+        if (tn == 2 && t[0] == 'E' && t[1] == 'T') return i;
+        // Solo operadores de texto benignos que no rompan el estado del tramo.
+        if (tn == 1) {
+            if (t[0] == 'q' || t[0] == 'Q' || t[0] == 'J' || t[0] == 'j' ||
+                t[0] == 'w' || t[0] == 'd' || t[0] == 'g' || t[0] == 'G' ||
+                t[0] == 'k' || t[0] == 'K')
+                return 0;
+            if (t[0] != '\'' && t[0] != '"') return 0;
+        } else if (tn == 2) {
+            if (!((t[0] == 'T' && (t[1] == 'f' || t[1] == 'm' || t[1] == 'd' ||
+                                   t[1] == 'D' || t[1] == '*' || t[1] == 'c' ||
+                                   t[1] == 'w' || t[1] == 'L' || t[1] == 's' ||
+                                   t[1] == 'j' || t[1] == 'J')) ||
+                  (t[0] == 'r' && t[1] == 'g') ||
+                  (t[0] == 'R' && t[1] == 'G') ||
+                  (t[0] == 's' && t[1] == 'c') ||
+                  (t[0] == 'S' && t[1] == 'C')))
+                return 0;
+        } else if (tn == 3) {
+            if (!((t[0] == 's' && t[1] == 'c' && t[2] == 'n') ||
+                  (t[0] == 'S' && t[1] == 'C' && t[2] == 'N')))
+                return 0;
+        } else {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+static int bloque_crecer(Bloque *b) {
+    if (b->cap_cmds >= CMDS_MAX) return 0;
+    size_t ncap = b->cap_cmds ? b->cap_cmds * 2 : 4096;
+    if (ncap > CMDS_MAX) ncap = CMDS_MAX;
+    CmdRapido *nc = (CmdRapido *)realloc(b->cmds, ncap * sizeof *nc);
+    if (!nc) return 0;
+    b->cmds = nc;
+    b->cap_cmds = ncap;
+    return 1;
+}
+
+static inline int bloque_pon(Bloque *b, uint8_t op, int n_v, const double *v, uint16_t ops) {
+    if (__builtin_expect(b->n_cmds == b->cap_cmds, 0) && !bloque_crecer(b)) return 0;
     CmdRapido *c = &b->cmds[b->n_cmds++];
     c->op = op;
     c->n_v = (uint8_t)n_v;
@@ -4651,6 +4973,66 @@ static int rect_insignificante(Bloque *b, const Instantanea *s, int camino_n,
     return 1;
 }
 
+// Compactación subpíxel: si el subcamino recto acumulado (n vértices en
+// coordenadas de usuario) cabe en un píxel, lo sustituye por un rectángulo de
+// su misma área. Devuelve 1 si consumió el relleno (el llamador sigue), 0 si no
+// aplica (sigue el camino normal) o -1 si hay que rehacer el tramo.
+static int compacta_subcamino(Bloque *b, const Instantanea *s, size_t sub_cmd_ini,
+                              const Punto *pts, int n, int regla) {
+    if (n > 3 && pts[n - 1].x == pts[0].x && pts[n - 1].y == pts[0].y) n--;
+    double ux0 = pts[0].x, ux1 = pts[0].x, uy0 = pts[0].y, uy1 = pts[0].y;
+    double cx = 0.0, cy = 0.0, area2 = 0.0;
+    for (int k = 0; k < n; k++) {
+        Punto p = pts[k];
+        if (p.x < ux0) ux0 = p.x;
+        if (p.x > ux1) ux1 = p.x;
+        if (p.y < uy0) uy0 = p.y;
+        if (p.y > uy1) uy1 = p.y;
+        cx += p.x;
+        cy += p.y;
+        Punto q = pts[(k + 1) % n];
+        area2 += p.x * q.y - q.x * p.y;
+    }
+    cx /= n;
+    cy /= n;
+    double a_user = fabs(area2) * 0.5;
+    Punto esq[4] = {{ux0, uy0}, {ux1, uy0}, {ux1, uy1}, {ux0, uy1}};
+    double dx0 = 0.0, dx1 = 0.0, dy0 = 0.0, dy1 = 0.0;
+    for (int k = 0; k < 4; k++) {
+        Punto d = matriz_aplica(s->ctm, esq[k]);
+        d.x *= s->escala_disp;
+        d.y *= s->escala_disp;
+        if (k == 0 || d.x < dx0) dx0 = d.x;
+        if (k == 0 || d.x > dx1) dx1 = d.x;
+        if (k == 0 || d.y < dy0) dy0 = d.y;
+        if (k == 0 || d.y > dy1) dy1 = d.y;
+    }
+    double dw = dx1 - dx0, dh = dy1 - dy0;
+    double det_px = fabs(s->ctm.a * s->ctm.d - s->ctm.b * s->ctm.c) *
+                    s->escala_disp * s->escala_disp;
+    if (!isfinite(dw) || !isfinite(dh) || dw > 1.0 || dh > 1.0 ||
+        !isfinite(a_user) || !isfinite(det_px))
+        return 0;
+    if (a_user * det_px <= 1e-6) {
+        // Área despreciable: como rect_insignificante, se tira el camino; los
+        // tokens del camino ya se contaron, solo falta el del relleno.
+        b->n_cmds = sub_cmd_ini;
+        b->total_ops += 1;
+        return 1;
+    }
+    if (!(ux1 > ux0 && uy1 > uy0)) return 0;
+    double bw = ux1 - ux0, bh = uy1 - uy0;
+    double k = sqrt(a_user / (bw * bh));
+    if (k > 1.0) k = 1.0;
+    double rw = bw * k, rh = bh * k;
+    double rv[4] = {cx - rw * 0.5, cy - rh * 0.5, rw, rh};
+    b->n_cmds = sub_cmd_ini;
+    if (!bloque_pon(b, CR_RECT, 4, rv, 0)) return -1;
+    if (!bloque_pon(b, regla != 0 ? CR_FILL_PAR : CR_FILL, 0, NULL, 1)) return -1;
+    b->total_ops += 1;
+    return 1;
+}
+
 // Interpreta [b->ini, b->fin) sin tocar el intérprete: devuelve 0 si todo el
 // tramo es de la gramática rápida (y deja sus órdenes en b) y 1 si hay que
 // rehacerlo entero con bucle().
@@ -4664,6 +5046,15 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
     int fijado_r = 0, fijado_t = 0;
     int camino_n = s->hay_camino ? 1 : 0;  // 1: nunca 5 si el camino venía abierto
     int camino_seguro = 0;                 // 1 tras cerrar/pintar un camino en este tramo
+    double cur_x = 0.0, cur_y = 0.0, sub_x = 0.0, sub_y = 0.0;
+    int hay_punto = 0;
+    int hay_w_local = 0;
+    // Compactación subpíxel: un único subcamino recto y limpio que cabe en un
+    // píxel se sustituye por el rectángulo equivalente con su misma área.
+    size_t sub_cmd_ini = 0;
+    Punto sub_pts[16];
+    int sub_v = 0;
+    int sub_curva = 0;
     Matriz tm = s->tm, tlm = s->tlm;
     double tam = s->tam_fuente;
     for (;;) {
@@ -4676,10 +5067,69 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             while (q < fin && datos[q] != '\n' && datos[q] != '\r') q++;
             continue;
         }
-        if (c == '(' || c == '<' || c == '[') return 1;
+        if (c == '(' || c == '<') return 1;
+        if (c == '[') {
+            if (nn != 0 || pend_nombre) return 1;
+            double gv[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+            int nd = 0;
+            q++;
+            for (;;) {
+                while (q < fin) {
+                    if (ES_ESPACIO[datos[q]]) {
+                        q++;
+                    } else if (datos[q] == '%') {
+                        while (q < fin && datos[q] != '\n' && datos[q] != '\r') q++;
+                    } else {
+                        break;
+                    }
+                }
+                if (q >= fin) return 1;
+                if (datos[q] == ']') {
+                    q++;
+                    break;
+                }
+                if (nd == 4 || !inicio_numero(datos[q])) return 1;
+                size_t off = q;
+                double v;
+                if (!numero_rapido(datos, fin, &off, &v)) return 1;
+                gv[1 + nd] = v;
+                nd++;
+                q = off;
+            }
+            while (q < fin) {
+                if (ES_ESPACIO[datos[q]]) {
+                    q++;
+                } else if (datos[q] == '%') {
+                    while (q < fin && datos[q] != '\n' && datos[q] != '\r') q++;
+                } else {
+                    break;
+                }
+            }
+            if (q >= fin || !inicio_numero(datos[q])) return 1;
+            size_t off_f = q;
+            if (!numero_rapido(datos, fin, &off_f, &gv[0])) return 1;
+            q = off_f;
+            while (q < fin) {
+                if (ES_ESPACIO[datos[q]]) {
+                    q++;
+                } else if (datos[q] == '%') {
+                    while (q < fin && datos[q] != '\n' && datos[q] != '\r') q++;
+                } else {
+                    break;
+                }
+            }
+            size_t oi_d = q;
+            while (q < fin && !ES_SEP[datos[q]]) q++;
+            if (q - oi_d != 1 || datos[oi_d] != 'd') return 1;
+            uint16_t ops_d = (uint16_t)(nd + 4);
+            if (!bloque_pon(b, CR_GUION, nd + 1, gv, ops_d)) return 1;
+            b->total_ops += ops_d;
+            sub_v = 0;
+            continue;
+        }
         if (c == '/') {
             size_t r = q + 1;
-            while (r < fin && !ES_ESPACIO[datos[r]] && !es_delimitador(datos[r])) r++;
+            while (r < fin && !ES_SEP[datos[r]]) r++;
             nom_ini = q + 1;
             nom_fin = r;
             pend_nombre = 1;
@@ -4695,7 +5145,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             continue;
         }
         size_t oi = q;
-        while (q < fin && !ES_ESPACIO[datos[q]] && !es_delimitador(datos[q])) q++;
+        while (q < fin && !ES_SEP[datos[q]]) q++;
         size_t on = q - oi;
         if (on == 0) return 1;
         const uint8_t *op = datos + oi;
@@ -4709,14 +5159,29 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             double tam_f = 0;
             int tf_f = 0;
             if (!bt_rapido(datos, fin, oi, &en, tam, &fin_bt, &delta, &tm_f, &tlm_f,
-                           &tam_f, &tf_f))
-                return 1;
+                           &tam_f, &tf_f)) {
+                size_t fin_et = (!camino_n && !hay_w_local && !s->hay_w)
+                                    ? busca_fin_bt_simple(datos, oi, fin)
+                                    : 0;
+                if (!fin_et) return 1;
+                double bv[2] = {(double)oi, (double)fin_et};
+                if (!bloque_pon(b, CR_TRAMO_SERIE, 2, bv, 0)) return 1;
+                b->texto_cambiado = 0;
+                b->tf_usado = 0;
+                fijado_r = 0;
+                fijado_t = 0;
+                camino_seguro = 0;
+                sub_v = 0;
+                q = fin_et;
+                continue;
+            }
             tm = tm_f;
             tlm = tlm_f;
             tam = tam_f;
             b->total_ops += delta;
             b->texto_cambiado = 1;
             if (tf_f) b->tf_usado = 1;
+            sub_v = 0;
             q = fin_bt;
             continue;
         }
@@ -4728,6 +5193,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 fijado_r = 1;
                 b->total_ops += 2;
                 pend_nombre = 0;
+                sub_v = 0;
                 continue;
             }
             if (on == 2 && op[0] == 'C' && op[1] == 'S' &&
@@ -4736,6 +5202,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 fijado_t = 1;
                 b->total_ops += 2;
                 pend_nombre = 0;
+                sub_v = 0;
                 continue;
             }
             return 1;
@@ -4745,20 +5212,49 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             if (!bloque_pon(b, CR_RECT, 4, nums, 5)) return 1;
             b->total_ops += 5;
             camino_n += 5;
+            sub_v = 0;
+            cur_x = sub_x = nums[0];
+            cur_y = sub_y = nums[1];
+            hay_punto = 1;
             nn = 0;
+            continue;
+        }
+        if (on == 2 && op[0] == 'W' && op[1] == '*') {
+            if (nn != 0) return 1;
+            if (!bloque_pon(b, CR_CLIP_PAR, 0, NULL, 1)) return 1;
+            b->total_ops += 1;
+            hay_w_local = 1;
+            sub_v = 0;
             continue;
         }
         if (on == 2 && op[0] == 'f' && op[1] == '*') {
             if (nn != 0) return 1;
-            if (rect_insignificante(b, s, camino_n, camino_seguro, 1)) {
+            if (sub_v >= 3 && !sub_curva && !hay_w_local && !s->hay_w) {
+                int cr = compacta_subcamino(b, s, sub_cmd_ini, sub_pts, sub_v, 1);
+                if (cr < 0) return 1;
+                if (cr > 0) {
+                    camino_n = 0;
+                    camino_seguro = 1;
+                    hay_punto = 0;
+                    sub_v = 0;
+                    sub_curva = 0;
+                    continue;
+                }
+            }
+            sub_v = 0;
+            sub_curva = 0;
+            if (!hay_w_local && rect_insignificante(b, s, camino_n, camino_seguro, 1)) {
                 camino_n = 0;
                 camino_seguro = 1;
+                hay_punto = 0;
                 continue;
             }
             if (!bloque_pon(b, CR_FILL_PAR, 0, NULL, 1)) return 1;
             b->total_ops += 1;
             camino_n = 0;
             camino_seguro = 1;
+            hay_punto = 0;
+            hay_w_local = 0;
             continue;
         }
         if (on == 2 && op[0] == 'r' && op[1] == 'g') {
@@ -4767,6 +5263,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             b->total_ops += 4;
             fijado_r = 1;
             nn = 0;
+            sub_v = 0;
             continue;
         }
         if (on == 2 && op[0] == 'R' && op[1] == 'G') {
@@ -4775,6 +5272,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             b->total_ops += 4;
             fijado_t = 1;
             nn = 0;
+            sub_v = 0;
             continue;
         }
         if ((on == 2 && op[0] == 's' && op[1] == 'c') ||
@@ -4785,6 +5283,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             if (!bloque_pon_color(b, CR_COLOR_R, 3, nums, 4)) return 1;
             b->total_ops += 4;
             nn = 0;
+            sub_v = 0;
             continue;
         }
         if ((on == 2 && op[0] == 'S' && op[1] == 'C') ||
@@ -4795,51 +5294,236 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
             if (!bloque_pon_color(b, CR_COLOR_T, 3, nums, 4)) return 1;
             b->total_ops += 4;
             nn = 0;
+            sub_v = 0;
             continue;
         }
         if (on == 1) {
             switch (op[0]) {
             case 'm':
-            case 'l':
                 if (nn != 2) return 1;
-                if (!bloque_pon(b, op[0] == 'm' ? CR_MOVER : CR_LINEA, 2, nums, 3))
-                    return 1;
+                if (camino_n == 0 && camino_seguro && !s->hay_w && !hay_w_local) {
+                    sub_cmd_ini = b->n_cmds;
+                    sub_pts[0] = (Punto){nums[0], nums[1]};
+                    sub_v = 1;
+                    sub_curva = 0;
+                } else {
+                    sub_v = 0;
+                }
+                if (!bloque_pon(b, CR_MOVER, 2, nums, 3)) return 1;
                 b->total_ops += 3;
                 camino_n++;
+                cur_x = sub_x = nums[0];
+                cur_y = sub_y = nums[1];
+                hay_punto = 1;
                 nn = 0;
                 continue;
+            case 'l':
+                if (nn != 2) return 1;
+                if (sub_v > 0 && sub_v < 16 && !sub_curva) {
+                    sub_pts[sub_v++] = (Punto){nums[0], nums[1]};
+                } else {
+                    sub_v = 0;
+                }
+                if (!bloque_pon(b, CR_LINEA, 2, nums, 3)) return 1;
+                b->total_ops += 3;
+                camino_n++;
+                if (hay_punto) {
+                    cur_x = nums[0];
+                    cur_y = nums[1];
+                }
+                nn = 0;
+                continue;
+            case 'c':
+                if (nn != 6) return 1;
+                if (hay_punto &&
+                    bezier_es_recta((Punto){cur_x, cur_y}, (Punto){nums[0], nums[1]},
+                                    (Punto){nums[2], nums[3]},
+                                    (Punto){nums[4], nums[5]})) {
+                    if (sub_v > 0 && sub_v < 16 && !sub_curva) {
+                        sub_pts[sub_v++] = (Punto){nums[4], nums[5]};
+                    } else {
+                        sub_v = 0;
+                    }
+                    if (!bloque_pon(b, CR_LINEA, 2, nums + 4, 7)) return 1;
+                } else {
+                    sub_curva = 1;
+                    sub_v = 0;
+                    if (!bloque_pon(b, CR_CURVA, 6, nums, 7)) return 1;
+                }
+                b->total_ops += 7;
+                camino_n++;
+                if (hay_punto) {
+                    cur_x = nums[4];
+                    cur_y = nums[5];
+                }
+                nn = 0;
+                continue;
+            case 'v': {
+                if (nn != 4 || !hay_punto) return 1;
+                Punto p0 = {cur_x, cur_y};
+                Punto c2 = {nums[0], nums[1]};
+                Punto fin_p = {nums[2], nums[3]};
+                if (bezier_es_recta(p0, p0, c2, fin_p)) {
+                    if (sub_v > 0 && sub_v < 16 && !sub_curva) {
+                        sub_pts[sub_v++] = (Punto){nums[2], nums[3]};
+                    } else {
+                        sub_v = 0;
+                    }
+                    if (!bloque_pon(b, CR_LINEA, 2, nums + 2, 5)) return 1;
+                } else {
+                    sub_curva = 1;
+                    sub_v = 0;
+                    double cv[6] = {cur_x, cur_y, nums[0], nums[1], nums[2], nums[3]};
+                    if (!bloque_pon(b, CR_CURVA, 6, cv, 5)) return 1;
+                }
+                b->total_ops += 5;
+                camino_n++;
+                cur_x = nums[2];
+                cur_y = nums[3];
+                nn = 0;
+                continue;
+            }
+            case 'y': {
+                if (nn != 4 || !hay_punto) return 1;
+                Punto p0 = {cur_x, cur_y};
+                Punto c1 = {nums[0], nums[1]};
+                Punto fin_p = {nums[2], nums[3]};
+                if (bezier_es_recta(p0, c1, fin_p, fin_p)) {
+                    if (sub_v > 0 && sub_v < 16 && !sub_curva) {
+                        sub_pts[sub_v++] = (Punto){nums[2], nums[3]};
+                    } else {
+                        sub_v = 0;
+                    }
+                    if (!bloque_pon(b, CR_LINEA, 2, nums + 2, 5)) return 1;
+                } else {
+                    sub_curva = 1;
+                    sub_v = 0;
+                    double cv[6] = {nums[0], nums[1], nums[2], nums[3], nums[2], nums[3]};
+                    if (!bloque_pon(b, CR_CURVA, 6, cv, 5)) return 1;
+                }
+                b->total_ops += 5;
+                camino_n++;
+                cur_x = nums[2];
+                cur_y = nums[3];
+                nn = 0;
+                continue;
+            }
             case 'h':
                 if (nn != 0) return 1;
                 if (!bloque_pon(b, CR_CERRAR, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n++;
+                if (hay_punto) {
+                    cur_x = sub_x;
+                    cur_y = sub_y;
+                }
+                continue;
+            case 'W':
+                if (nn != 0) return 1;
+                if (!bloque_pon(b, CR_CLIP, 0, NULL, 1)) return 1;
+                b->total_ops += 1;
+                hay_w_local = 1;
+                sub_v = 0;
                 continue;
             case 'f':
             case 'F':
                 if (nn != 0) return 1;
-                if (rect_insignificante(b, s, camino_n, camino_seguro, 0)) {
+                if (sub_v >= 3 && !sub_curva && !hay_w_local && !s->hay_w) {
+                    int cr = compacta_subcamino(b, s, sub_cmd_ini, sub_pts, sub_v, 0);
+                    if (cr < 0) return 1;
+                    if (cr > 0) {
+                        camino_n = 0;
+                        camino_seguro = 1;
+                        hay_punto = 0;
+                        sub_v = 0;
+                        sub_curva = 0;
+                        continue;
+                    }
+                }
+                sub_v = 0;
+                sub_curva = 0;
+                if (!hay_w_local && rect_insignificante(b, s, camino_n, camino_seguro, 0)) {
                     camino_n = 0;
                     camino_seguro = 1;
+                    hay_punto = 0;
                     continue;
                 }
                 if (!bloque_pon(b, CR_FILL, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
                 camino_seguro = 1;
+                hay_punto = 0;
+                hay_w_local = 0;
                 continue;
             case 'S':
                 if (nn != 0) return 1;
+                if (!hay_w_local && !s->hay_w && camino_n == 2 && b->n_cmds >= 2 &&
+                    b->cmds[b->n_cmds - 2].op == CR_MOVER &&
+                    b->cmds[b->n_cmds - 1].op == CR_LINEA &&
+                    b->cmds[b->n_cmds - 2].v[0] == b->cmds[b->n_cmds - 1].v[0] &&
+                    b->cmds[b->n_cmds - 2].v[1] == b->cmds[b->n_cmds - 1].v[1]) {
+                    b->usa_extremo = 1;
+                    if (s->extremo != 1) {  // plano/cuadrado: no pinta nada (ISO §8.4.3.3)
+                        b->n_cmds -= 2;
+                    } else {
+                        CmdRapido *cp = &b->cmds[b->n_cmds - 2];
+                        cp->op = CR_PUNTO_TRAZO;
+                        cp->n_v = 2;
+                        cp->ops = 7;
+                        b->n_cmds -= 1;
+                    }
+                    b->total_ops += 1;
+                    camino_n = 0;
+                    camino_seguro = 1;
+                    hay_punto = 0;
+                    hay_w_local = 0;
+                    sub_v = 0;
+                    sub_curva = 0;
+                    continue;
+                }
                 if (!bloque_pon(b, CR_STROKE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
                 camino_seguro = 1;
+                hay_punto = 0;
+                hay_w_local = 0;
+                sub_v = 0;
+                sub_curva = 0;
                 continue;
             case 's':
                 if (nn != 0) return 1;
+                if (!hay_w_local && !s->hay_w && camino_n == 2 && b->n_cmds >= 2 &&
+                    b->cmds[b->n_cmds - 2].op == CR_MOVER &&
+                    b->cmds[b->n_cmds - 1].op == CR_LINEA &&
+                    b->cmds[b->n_cmds - 2].v[0] == b->cmds[b->n_cmds - 1].v[0] &&
+                    b->cmds[b->n_cmds - 2].v[1] == b->cmds[b->n_cmds - 1].v[1]) {
+                    b->usa_extremo = 1;
+                    if (s->extremo != 1) {
+                        b->n_cmds -= 2;
+                    } else {
+                        CmdRapido *cp = &b->cmds[b->n_cmds - 2];
+                        cp->op = CR_PUNTO_TRAZO;
+                        cp->n_v = 2;
+                        cp->ops = 7;
+                        b->n_cmds -= 1;
+                    }
+                    b->total_ops += 1;
+                    camino_n = 0;
+                    camino_seguro = 1;
+                    hay_punto = 0;
+                    hay_w_local = 0;
+                    sub_v = 0;
+                    sub_curva = 0;
+                    continue;
+                }
                 if (!bloque_pon(b, CR_STROKE_CLOSE, 0, NULL, 1)) return 1;
                 b->total_ops += 1;
                 camino_n = 0;
                 camino_seguro = 1;
+                hay_punto = 0;
+                hay_w_local = 0;
+                sub_v = 0;
+                sub_curva = 0;
                 continue;
             case 'n':
                 if (nn != 0) return 1;
@@ -4847,6 +5531,10 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 b->total_ops += 1;
                 camino_n = 0;
                 camino_seguro = 1;
+                hay_punto = 0;
+                hay_w_local = 0;
+                sub_v = 0;
+                sub_curva = 0;
                 continue;
             case 'g':
                 if (nn != 1) return 1;
@@ -4854,6 +5542,7 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 b->total_ops += 2;
                 fijado_r = -1;
                 nn = 0;
+                sub_v = 0;
                 continue;
             case 'G':
                 if (nn != 1) return 1;
@@ -4861,12 +5550,14 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
                 b->total_ops += 2;
                 fijado_t = -1;
                 nn = 0;
+                sub_v = 0;
                 continue;
             case 'w':
                 if (nn != 1) return 1;
                 if (!bloque_pon(b, CR_GROSOR, 1, nums, 2)) return 1;
                 b->total_ops += 2;
                 nn = 0;
+                sub_v = 0;
                 continue;
             default:
                 return 1;
@@ -4881,10 +5572,105 @@ static int analiza_tramo(const uint8_t *datos, Bloque *b, const Instantanea *s) 
     return 0;
 }
 
-static void *trabaja_tramo(void *arg) {
-    Bloque *b = (Bloque *)arg;
-    if (analiza_tramo(b->datos, b, b->snap) != 0) b->fallback = 1;
+// Grupo de hilos persistente de las olas: se crea una vez por bucle_paralelo()
+// y se reutiliza en cada ola (crear y unir hilos por ola costaba más que el
+// propio trabajo en flujos con muchas olas cortas).
+typedef struct ContPool ContPool;
+
+typedef struct {
+    ContPool *pool;
+    int id;
+} Trabajador;
+
+struct ContPool {
+    pthread_mutex_t mutex;
+    pthread_cond_t cv_ini, cv_fin;
+    pthread_t hilos[MAX_TRABAJADORES];
+    Trabajador args[MAX_TRABAJADORES];
+    int n_trab;         // hilos creados
+    unsigned long gen;  // ola pedida por el hilo principal
+    int activos;        // trabajadores que corren en esta ola
+    int terminados;     // de esos, los que ya han acabado
+    int cerrar;
+    int iniciado;       // mutex y condiciones listos
+    Bloque *bs;         // tramos de la ola en curso
+    int real;
+    atomic_int siguiente;  // índice de tramo para robo de trabajo dinámico
+};
+
+static void *trabaja_pool(void *arg) {
+    Trabajador *t = (Trabajador *)arg;
+    ContPool *p = t->pool;
+#if defined(__APPLE__)
+    // Los hilos de trabajo, como el resto de la aplicación, van en la clase de
+    // QoS interactiva: si no, el planificador los deja en un segundo plano.
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    unsigned long visto = 0;
+    pthread_mutex_lock(&p->mutex);
+    for (;;) {
+        while (!p->cerrar && p->gen == visto) pthread_cond_wait(&p->cv_ini, &p->mutex);
+        if (p->cerrar) break;
+        visto = p->gen;
+        int real = p->real;
+        Bloque *bs = p->bs;
+        int activo = t->id < p->activos;
+        pthread_mutex_unlock(&p->mutex);
+        if (activo) {
+            for (;;) {
+                int k = atomic_fetch_add_explicit(&p->siguiente, 1, memory_order_relaxed);
+                if (k >= real) break;
+                if (analiza_tramo(bs[k].datos, &bs[k], bs[k].snap) != 0)
+                    bs[k].fallback = 1;
+            }
+            pthread_mutex_lock(&p->mutex);
+            p->terminados++;
+            pthread_cond_signal(&p->cv_fin);
+        } else {
+            // No le tocaba: no toca terminados (el principal no lo espera).
+            pthread_mutex_lock(&p->mutex);
+        }
+    }
+    pthread_mutex_unlock(&p->mutex);
     return NULL;
+}
+
+static void pool_inicia(ContPool *p, int nt) {
+    memset(p, 0, sizeof *p);
+    atomic_init(&p->siguiente, 0);
+    if (nt > MAX_TRABAJADORES) nt = MAX_TRABAJADORES;
+    int crear = nt > 1 ? nt - 1 : 0;  // el hilo principal hace de trabajador 0
+    if (crear == 0) return;
+    if (pthread_mutex_init(&p->mutex, NULL) != 0) return;
+    if (pthread_cond_init(&p->cv_ini, NULL) != 0) {
+        pthread_mutex_destroy(&p->mutex);
+        return;
+    }
+    if (pthread_cond_init(&p->cv_fin, NULL) != 0) {
+        pthread_cond_destroy(&p->cv_ini);
+        pthread_mutex_destroy(&p->mutex);
+        return;
+    }
+    p->iniciado = 1;
+    for (int k = 0; k < crear; k++) {
+        p->args[k].pool = p;
+        p->args[k].id = k;
+        if (pthread_create(&p->hilos[k], NULL, trabaja_pool, &p->args[k]) != 0) break;
+        p->n_trab++;
+    }
+}
+
+static void pool_cierra(ContPool *p) {
+    if (!p->iniciado) return;
+    pthread_mutex_lock(&p->mutex);
+    p->cerrar = 1;
+    pthread_cond_broadcast(&p->cv_ini);
+    pthread_mutex_unlock(&p->mutex);
+    for (int k = 0; k < p->n_trab; k++) pthread_join(p->hilos[k], NULL);
+    pthread_cond_destroy(&p->cv_fin);
+    pthread_cond_destroy(&p->cv_ini);
+    pthread_mutex_destroy(&p->mutex);
+    p->iniciado = 0;
 }
 
 // Comprueba que el estado vivo sigue siendo el que supuso el trabajador.
@@ -4897,6 +5683,7 @@ static int bloque_rapido_ok(const Interprete *it, const Bloque *b, const Instant
         return 0;
     if (b->req_esp_r && !espacio_rgb3(&it->estado.esp_relleno)) return 0;
     if (b->req_esp_t && !espacio_rgb3(&it->estado.esp_trazo)) return 0;
+    if (b->usa_extremo && it->estado.extremo != s->extremo) return 0;
     // El salto de texto se decidió con el modo de dibujo y el Tz de la
     // instantánea: si un tramo anterior en serie los cambió, no vale.
     if (b->texto_cambiado &&
@@ -4922,7 +5709,10 @@ static size_t segmentos_del_tramo(const Bloque *b) {
         switch (b->cmds[i].op) {
         case CR_MOVER:
         case CR_LINEA:
+        case CR_CURVA:
         case CR_CERRAR: cur += 1; break;
+        case CR_PUNTO_TRAZO:
+        case CR_TRAMO_SERIE: break;
         case CR_RECT: cur += 5; break;
         case CR_FILL:
         case CR_FILL_PAR:
@@ -4940,9 +5730,38 @@ static size_t segmentos_del_tramo(const Bloque *b) {
     return max_c;
 }
 
+// Anexo rápido de `re` con la CTM en la identidad (millones de rectángulos del
+// abismo): escribe los 5 segmentos de camino_rect() sin transformar. Devuelve 0
+// si no aplica (valores no finitos o sin capacidad) y entonces se usa
+// camino_rect(), que además actualiza actual/inicio aunque no reserve.
+static int camino_rect_identidad(Interprete *it, double x, double y, double w,
+                                 double h) {
+    if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h) ||
+        !isfinite(x + w) || !isfinite(y + h))
+        return 0;
+    if (!it->camino.seg || it->camino.n + 5 > it->camino.cap) return 0;
+    Punto p0 = {x, y}, p1 = {x + w, y}, p2 = {x + w, y + h}, p3 = {x, y + h};
+    Segmento *s = it->camino.seg + it->camino.n;
+    s[0] = (Segmento){SEG_MOVER, p0, p0, p0};
+    s[1] = (Segmento){SEG_LINEA, p1, p1, p1};
+    s[2] = (Segmento){SEG_LINEA, p2, p2, p2};
+    s[3] = (Segmento){SEG_LINEA, p3, p3, p3};
+    s[4] = (Segmento){SEG_CERRAR, p0, p0, p0};
+    it->camino.caja =
+        rect_union(it->camino.caja, (Rect){fmin(x, x + w), fmin(y, y + h),
+                                           fmax(x, x + w), fmax(y, y + h)});
+    it->actual = it->inicio = p0;
+    it->camino.n += 5;
+    return 1;
+}
+
 // Ejecuta las órdenes del tramo sobre el intérprete real, en orden.
 static void reproduce(Interprete *it, const Bloque *b) {
     Estado *e = &it->estado;
+    // La CTM no cambia dentro de un tramo (no hay cm en la gramática rápida y
+    // pinta() no la toca): se comprueba una vez si es la identidad.
+    const int ctm_id = e->ctm.a == 1.0 && e->ctm.b == 0.0 && e->ctm.c == 0.0 &&
+                       e->ctm.d == 1.0 && e->ctm.e == 0.0 && e->ctm.f == 0.0;
     // Reserva de una vez los segmentos del tramo; si falla, cada orden vuelve
     // a intentarlo y decide como siempre.
     size_t segs = segmentos_del_tramo(b);
@@ -4950,11 +5769,47 @@ static void reproduce(Interprete *it, const Bloque *b) {
         AEstado antes = it->error;
         if (!camino_reservar_n(it, segs)) it->error = antes;
     }
+    Clip clip_cache;
+    int clip_valido = 0;
+    memset(&clip_cache, 0, sizeof clip_cache);
     for (size_t i = 0; i < b->n_cmds; i++) {
         const CmdRapido *c = &b->cmds[i];
         switch (c->op) {
-        case CR_MOVER: camino_mover(it, c->v[0], c->v[1]); break;
-        case CR_LINEA: camino_linea(it, c->v[0], c->v[1]); break;
+        case CR_MOVER:
+            // Anexo rápido: la reserva de arriba ya dio sitio para todo el
+            // tramo, así que casi siempre sobra capacidad y el helper solo
+            // repetiría sus comprobaciones.
+            if (it->camino.seg && it->camino.n < it->camino.cap) {
+                it->actual = (Punto){c->v[0], c->v[1]};
+                it->inicio = it->actual;
+                Segmento *sg = it->camino.seg + it->camino.n;
+                Punto p = ctm_id ? it->actual
+                                 : matriz_aplica(it->estado.ctm, it->actual);
+                sg->tipo = SEG_MOVER;
+                sg->p0 = sg->p1 = sg->p2 = p;
+                camino_extiende(it, p);
+                it->camino.n++;
+            } else {
+                camino_mover(it, c->v[0], c->v[1]);
+            }
+            break;
+        case CR_LINEA:
+            if (it->camino.seg && it->camino.n < it->camino.cap) {
+                it->actual = (Punto){c->v[0], c->v[1]};
+                Segmento *sg = it->camino.seg + it->camino.n;
+                Punto p = ctm_id ? it->actual
+                                 : matriz_aplica(it->estado.ctm, it->actual);
+                sg->tipo = SEG_LINEA;
+                sg->p0 = sg->p1 = sg->p2 = p;
+                camino_extiende(it, p);
+                it->camino.n++;
+            } else {
+                camino_linea(it, c->v[0], c->v[1]);
+            }
+            break;
+        case CR_CURVA:
+            camino_curva(it, c->v[0], c->v[1], c->v[2], c->v[3], c->v[4], c->v[5], 0);
+            break;
         case CR_RECT: {
             // re seguido de relleno con estado neutro: se pinta directamente,
             // sin pasar por pinta() (sin patrón, W, grupo ni capa oculta).
@@ -4969,7 +5824,9 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 it->camino.n == 0 && !e->hay_patron_r && !e->hay_w &&
                 (!e->fusion || strcmp(e->fusion, "Normal") == 0) &&
                 it->oc_oculto == 0 && it->disp->rellenar) {
-                camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
+                if (!(ctm_id && camino_rect_identidad(it, c->v[0], c->v[1],
+                                                     c->v[2], c->v[3])))
+                    camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
                 if (it->camino.n > 0) {
                     int regla = sig->op == CR_FILL_PAR ? REGLA_PAR : REGLA_NO_CERO;
                     Clip clip = clip_actual(it);
@@ -4982,15 +5839,82 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 i++;  // el relleno ya está hecho
                 break;
             }
-            camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
+            if (!(ctm_id && camino_rect_identidad(it, c->v[0], c->v[1], c->v[2],
+                                                 c->v[3])))
+                camino_rect(it, c->v[0], c->v[1], c->v[2], c->v[3]);
             break;
         }
-        case CR_CERRAR: camino_cerrar(it); break;
-        case CR_FILL: pinta(it, 1, 0, 0, REGLA_NO_CERO); break;
-        case CR_FILL_PAR: pinta(it, 1, 0, 0, REGLA_PAR); break;
-        case CR_STROKE: pinta(it, 0, 1, 0, REGLA_NO_CERO); break;
-        case CR_STROKE_CLOSE: pinta(it, 0, 1, 1, REGLA_NO_CERO); break;
-        case CR_ENDPATH: pinta(it, 0, 0, 0, REGLA_NO_CERO); break;
+        case CR_CERRAR:
+            // Mismo anexo rápido, pero respetando los dos casos en que
+            // camino_cerrar() no añade nada: camino vacío o ya cerrado.
+            if (!it->camino.seg || it->camino.n == 0 ||
+                it->camino.n >= it->camino.cap ||
+                it->camino.seg[it->camino.n - 1].tipo == SEG_CERRAR) {
+                camino_cerrar(it);
+                break;
+            }
+            {
+                Segmento *sg = it->camino.seg + it->camino.n;
+                Punto p = ctm_id ? it->inicio
+                                 : matriz_aplica(it->estado.ctm, it->inicio);
+                sg->tipo = SEG_CERRAR;
+                sg->p0 = sg->p1 = sg->p2 = p;
+                camino_extiende(it, p);
+                it->camino.n++;
+                it->actual = it->inicio;
+            }
+            break;
+        case CR_FILL:
+            pinta(it, 1, 0, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_FILL_PAR:
+            pinta(it, 1, 0, 0, REGLA_PAR);
+            clip_valido = 0;
+            break;
+        case CR_STROKE:
+            pinta(it, 0, 1, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_STROKE_CLOSE:
+            pinta(it, 0, 1, 1, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_ENDPATH:
+            pinta(it, 0, 0, 0, REGLA_NO_CERO);
+            clip_valido = 0;
+            break;
+        case CR_PUNTO_TRAZO:
+            if (it->camino.n == 0 && !e->hay_w && !e->esp_trazo.patron &&
+                (!e->fusion || strcmp(e->fusion, "Normal") == 0) &&
+                it->oc_oculto == 0 && it->disp->trazar) {
+                if (!clip_valido) {
+                    clip_cache = clip_actual(it);
+                    clip_valido = 1;
+                }
+                Punto p = ctm_id ? (Punto){c->v[0], c->v[1]}
+                                 : matriz_aplica(e->ctm, (Punto){c->v[0], c->v[1]});
+                Segmento segs_p[2] = {
+                    {SEG_MOVER, p, p, p},
+                    {SEG_LINEA, p, p, p},
+                };
+                RutaContenido rc;
+                rc.seg = segs_p;
+                rc.n = 2;
+                rc.cap = 2;
+                rc.caja = (Rect){p.x, p.y, p.x, p.y};
+                double sc = ctm_id ? 1.0 : escala_ctm_trazo(e->ctm);
+                it->disp->trazar(it->ctx, &rc, e->trazo, e->opacidad_t,
+                                 e->grosor * sc, e->extremo, e->union_, e->inglete,
+                                 e->n_guion ? e->guion : NULL, e->n_guion,
+                                 e->fase * sc, &clip_cache);
+            } else {
+                camino_mover(it, c->v[0], c->v[1]);
+                camino_linea(it, c->v[0], c->v[1]);
+                pinta(it, 0, 1, 0, REGLA_NO_CERO);
+                clip_valido = 0;
+            }
+            break;
         case CR_NADA:
             // Relleno minúsculo: si el camino es exactamente el rectángulo que
             // acaba de añadirse (5 segmentos) se limpia sin pintar; si venía
@@ -4999,6 +5923,7 @@ static void reproduce(Interprete *it, const Bloque *b) {
                 pinta(it, 0, 0, 0, REGLA_NO_CERO);
             else
                 pinta(it, 1, 0, 0, c->v[0] != 0 ? REGLA_PAR : REGLA_NO_CERO);
+            clip_valido = 0;
             break;
         case CR_GROSOR: e->grosor = c->v[0]; break;
         case CR_COLOR_R:
@@ -5026,6 +5951,36 @@ static void reproduce(Interprete *it, const Bloque *b) {
             e->esp_trazo.tipo = ESP_RGB;
             e->esp_trazo.componentes = 3;
             break;
+        case CR_GUION: {
+            int nd = (int)c->n_v - 1;
+            if (nd < 0) nd = 0;
+            if (nd > 4) nd = 4;
+            e->fase = c->v[0];
+            for (int j = 0; j < nd; j++) e->guion[j] = c->v[1 + j];
+            e->n_guion = nd;
+            break;
+        }
+        case CR_CLIP:
+            e->hay_w = 1;
+            e->regla_w = REGLA_NO_CERO;
+            clip_valido = 0;
+            break;
+        case CR_CLIP_PAR:
+            e->hay_w = 1;
+            e->regla_w = REGLA_PAR;
+            clip_valido = 0;
+            break;
+        case CR_TRAMO_SERIE: {
+            size_t bt_ini = (size_t)c->v[0];
+            size_t bt_fin = (size_t)c->v[1];
+            if (it->n_marcos == 1 && bt_fin > bt_ini) {
+                it->marcos[0].lex.pos = bt_ini;
+                bucle_hasta(it, bt_fin);
+                it->marcos[0].lex.pos = bt_fin;
+            }
+            clip_valido = 0;
+            break;
+        }
         }
         if (it->error != A_OK) break;
     }
@@ -5050,7 +6005,7 @@ static void reproduce(Interprete *it, const Bloque *b) {
 // se rehace en serie con bucle_hasta(). Devuelve el final real de la ola (el
 // corte seguro del último tramo), ya reproducido.
 static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, size_t n,
-                          int nucleos, size_t *n_ok, size_t *n_fb) {
+                          ContPool *pool, Bloque *bs, size_t *n_ok, size_t *n_fb) {
     Instantanea s;
     memset(&s, 0, sizeof s);
     s.ctm = it->estado.ctm;
@@ -5067,87 +6022,145 @@ static size_t procesa_ola(Interprete *it, const uint8_t *datos, size_t ola_ini, 
     s.escala_disp = escala_disp_de(it);
     s.hay_w = it->estado.hay_w;
     s.hay_camino = it->camino.n > 0;
+    s.extremo = it->estado.extremo;
     s.ctm_esc = fmax(hypot(s.ctm.a, s.ctm.b), hypot(s.ctm.c, s.ctm.d)) * s.escala_disp;
 
-    int n_tram = nucleos > 0 ? nucleos : 1;
-    if (n_tram > MAX_TRABAJADORES) n_tram = MAX_TRABAJADORES;
-    Bloque bs[MAX_TRABAJADORES];
-    memset(bs, 0, sizeof bs);
+    int n_hilos = pool->n_trab + 1;
+    int n_tram = n_hilos > 1 ? n_hilos * 3 : 1;
+    if (n_tram > MAX_TRAMOS_OLA) n_tram = MAX_TRAMOS_OLA;
     int real = 0;
     size_t pos = ola_ini;
-    size_t ola_tope = ola_ini + OLA_BYTES;
+    size_t ola_bytes = (size_t)n_tram * OLA_TRAMO_BYTES;
+    size_t ola_tope = ola_ini + ola_bytes;
     if (ola_tope < ola_ini || ola_tope > n) ola_tope = n;
     size_t paso = (ola_tope - ola_ini) / (size_t)n_tram;
     if (paso == 0) paso = 1;
     for (int k = 0; k < n_tram && pos < ola_tope; k++) {
-        size_t fin_k;
-        if (k == n_tram - 1) {
-            fin_k = corte_seguro(datos, pos, ola_tope, n);
-        } else {
-            size_t objetivo = pos + paso;
-            if (objetivo > ola_tope) objetivo = ola_tope;
+        size_t objetivo = (k == n_tram - 1) ? ola_tope : pos + paso;
+        if (objetivo < pos || objetivo > ola_tope) objetivo = ola_tope;
+        size_t op_end = 0;
+        size_t fin_k = corte_local(datos, objetivo, n, &op_end);
+        int usado_local = (fin_k > pos && fin_k <= n);
+        if (!usado_local) {
             fin_k = corte_seguro(datos, pos, objetivo, n);
+            op_end = fin_k;
         }
-        if (fin_k <= pos || fin_k > n) fin_k = n;
+        if (fin_k <= pos || fin_k > n) {
+            fin_k = n;
+            op_end = n;
+            usado_local = 0;
+        }
         Bloque *b = &bs[real++];
+        CmdRapido *cmds_keep = b->cmds;
+        size_t cap_keep = b->cap_cmds;
+        memset(b, 0, sizeof *b);
+        b->cmds = cmds_keep;
+        b->cap_cmds = cap_keep;
         b->datos = datos;
         b->snap = &s;
         b->ini = pos;
         b->fin = fin_k;
+        b->fin_op_end = op_end;
+        b->corte_local_usado = usado_local;
         b->tm = s.tm;
         b->tlm = s.tlm;
         b->tam_fuente = s.tam_fuente;
         pos = fin_k;
     }
 
-    pthread_t hilos[MAX_TRABAJADORES];
-    int lanzados[MAX_TRABAJADORES];
-    memset(hilos, 0, sizeof hilos);
-    memset(lanzados, 0, sizeof lanzados);
-    for (int k = 1; k < real; k++) {
-        if (pthread_create(&hilos[k], NULL, trabaja_tramo, &bs[k]) == 0)
-            lanzados[k] = 1;
-        else
-            bs[k].fallback = 1;
-    }
-    // El tramo 0 lo hace este hilo mientras los demás trabajan.
-    if (analiza_tramo(datos, &bs[0], &s) != 0) bs[0].fallback = 1;
-    for (int k = 1; k < real; k++)
-        if (lanzados[k]) pthread_join(hilos[k], NULL);
-
-    // Reproduce en orden; a partir de un fallo ya no se toca el flujo.
-    for (int k = 0; k < real; k++) {
-        if (it->error == A_OK) {
-            if (bloque_rapido_ok(it, &bs[k], &s)) {
-                (*n_ok)++;
-                reproduce(it, &bs[k]);
-            } else {
-                (*n_fb)++;
-                bucle_hasta(it, bs[k].fin);
-            }
-            if (it->error == A_OK) it->marcos[0].lex.pos = bs[k].fin;
+    if (pool->n_trab > 0 && real > 1) {
+        int activos = real - 1;
+        if (activos > pool->n_trab) activos = pool->n_trab;
+        pthread_mutex_lock(&pool->mutex);
+        pool->bs = bs;
+        pool->real = real;
+        pool->activos = activos;
+        pool->terminados = 0;
+        atomic_store_explicit(&pool->siguiente, 0, memory_order_relaxed);
+        pool->gen++;
+        pthread_cond_broadcast(&pool->cv_ini);
+        pthread_mutex_unlock(&pool->mutex);
+        // El hilo principal roba tramos junto a los trabajadores hasta vaciar la ola.
+        for (;;) {
+            int k = atomic_fetch_add_explicit(&pool->siguiente, 1, memory_order_relaxed);
+            if (k >= real) break;
+            if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
         }
-        free(bs[k].cmds);
-        bs[k].cmds = NULL;
+        pthread_mutex_lock(&pool->mutex);
+        while (pool->terminados < pool->activos)
+            pthread_cond_wait(&pool->cv_fin, &pool->mutex);
+        pthread_mutex_unlock(&pool->mutex);
+    } else {
+        // Sin trabajadores (o un solo tramo) todo se hace aquí, en orden: el
+        // resultado nunca depende del reparto.
+        for (int k = 0; k < real; k++)
+            if (analiza_tramo(datos, &bs[k], &s) != 0) bs[k].fallback = 1;
     }
-    return pos;
+
+    // Reproduce en orden verificando por inducción cada frontera local.
+    size_t cursor = ola_ini;
+    for (int k = 0; k < real; k++) {
+        if (it->error != A_OK || it->n_marcos != 1) break;
+        if (bs[k].ini == cursor && bloque_rapido_ok(it, &bs[k], &s)) {
+            (*n_ok)++;
+            reproduce(it, &bs[k]);
+            cursor = bs[k].fin;
+            if (it->error == A_OK) it->marcos[0].lex.pos = cursor;
+        } else {
+            (*n_fb)++;
+            size_t fin_real = bs[k].fin;
+            int desinc = 0;
+            if (bs[k].corte_local_usado) {
+                size_t obj_chk = bs[k].fin_op_end > cursor ? bs[k].fin_op_end - 1 : cursor;
+                size_t check = corte_seguro(datos, cursor, obj_chk, n);
+                if (check != bs[k].fin_op_end) {
+                    fin_real = (check > cursor && check <= n) ? check : n;
+                    desinc = 1;
+                }
+            }
+            if (fin_real <= cursor || fin_real > n) fin_real = n;
+            bucle_hasta(it, fin_real);
+            cursor = fin_real;
+            if (it->error == A_OK) it->marcos[0].lex.pos = cursor;
+            if (desinc) break;
+        }
+    }
+    return cursor;
 }
 
 // Recorre el flujo en olas paralelas mientras el marco de página siga siendo el
 // único abierto; luego el intérprete general termina el resto y cierra.
 static void bucle_paralelo(Interprete *it, const uint8_t *datos, size_t n, int nucleos,
                            size_t pos_ini) {
+    ContPool pool;
+    int nt = nucleos > MAX_TRABAJADORES ? MAX_TRABAJADORES : nucleos;
+    pool_inicia(&pool, nt);
+    Bloque bs[MAX_TRAMOS_OLA];
+    memset(bs, 0, sizeof bs);
     size_t pos = pos_ini;
-    size_t n_olas = 0, n_ok = 0, n_fb = 0;
+    size_t n_olas = 0, n_ok = 0, n_fb = 0, olas_fb = 0;
     while (pos < n && it->error == A_OK && it->n_marcos == 1) {
-        size_t fin = procesa_ola(it, datos, pos, n, nucleos, &n_ok, &n_fb);
+        size_t ok_antes = n_ok, fb_antes = n_fb;
+        size_t fin = procesa_ola(it, datos, pos, n, &pool, bs, &n_ok, &n_fb);
         if (fin <= pos) fin = n;  // nunca debería: evita un bucle sin avance
         pos = fin;
         n_olas++;
-        // Si la primera ola entera cayó al camino lento (cebolla, puentes del
-        // ovillo), las demás también: el resto lo hace bucle() en serie.
-        if (n_olas == 1 && n_ok == 0 && n_fb > 0) break;
+        // Una ola entera al camino lento (cebolla, puentes del ovillo) no dice
+        // nada de la siguiente: hay flujos con tramos mixtos (el abismo alterna
+        // manzanas rápidas y rótulos de texto). Solo se abandona el paralelo
+        // tras tres olas seguidas sin ningún tramo rápido y sin haber tenido
+        // nunca uno, para que el resto lo haga bucle() en serie.
+        if (n_ok == ok_antes && n_fb > fb_antes)
+            olas_fb++;
+        else
+            olas_fb = 0;
+        if (n_ok == 0 && olas_fb >= 3) break;
     }
+    for (int k = 0; k < MAX_TRAMOS_OLA; k++) {
+        free(bs[k].cmds);
+        bs[k].cmds = NULL;
+    }
+    pool_cierra(&pool);
     if (it->n_marcos == 1) {
         if (it->error == A_OK) it->marcos[0].lex.pos = pos;
         bucle(it);

@@ -1409,6 +1409,126 @@ static void prueba_errores(void) {
     COMPROBAR(pdf_raiz_paginas(NULL) == NULL, "pdf_raiz_paginas(NULL)");
 }
 
+static void construir_pdf_objstm_paralelo(Buf *b, int n_stms, int omitir_ultimo) {
+    // 1: Catalog, 2: Pages raiz, 3..2+n_stms: ObjStm, 3+n_stms..2+2*n_stms: Page,
+    // 3+2*n_stms..2+3*n_stms: Outlines ruido, 3+3*n_stms: XRef stream.
+    int base_pag = 3 + n_stms;
+    int base_out = base_pag + n_stms;
+    int obj_xref = base_out + n_stms;
+    int n_objs = obj_xref + 1;
+    size_t *off = calloc((size_t)n_objs, sizeof *off);
+    if (!off) return;
+
+    b_texto(b, "%PDF-1.5\n");
+    off[1] = b->n;
+    b_texto(b, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    off[2] = b->n;
+    b_texto(b, "2 0 obj\n<< /Type /Pages /MediaBox [0 0 200 100] /Kids [");
+    // Orden barajado (reverso) para probar que indice_recorrer respeta /Kids.
+    for (int i = n_stms - 1; i >= 0; i--)
+        b_printf(b, "%d 0 R ", base_pag + i);
+    b_printf(b, "] /Count %d >>\nendobj\n", n_stms);
+
+    for (int i = 0; i < n_stms; i++) {
+        char o_pag[96], o_out[96], cab[64], cuerpo[256];
+        int pnum = base_pag + i;
+        int onum = base_out + i;
+        snprintf(o_pag, sizeof o_pag, "<< /Type /Page /Parent 2 0 R >>");
+        snprintf(o_out, sizeof o_out, "<< /Title (M%d) >>", i);
+        int cnt = (omitir_ultimo && i == n_stms - 1) ? 1 : 2;
+        if (cnt == 2) {
+            snprintf(cab, sizeof cab, "%d 0 %d %zu ", pnum, onum, strlen(o_pag) + 1);
+            snprintf(cuerpo, sizeof cuerpo, "%s%s %s", cab, o_pag, o_out);
+        } else {
+            snprintf(cab, sizeof cab, "%d 0 ", pnum);
+            snprintf(cuerpo, sizeof cuerpo, "%s%s", cab, o_pag);
+        }
+        size_t first = strlen(cab);
+        Buf z = {0};
+        zlib_almacenado(&z, (const uint8_t *)cuerpo, strlen(cuerpo));
+        off[3 + i] = b->n;
+        b_printf(b, "%d 0 obj\n<< /Type /ObjStm /N %d /First %zu /Filter /FlateDecode "
+                    "/Length %zu >>\nstream\n",
+                 3 + i, cnt, first, z.n);
+        b_datos(b, z.p, z.n);
+        b_texto(b, "\nendstream\nendobj\n");
+        b_liberar(&z);
+    }
+
+    size_t off_xref = b->n;
+    off[obj_xref] = off_xref;
+    uint8_t *entradas = calloc((size_t)n_objs * 5u, 1);
+    if (!entradas) {
+        free(off);
+        return;
+    }
+    for (int i = 1; i <= 2 + n_stms; i++) {
+        entradas[i * 5] = 1;
+        entradas[i * 5 + 1] = (uint8_t)(off[i] >> 16);
+        entradas[i * 5 + 2] = (uint8_t)(off[i] >> 8);
+        entradas[i * 5 + 3] = (uint8_t)off[i];
+    }
+    for (int i = 0; i < n_stms; i++) {
+        int pnum = base_pag + i;
+        int onum = base_out + i;
+        entradas[pnum * 5] = 2;
+        entradas[pnum * 5 + 3] = (uint8_t)(3 + i);
+        entradas[pnum * 5 + 4] = 0;
+        entradas[onum * 5] = 2;
+        entradas[onum * 5 + 3] = (uint8_t)(3 + i);
+        entradas[onum * 5 + 4] = 1;
+    }
+    entradas[obj_xref * 5] = 1;
+    entradas[obj_xref * 5 + 1] = (uint8_t)(off_xref >> 16);
+    entradas[obj_xref * 5 + 2] = (uint8_t)(off_xref >> 8);
+    entradas[obj_xref * 5 + 3] = (uint8_t)off_xref;
+
+    b_printf(b, "%d 0 obj\n<< /Type /XRef /Size %d /Root 1 0 R /W [1 3 1] "
+                "/Index [0 %d] /Length %zu >>\nstream\n",
+             obj_xref, n_objs, n_objs, (size_t)n_objs * 5u);
+    b_datos(b, entradas, (size_t)n_objs * 5u);
+    b_printf(b, "\nendstream\nendobj\nstartxref\n%zu\n%%%%EOF\n", off_xref);
+    free(entradas);
+    free(off);
+}
+
+static void prueba_indice_objstm_paralelo(void) {
+    if (!inflar_disponible()) return;
+    Buf b = {0};
+    construir_pdf_objstm_paralelo(&b, 70, 0);
+    PdfDoc *d = abrir_buf(&b, "70 ObjStm paralelo");
+    if (d) {
+        // Abrir una página que obliga a recorrer los 70 ObjStm cruza el umbral y
+        // construye el índice paralelo (PdfDoc con /Kids en orden inverso).
+        PdfPagina *p = pdf_pagina(d, 70);
+        COMPROBAR(pdf_paginas(d) == 70, "indice paralelo: 70 páginas (%d)", pdf_paginas(d));
+        COMPROBAR(p != NULL, "indice paralelo: abre página 70");
+        if (p) {
+            Rect c = pdf_pagina_caja(p);
+            COMPROBAR(c.x1 == 200 && c.y1 == 100,
+                      "indice paralelo: MediaBox heredada (%g %g)", c.x1, c.y1);
+            pdf_pagina_libre(p);
+        }
+        COMPROBAR(pdf_pruebas_indice(d) == 1, "indice paralelo: usa el índice");
+        pdf_cerrar(d);
+    }
+    b_liberar(&b);
+
+    Buf bm = {0};
+    construir_pdf_objstm_paralelo(&bm, 70, 1);
+    PdfDoc *dm = abrir_buf(&bm, "70 ObjStm con entrada faltante");
+    if (dm) {
+        // Al faltar un objeto tipo 2 en el último ObjStm, total_tipo2 descarta el índice.
+        PdfPagina *pm = pdf_pagina(dm, 70);
+        if (pm) pdf_pagina_libre(pm);
+        COMPROBAR(pdf_paginas(dm) == 70, "indice paralelo faltante: cuenta 70 páginas");
+        COMPROBAR(pdf_pruebas_indice(dm) == 0,
+                  "indice paralelo: rechaza ObjStm con objeto comprimido faltante");
+        pdf_cerrar(dm);
+    }
+    b_liberar(&bm);
+}
+
 int main(void) {
     if (!inflar_disponible())
         printf("test_pdf: aviso: inflar no disponible, algunos flujos no decodificarán\n");
@@ -1425,6 +1545,7 @@ int main(void) {
     prueba_indice_paginas();
     prueba_herencia_parent_falso();
     prueba_indice_descartado();
+    prueba_indice_objstm_paralelo();
     prueba_descenso_repetido();
     prueba_errores();
     if (fallos) {

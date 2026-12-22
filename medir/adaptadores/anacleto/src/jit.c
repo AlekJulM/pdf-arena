@@ -6023,6 +6023,16 @@ static void rondas_eval_bloque32(const JitRondas *jr, uint32_t x[32], uint32_t y
         (dx_) = vmlsq_u16(t_, q2_, vP);                                        \
     } while (0)
 
+#define PASO_PM16_NEON_B(dx_, sy_, vk_, B_)                                    \
+    do {                                                                       \
+        uint16x8_t q1_ = vreinterpretq_u16_s16(vqdmulhq_s16(                   \
+            vreinterpretq_s16_u16(sy_), vreinterpretq_s16_u16(sy_)));          \
+        uint16x8_t t_ = vmlaq_u16(vaddq_u16((dx_), (vk_)), (sy_), (sy_));      \
+        t_ = vmlsq_u16(t_, q1_, vMP);                                          \
+        uint16x8_t q2_ = vshrq_n_u16(t_, (B_));                                \
+        (dx_) = vmlsq_u16(t_, q2_, vP);                                        \
+    } while (0)
+
 // 64 píxeles en paralelo en 8 vectores NEON de uint16, ejecutando [r0, r1)
 // (r1 - r0 par) con desenrollado 2x sin copias de intercambio.
 static void rondas_pm16_bloque64_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
@@ -6075,6 +6085,8 @@ static void rondas_pm16_bloque64_neon(const JitRondas *jr, uint16_t *bx, uint16_
 
 // 72 píxeles por bloque: 64 en NEON (PM16) + 8 carriles escalares en la unidad
 // de enteros por tablas sq/red en L1D, intercalados 4+4 para ocultar latencia.
+// La mezcla de NEON con escalares en tablas L1D y el esqueleto cruzado 2× son
+// ideas de BoquitaPDF (MIT, AlekJulM, src/pgb_ps.c). Ver CREDITOS.md.
 static void rondas_pm16_mixto72_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
                                      int r0, int r1) {
     const uint16_t *ks = jr->claves;
@@ -6160,7 +6172,161 @@ static void rondas_pm16_mixto72_neon(const JitRondas *jr, uint16_t *bx, uint16_t
     bx[71] = (uint16_t)sx7; by[71] = (uint16_t)sy7;
 }
 
+// 96 píxeles (12 vectores NEON) especializados para pm_b == 12 (p. ej. P = 4093):
+// desplazamiento lógico inmediato sin registro vneg_b, 29/32 registros NEON sin spills.
+static void rondas_pm16_bloque96_b12_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
+                                          int r0, int r1) {
+    const uint16_t *ks = jr->claves;
+    const uint16x8_t vMP = vdupq_n_u16(jr->pm16_mp);
+    const uint16x8_t vP = vdupq_n_u16((uint16_t)jr->modulo);
+
+    uint16x8_t vx0  = vld1q_u16(bx + 0),  vy0  = vld1q_u16(by + 0);
+    uint16x8_t vx1  = vld1q_u16(bx + 8),  vy1  = vld1q_u16(by + 8);
+    uint16x8_t vx2  = vld1q_u16(bx + 16), vy2  = vld1q_u16(by + 16);
+    uint16x8_t vx3  = vld1q_u16(bx + 24), vy3  = vld1q_u16(by + 24);
+    uint16x8_t vx4  = vld1q_u16(bx + 32), vy4  = vld1q_u16(by + 32);
+    uint16x8_t vx5  = vld1q_u16(bx + 40), vy5  = vld1q_u16(by + 40);
+    uint16x8_t vx6  = vld1q_u16(bx + 48), vy6  = vld1q_u16(by + 48);
+    uint16x8_t vx7  = vld1q_u16(bx + 56), vy7  = vld1q_u16(by + 56);
+    uint16x8_t vx8  = vld1q_u16(bx + 64), vy8  = vld1q_u16(by + 64);
+    uint16x8_t vx9  = vld1q_u16(bx + 72), vy9  = vld1q_u16(by + 72);
+    uint16x8_t vx10 = vld1q_u16(bx + 80), vy10 = vld1q_u16(by + 80);
+    uint16x8_t vx11 = vld1q_u16(bx + 88), vy11 = vld1q_u16(by + 88);
+
+    for (int r = r0; r < r1; r += 2) {
+        uint16x8_t vk = vdupq_n_u16(ks[r]);
+        PASO_PM16_NEON_B(vx0,  vy0,  vk, 12);
+        PASO_PM16_NEON_B(vx1,  vy1,  vk, 12);
+        PASO_PM16_NEON_B(vx2,  vy2,  vk, 12);
+        PASO_PM16_NEON_B(vx3,  vy3,  vk, 12);
+        PASO_PM16_NEON_B(vx4,  vy4,  vk, 12);
+        PASO_PM16_NEON_B(vx5,  vy5,  vk, 12);
+        PASO_PM16_NEON_B(vx6,  vy6,  vk, 12);
+        PASO_PM16_NEON_B(vx7,  vy7,  vk, 12);
+        PASO_PM16_NEON_B(vx8,  vy8,  vk, 12);
+        PASO_PM16_NEON_B(vx9,  vy9,  vk, 12);
+        PASO_PM16_NEON_B(vx10, vy10, vk, 12);
+        PASO_PM16_NEON_B(vx11, vy11, vk, 12);
+
+        vk = vdupq_n_u16(ks[r + 1]);
+        PASO_PM16_NEON_B(vy0,  vx0,  vk, 12);
+        PASO_PM16_NEON_B(vy1,  vx1,  vk, 12);
+        PASO_PM16_NEON_B(vy2,  vx2,  vk, 12);
+        PASO_PM16_NEON_B(vy3,  vx3,  vk, 12);
+        PASO_PM16_NEON_B(vy4,  vx4,  vk, 12);
+        PASO_PM16_NEON_B(vy5,  vx5,  vk, 12);
+        PASO_PM16_NEON_B(vy6,  vx6,  vk, 12);
+        PASO_PM16_NEON_B(vy7,  vx7,  vk, 12);
+        PASO_PM16_NEON_B(vy8,  vx8,  vk, 12);
+        PASO_PM16_NEON_B(vy9,  vx9,  vk, 12);
+        PASO_PM16_NEON_B(vy10, vx10, vk, 12);
+        PASO_PM16_NEON_B(vy11, vx11, vk, 12);
+    }
+
+    vst1q_u16(bx + 0,  vx0);  vst1q_u16(by + 0,  vy0);
+    vst1q_u16(bx + 8,  vx1);  vst1q_u16(by + 8,  vy1);
+    vst1q_u16(bx + 16, vx2);  vst1q_u16(by + 16, vy2);
+    vst1q_u16(bx + 24, vx3);  vst1q_u16(by + 24, vy3);
+    vst1q_u16(bx + 32, vx4);  vst1q_u16(by + 32, vy4);
+    vst1q_u16(bx + 40, vx5);  vst1q_u16(by + 40, vy5);
+    vst1q_u16(bx + 48, vx6);  vst1q_u16(by + 48, vy6);
+    vst1q_u16(bx + 56, vx7);  vst1q_u16(by + 56, vy7);
+    vst1q_u16(bx + 64, vx8);  vst1q_u16(by + 64, vy8);
+    vst1q_u16(bx + 72, vx9);  vst1q_u16(by + 72, vy9);
+    vst1q_u16(bx + 80, vx10); vst1q_u16(by + 80, vy10);
+    vst1q_u16(bx + 88, vx11); vst1q_u16(by + 88, vy11);
+}
+
+// 100 píxeles por bloque para pm_b == 12: 96 en 12 vectores NEON + 4 carriles
+// escalares en L1D sin spills de GPR; 1000 px por fila dividen exacto en 10x100.
+// Como arriba, la mezcla NEON + escalares en L1D es de BoquitaPDF (MIT,
+// AlekJulM, src/pgb_ps.c). Ver CREDITOS.md.
+static void rondas_pm16_mixto100_b12_neon(const JitRondas *jr, uint16_t *bx, uint16_t *by,
+                                          int r0, int r1) {
+    const uint16_t *ks = jr->claves;
+    const uint16_t *sq = jr->pm16_sq;
+    const uint16_t *red = jr->pm16_red;
+    const uint16x8_t vMP = vdupq_n_u16(jr->pm16_mp);
+    const uint16x8_t vP = vdupq_n_u16((uint16_t)jr->modulo);
+
+    uint16x8_t vx0  = vld1q_u16(bx + 0),  vy0  = vld1q_u16(by + 0);
+    uint16x8_t vx1  = vld1q_u16(bx + 8),  vy1  = vld1q_u16(by + 8);
+    uint16x8_t vx2  = vld1q_u16(bx + 16), vy2  = vld1q_u16(by + 16);
+    uint16x8_t vx3  = vld1q_u16(bx + 24), vy3  = vld1q_u16(by + 24);
+    uint16x8_t vx4  = vld1q_u16(bx + 32), vy4  = vld1q_u16(by + 32);
+    uint16x8_t vx5  = vld1q_u16(bx + 40), vy5  = vld1q_u16(by + 40);
+    uint16x8_t vx6  = vld1q_u16(bx + 48), vy6  = vld1q_u16(by + 48);
+    uint16x8_t vx7  = vld1q_u16(bx + 56), vy7  = vld1q_u16(by + 56);
+    uint16x8_t vx8  = vld1q_u16(bx + 64), vy8  = vld1q_u16(by + 64);
+    uint16x8_t vx9  = vld1q_u16(bx + 72), vy9  = vld1q_u16(by + 72);
+    uint16x8_t vx10 = vld1q_u16(bx + 80), vy10 = vld1q_u16(by + 80);
+    uint16x8_t vx11 = vld1q_u16(bx + 88), vy11 = vld1q_u16(by + 88);
+
+    uint32_t sx0 = bx[96], sy0 = by[96];
+    uint32_t sx1 = bx[97], sy1 = by[97];
+    uint32_t sx2 = bx[98], sy2 = by[98];
+    uint32_t sx3 = bx[99], sy3 = by[99];
+
+    for (int r = r0; r < r1; r += 2) {
+        uint32_t kr = ks[r];
+        uint16x8_t vk = vdupq_n_u16((uint16_t)kr);
+        PASO_PM16_NEON_B(vx0,  vy0,  vk, 12);
+        PASO_PM16_NEON_B(vx1,  vy1,  vk, 12);
+        PASO_PM16_NEON_B(vx2,  vy2,  vk, 12);
+        sx0 = red[sx0 + kr + sq[sy0]];
+        PASO_PM16_NEON_B(vx3,  vy3,  vk, 12);
+        PASO_PM16_NEON_B(vx4,  vy4,  vk, 12);
+        PASO_PM16_NEON_B(vx5,  vy5,  vk, 12);
+        sx1 = red[sx1 + kr + sq[sy1]];
+        PASO_PM16_NEON_B(vx6,  vy6,  vk, 12);
+        PASO_PM16_NEON_B(vx7,  vy7,  vk, 12);
+        PASO_PM16_NEON_B(vx8,  vy8,  vk, 12);
+        sx2 = red[sx2 + kr + sq[sy2]];
+        PASO_PM16_NEON_B(vx9,  vy9,  vk, 12);
+        PASO_PM16_NEON_B(vx10, vy10, vk, 12);
+        PASO_PM16_NEON_B(vx11, vy11, vk, 12);
+        sx3 = red[sx3 + kr + sq[sy3]];
+
+        kr = ks[r + 1];
+        vk = vdupq_n_u16((uint16_t)kr);
+        PASO_PM16_NEON_B(vy0,  vx0,  vk, 12);
+        PASO_PM16_NEON_B(vy1,  vx1,  vk, 12);
+        PASO_PM16_NEON_B(vy2,  vx2,  vk, 12);
+        sy0 = red[sy0 + kr + sq[sx0]];
+        PASO_PM16_NEON_B(vy3,  vx3,  vk, 12);
+        PASO_PM16_NEON_B(vy4,  vx4,  vk, 12);
+        PASO_PM16_NEON_B(vy5,  vx5,  vk, 12);
+        sy1 = red[sy1 + kr + sq[sx1]];
+        PASO_PM16_NEON_B(vy6,  vx6,  vk, 12);
+        PASO_PM16_NEON_B(vy7,  vx7,  vk, 12);
+        PASO_PM16_NEON_B(vy8,  vx8,  vk, 12);
+        sy2 = red[sy2 + kr + sq[sx2]];
+        PASO_PM16_NEON_B(vy9,  vx9,  vk, 12);
+        PASO_PM16_NEON_B(vy10, vx10, vk, 12);
+        PASO_PM16_NEON_B(vy11, vx11, vk, 12);
+        sy3 = red[sy3 + kr + sq[sx3]];
+    }
+
+    vst1q_u16(bx + 0,  vx0);  vst1q_u16(by + 0,  vy0);
+    vst1q_u16(bx + 8,  vx1);  vst1q_u16(by + 8,  vy1);
+    vst1q_u16(bx + 16, vx2);  vst1q_u16(by + 16, vy2);
+    vst1q_u16(bx + 24, vx3);  vst1q_u16(by + 24, vy3);
+    vst1q_u16(bx + 32, vx4);  vst1q_u16(by + 32, vy4);
+    vst1q_u16(bx + 40, vx5);  vst1q_u16(by + 40, vy5);
+    vst1q_u16(bx + 48, vx6);  vst1q_u16(by + 48, vy6);
+    vst1q_u16(bx + 56, vx7);  vst1q_u16(by + 56, vy7);
+    vst1q_u16(bx + 64, vx8);  vst1q_u16(by + 64, vy8);
+    vst1q_u16(bx + 72, vx9);  vst1q_u16(by + 72, vy9);
+    vst1q_u16(bx + 80, vx10); vst1q_u16(by + 80, vy10);
+    vst1q_u16(bx + 88, vx11); vst1q_u16(by + 88, vy11);
+    bx[96] = (uint16_t)sx0; by[96] = (uint16_t)sy0;
+    bx[97] = (uint16_t)sx1; by[97] = (uint16_t)sy1;
+    bx[98] = (uint16_t)sx2; by[98] = (uint16_t)sy2;
+    bx[99] = (uint16_t)sx3; by[99] = (uint16_t)sy3;
+}
+
 #undef PASO_PM16_NEON
+#undef PASO_PM16_NEON_B
 #endif
 
 // prof_final, si no es NULL, recibe la profundidad que queda en la pila.
@@ -7009,7 +7175,7 @@ static int rondas_lote_pm16_neon(JitFunc *f, const double *entrada, double *sali
     const int R_par = R & ~1;
     const int sin_pre = !f->fn_pre || jr->pre_es_cvi_id;
     const int usa_mixto = jr->pm16_sq && jr->pm16_red;
-    enum { LOTE_MAX = 1008, BUF_CAP = 1088, TILE_R = 2048 };
+    enum { LOTE_MAX = 1000, BUF_CAP = 1088, TILE_R = 2048 };
     int base = 0;
     while (base < n) {
         int m = n - base;
@@ -7039,10 +7205,24 @@ static int rondas_lote_pm16_neon(JitFunc *f, const double *entrada, double *sali
             by[k] = (uint16_t)dy;
         }
         if (!ok) break;
-        int n72 = usa_mixto ? (m / 72) : 0;
-        int rem = m - n72 * 72;
-        int n64 = (rem + 63) / 64;
-        int pad = n72 * 72 + n64 * 64;
+        int n100 = 0, n96 = 0, n72 = 0, n64 = 0;
+        int rem = m;
+        if (jr->pm_b == 12u) {
+            if (usa_mixto) {
+                n100 = rem / 100;
+                rem -= n100 * 100;
+                n72 = rem / 72;
+                rem -= n72 * 72;
+            } else {
+                n96 = rem / 96;
+                rem -= n96 * 96;
+            }
+        } else if (usa_mixto) {
+            n72 = rem / 72;
+            rem -= n72 * 72;
+        }
+        n64 = (rem + 63) / 64;
+        int pad = n100 * 100 + n96 * 96 + n72 * 72 + n64 * 64;
         for (int k = m; k < pad; k++) {
             bx[k] = 0;
             by[k] = 0;
@@ -7050,11 +7230,15 @@ static int rondas_lote_pm16_neon(JitFunc *f, const double *entrada, double *sali
         for (int r0 = 0; r0 < R_par; r0 += TILE_R) {
             int r1 = r0 + TILE_R;
             if (r1 > R_par) r1 = R_par;
-            for (int b = 0; b < n72; b++)
-                rondas_pm16_mixto72_neon(jr, bx + b * 72, by + b * 72, r0, r1);
-            for (int b = 0; b < n64; b++)
-                rondas_pm16_bloque64_neon(jr, bx + n72 * 72 + b * 64,
-                                          by + n72 * 72 + b * 64, r0, r1);
+            int off = 0;
+            for (int b = 0; b < n100; b++, off += 100)
+                rondas_pm16_mixto100_b12_neon(jr, bx + off, by + off, r0, r1);
+            for (int b = 0; b < n96; b++, off += 96)
+                rondas_pm16_bloque96_b12_neon(jr, bx + off, by + off, r0, r1);
+            for (int b = 0; b < n72; b++, off += 72)
+                rondas_pm16_mixto72_neon(jr, bx + off, by + off, r0, r1);
+            for (int b = 0; b < n64; b++, off += 64)
+                rondas_pm16_bloque64_neon(jr, bx + off, by + off, r0, r1);
         }
         for (int k = 0; k < m; k++) {
             uint32_t xf = bx[k];

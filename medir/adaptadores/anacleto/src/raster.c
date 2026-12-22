@@ -595,6 +595,7 @@ static inline int curva_toca_banda(Punto p0, Punto p1, Punto p2, Punto p3, const
         if (ys[i] < ymin) ymin = ys[i];
         if (ys[i] > ymax) ymax = ys[i];
     }
+    if (b->margen == 0.0) return !(ymax <= b->y0 || ymin >= b->y1);
     return !(ymax < b->y0 - b->margen || ymin > b->y1 + b->margen);
 }
 
@@ -737,7 +738,16 @@ static void aplanar_ruta(const Ruta *r, Matriz m, double tol, const Receptor *re
             }                                                                        \
             return;                                                                  \
         }                                                                            \
-        if (nivel == 0 && banda && !curva_toca_banda(p0, p1, p2, p3, banda)) return;  \
+        if (banda) {                                                                 \
+            if (banda->margen == 0.0) {                                              \
+                if (!curva_toca_banda(p0, p1, p2, p3, banda)) {                      \
+                    LINEA(u, p3);                                                    \
+                    return;                                                          \
+                }                                                                    \
+            } else if (nivel == 0 && !curva_toca_banda(p0, p1, p2, p3, banda)) {     \
+                return;                                                              \
+            }                                                                        \
+        }                                                                            \
         if (curva_plana(p0, p1, p2, p3, tol)) {                                      \
             if (presupuesto_gasta(pr)) {                                              \
                 LINEA(u, p3);                                                        \
@@ -1518,20 +1528,36 @@ static void ac_rango(Acumulador *ac, int a, int b, int64_t v, int negativo) {
     if (b > ac->max) ac->max = b;
 }
 
-static void acumular_tramo(Acumulador *ac, int64_t xa, int64_t xb, int64_t ya, int64_t yb,
-                           int signo, int negativo) {
+// Añade el par de aristas (izquierda, derecha) de un trapecio entre las mismas
+// filas. El prefijo que las dos escribirían se cancela: -dy*UNO en [0, lc0-1]
+// y +dy*UNO en [0, rc0-1] suman 0 hasta min(lc0, rc0), así que solo queda el
+// tramo donde escribe una de las dos. De paso ac->min ya no se fuerza a 0 en
+// cada fila.
+static void acumular_par(Acumulador *ac, int64_t lxa, int64_t lxb, int64_t rxa, int64_t rxb,
+                         int64_t ya, int64_t yb, int negativo) {
     int64_t dy = yb - ya;
     if (dy <= 0) return;
-    int64_t lo = xa < xb ? xa : xb;
-    int64_t hi = xa < xb ? xb : xa;
-    int c0 = (int)piso_div(lo, UNO);
-    int c1 = (int)piso_div(hi, UNO);
-    if (c0 > 0) ac_rango(ac, 0, c0 - 1, (int64_t)signo * dy * UNO, negativo);
-    int p0 = c0 > 0 ? c0 : 0;
-    int p1 = c1 < ac->lim - 1 ? c1 : ac->lim - 1;
-    for (int c = p0; c <= p1; c++) {
-        int64_t v = area_columna(xa, xb, ya, yb, (int64_t)c * UNO);
-        if (v) ac_rango(ac, c, c, (int64_t)signo * v, negativo);
+    int64_t llo = lxa < lxb ? lxa : lxb;
+    int64_t lhi = lxa < lxb ? lxb : lxa;
+    int lc0 = (int)piso_div(llo, UNO);
+    int lc1 = (int)piso_div(lhi, UNO);
+    int64_t rlo = rxa < rxb ? rxa : rxb;
+    int64_t rhi = rxa < rxb ? rxb : rxa;
+    int rc0 = (int)piso_div(rlo, UNO);
+    int rc1 = (int)piso_div(rhi, UNO);
+    if (lc0 < rc0) ac_rango(ac, lc0, rc0 - 1, dy * UNO, negativo);
+    else if (rc0 < lc0) ac_rango(ac, rc0, lc0 - 1, -dy * UNO, negativo);
+    int lp0 = lc0 > 0 ? lc0 : 0;
+    int lp1 = lc1 < ac->lim - 1 ? lc1 : ac->lim - 1;
+    for (int c = lp0; c <= lp1; c++) {
+        int64_t v = area_columna(lxa, lxb, ya, yb, (int64_t)c * UNO);
+        if (v) ac_rango(ac, c, c, -v, negativo);
+    }
+    int rp0 = rc0 > 0 ? rc0 : 0;
+    int rp1 = rc1 < ac->lim - 1 ? rc1 : ac->lim - 1;
+    for (int c = rp0; c <= rp1; c++) {
+        int64_t v = area_columna(rxa, rxb, ya, yb, (int64_t)c * UNO);
+        if (v) ac_rango(ac, c, c, v, negativo);
     }
 }
 
@@ -1626,32 +1652,86 @@ static void aplicar_fila(Relleno *rz, ReglaRelleno regla, int fila, int c0, int 
     int64_t run = 0, run_neg = 0;
     uint8_t alfas[256];
     int racha0 = 0, nr = 0;
+    // Con opacidad 1 (dentro del redondeo de alfa) y color opaco, una cobertura
+    // plena escribe el color tal cual: la racha se puede llenar sin mezclar.
+    // El margen de 1e-6 es seguro: alfa*op + 0.5 sigue en [alfa, alfa+1) para
+    // alfa en 0..255.
+    const int op_uno = fabsf(rz->opacidad - 1.0f) <= 1e-6f;
+    const int u8_opaco = (!rz->destino && !rz->mascara && op_uno &&
+                          rz->lienzo->formato == LIENZO_U8 && (rz->srgb >> 24) == 255u);
     // El recorrido llega hasta ac->max, no solo hasta la columna recortada, y
     // deja a cero cada diferencia que lee: los búferes se reutilizan entre
     // rellenos y así no hace falta un memset aparte.
-    for (int c = ac->min; c <= ac->max; c++) {
-        run += ac->dif[c];
-        ac->dif[c] = 0;
-        if (ac->dif_neg) {
-            run_neg += ac->dif_neg[c];
-            ac->dif_neg[c] = 0;
+    for (int c = ac->min; c <= ac->max;) {
+        int64_t dv = ac->dif[c];
+        if (dv) {
+            run += dv;
+            ac->dif[c] = 0;
         }
-        int alfa = 0;
-        if (c >= c0 && c <= c1) {
-            alfa = regla == REGLA_NO_NULA ? cobertura_no_nula(run, run_neg)
-                                          : cobertura_area(run);
-            if (alfa) {
+        if (ac->dif_neg) {
+            int64_t dn = ac->dif_neg[c];
+            if (dn) {
+                run_neg += dn;
+                ac->dif_neg[c] = 0;
+            }
+        }
+        if (c < c0) {
+            c++;
+            while (c < c0 && c <= ac->max && ac->dif[c] == 0 &&
+                   (!ac->dif_neg || ac->dif_neg[c] == 0))
+                c++;
+            continue;
+        }
+        if (c > c1) {
+            if (nr) {
+                vierte_racha(rz, fila, racha0, alfas, nr);
+                nr = 0;
+            }
+            c++;
+            while (c <= ac->max && ac->dif[c] == 0 &&
+                   (!ac->dif_neg || ac->dif_neg[c] == 0))
+                c++;
+            continue;
+        }
+        int alfa = regla == REGLA_NO_NULA ? cobertura_no_nula(run, run_neg)
+                                         : cobertura_area(run);
+        if (alfa) {
+            if (!op_uno) {
                 alfa = (int)((float)alfa * rz->opacidad + 0.5f);
                 if (alfa > 255) alfa = 255;
-                if (alfa && rz->mascara)
-                    alfa = div255(alfa * rz->mascara[(size_t)fila * (size_t)rz->paso_mascara + c]);
             }
+            if (alfa && rz->mascara)
+                alfa = div255(alfa * rz->mascara[(size_t)fila * (size_t)rz->paso_mascara + c]);
         }
         if (alfa == 0) {
             if (nr) {
                 vierte_racha(rz, fila, racha0, alfas, nr);
                 nr = 0;
             }
+            c++;
+            if (!rz->mascara)
+                while (c <= c1 && c <= ac->max && ac->dif[c] == 0 &&
+                       (!ac->dif_neg || ac->dif_neg[c] == 0))
+                    c++;
+            continue;
+        }
+        // Racha de cobertura plena y color opaco: se escribe el color sin
+        // pasar por la mezcla.
+        int lim_c = c1 < ac->max ? c1 : ac->max;
+        if (u8_opaco && alfa == 255 && c < lim_c && ac->dif[c + 1] == 0 &&
+            (!ac->dif_neg || ac->dif_neg[c + 1] == 0)) {
+            if (nr) {
+                vierte_racha(rz, fila, racha0, alfas, nr);
+                nr = 0;
+            }
+            int inicio = c;
+            c++;
+            while (c <= lim_c && ac->dif[c] == 0 &&
+                   (!ac->dif_neg || ac->dif_neg[c] == 0))
+                c++;
+            llenar_u8((uint8_t *)rz->lienzo->datos +
+                          (size_t)fila * (size_t)rz->lienzo->paso + (size_t)inicio * 4u,
+                      c - inicio, rz->srgb);
             continue;
         }
         // Vaciar antes de escribir: nr nunca llega a 256 al escribir, y la
@@ -1662,6 +1742,7 @@ static void aplicar_fila(Relleno *rz, ReglaRelleno regla, int fila, int c0, int 
         }
         if (nr == 0) racha0 = c;
         alfas[nr++] = (uint8_t)alfa;
+        c++;
     }
     ac->dif[ac->max + 1] = 0;
     if (ac->dif_neg) ac->dif_neg[ac->max + 1] = 0;
@@ -1739,8 +1820,7 @@ static void barre_franja(Acumulador *ac, ReglaRelleno regla, const Cruce *cruces
         const Cruce *iz = &cruces[i];
         const Cruce *de = &cruces[i + 1];
         int negativo = regla == REGLA_NO_NULA && w < 0;
-        acumular_tramo(ac, iz->xa, iz->xb, ytop + sy0, ytop + sy1, -1, negativo);
-        acumular_tramo(ac, de->xa, de->xb, ytop + sy0, ytop + sy1, 1, negativo);
+        acumular_par(ac, iz->xa, iz->xb, de->xa, de->xb, ytop + sy0, ytop + sy1, negativo);
     }
 }
 
@@ -3935,10 +4015,10 @@ static void tz_extremo(Trazador *t, Punto p, Punto d) {
 static void tz_punto(Trazador *t, Punto p) {
     double h = t->mitad;
     if (h <= 0) return;
+    // ISO 32000-1 §8.4.3.3: solo el extremo redondo pinta en un subcamino de
+    // longitud cero; los extremos plano y cuadrado no dibujan nada.
     if (t->extremo == EXTREMO_REDONDO) {
         tz_arco(t, p, pto(p.x + h, p.y), h, 2 * PI);
-    } else if (t->extremo == EXTREMO_CUADRADO) {
-        ruta_rect(t->contorno, p.x - h, p.y - h, 2 * h, 2 * h);
     }
 }
 
