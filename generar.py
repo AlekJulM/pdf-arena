@@ -113,6 +113,7 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 CLAVE_RONDA = os.path.join(RAIZ, "out", ".clave_ronda")
 RONDAS = os.path.join(RAIZ, "out", "rondas.json")
 LADOS = os.path.join(RAIZ, "out", "lados.json")
+OVILLO_AGUJAS_REG = os.path.join(RAIZ, "out", "ovillo_agujas.json")
 LADO_ARENA = 1000
 LADOS_SEMILLA = (992, 1008)
 
@@ -2364,19 +2365,51 @@ def ovillo_puentes(v, pl, trozo=2000):
 OVILLO_TESTIGO = 1152       # lado de cada cuadro, en puntos (80 px)
 OVILLO_TESTIGO_MARGEN = 144  # de la esquina de la página al cuadro (10 px)
 OVILLO_TESTIGO_RAYADO = 0.5
+# Tercer testigo (desde el 22-12-2026): un cuadro de 80 px relleno de agujas, triángulos que van de un lado al otro del
+# cuadro con la base de OVILLO_AGUJAS_BASE px (para cualquier detector, agujas como las del ovillo: el lado corto, de
+# menos de medio píxel, y cientos de veces más largas que anchas), unas hacia arriba y otras hacia abajo, que teselan
+# el cuadro solapándose un poco (cada una se ensancha OVILLO_AGUJAS_SOLAPE veces media base por cada lado). El número
+# de vueltas no baja de 1 en todo el cuadro, así que con la regla no nula sale macizo con cualquier rasterizador (no
+# hay bordes compartidos: el de pdf.js sumaba la cobertura de tiras que se tocan como si fueran independientes); la
+# suma de áreas es 1,25 por píxel y el modelo 1 - exp(-área) da 0,71. Contra quien aplica ese modelo a todo lo que
+# parece una aguja (las tiras de los otros dos cuadros no lo parecen). Solo en los PDFs de las semillas apuntadas en
+# out/ovillo_agujas.json (ovillo_con_agujas): los de antes no lo llevan.
+OVILLO_AGUJAS_BASE = 0.12
+OVILLO_AGUJAS_SOLAPE = 0.25
+
+
+def ovillo_con_agujas(semilla):
+    """Si el ovillo de esa semilla lleva el cuadro testigo de agujas (se generó después de añadirlo)."""
+    if semilla is None or not os.path.exists(OVILLO_AGUJAS_REG):
+        return False
+    return semilla in json.load(open(OVILLO_AGUJAS_REG))
+
+
+def registrar_ovillo_agujas(semilla):
+    """Apunta en out/ovillo_agujas.json que el ovillo de esa semilla lleva el cuadro de agujas. Ojo: regenerar el
+    ovillo de una semilla de antes también la apunta."""
+    registro = json.load(open(OVILLO_AGUJAS_REG)) if os.path.exists(OVILLO_AGUJAS_REG) else []
+    if semilla not in registro:
+        tmp = OVILLO_AGUJAS_REG + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(sorted(registro + [semilla]), f, indent=1)
+        os.replace(tmp, OVILLO_AGUJAS_REG)
 
 
 def ovillo_params(semilla):
     """El dibujo del ovillo en una ronda: el múltiplo (la epicicloide), el giro, el color y en qué esquinas van los
     cuadros testigo (0: abajo a la izquierda, 1: abajo a la derecha, 2: arriba a la derecha, 3: arriba a la
-    izquierda; el primero es el macizo). Sin semilla, el de siempre y sin testigos."""
+    izquierda; el primero es el macizo), y la del cuadro de agujas (`agujas`, None si el PDF no lo lleva: ver
+    ovillo_con_agujas). Sin semilla, el de siempre y sin testigos."""
     if semilla is None:
-        return dict(mult=OVILLO_MULT, giro=0.0, color="0.1 0.1 0.35", testigos=())
+        return dict(mult=OVILLO_MULT, giro=0.0, color="0.1 0.1 0.35", testigos=(), agujas=None)
     r = azar_dibujo(semilla, "ovillo")
     col = [r.uniform(0.04, 0.35) for _ in range(3)]
     col[r.randrange(3)] = r.uniform(0.35, 0.6)
-    return dict(mult=r.choice((5, 6, 7, 8, 9)), giro=round(r.uniform(0, 2 * math.pi), 6),
-                color=" ".join(f"{c:.3f}" for c in col), testigos=tuple(r.sample(range(4), 2)))
+    mult, giro = r.choice((5, 6, 7, 8, 9)), round(r.uniform(0, 2 * math.pi), 6)
+    esq = r.sample(range(4), 3)  # las dos primeras, las mismas que daba r.sample(range(4), 2)
+    return dict(mult=mult, giro=giro, color=" ".join(f"{c:.3f}" for c in col), testigos=tuple(esq[:2]),
+                agujas=esq[2] if ovillo_con_agujas(semilla) else None)
 
 
 def ovillo_testigo_caja(esquina, lado=LADO_ARENA):
@@ -2404,24 +2437,60 @@ def ovillo_testigos(prm, lado=LADO_ARENA):
     return np.concatenate(tiras) if tiras else np.zeros((0, 4, 2))
 
 
-def ovillo_base(agujas, prm):
-    """Cuántas agujas del ovillo quedan con los testigos: cada tira cuenta como dos triángulos, y el total no cambia."""
-    return agujas - 2 * len(ovillo_testigos(prm))
+def ovillo_cuadro_agujas(prm, lado=LADO_ARENA):
+    """Las agujas (n, 3, 2) del cuadro testigo de agujas, con el mismo sentido que las del ovillo; vacío si no lo
+    lleva. Las de arriba tienen la base abajo, en [2kw - d, 2kw + 2w + d], y la punta arriba, en 2kw + w; las de
+    abajo, al revés, desplazadas w. En píxeles; el cuadro, alineado con ellos como los otros dos."""
+    if prm.get("agujas") is None:
+        return np.zeros((0, 3, 2))
+    x0, y0, t = ovillo_testigo_caja(prm["agujas"], lado)
+    px = W_ABISMO / lado
+    w = OVILLO_AGUJAS_BASE / 2
+    d = OVILLO_AGUJAS_SOLAPE * w
+    n = round(80 / (2 * w))
+    k = np.arange(n, dtype=float) * 2 * w
+    kb = np.arange(n + 1, dtype=float) * 2 * w
+    arriba = np.stack([np.stack([k - d, np.zeros(n)], 1), np.stack([k + 2 * w + d, np.zeros(n)], 1),
+                       np.stack([k + w, np.full(n, 80.0)], 1)], 1)
+    abajo = np.stack([np.stack([kb, np.zeros(n + 1)], 1), np.stack([kb + w + d, np.full(n + 1, 80.0)], 1),
+                      np.stack([kb - w - d, np.full(n + 1, 80.0)], 1)], 1)
+    tri = np.empty((2 * n + 1, 3, 2))
+    tri[0::2], tri[1::2] = abajo, arriba  # alternadas, de izquierda a derecha
+    tri = tri * px + np.array([x0, y0])
+    ref = ovillo_agujas(3)[0]
+    sentido = lambda q: np.sign((q[..., 1, 0] - q[..., 0, 0]) * (q[..., 2, 1] - q[..., 0, 1])
+                                - (q[..., 2, 0] - q[..., 0, 0]) * (q[..., 1, 1] - q[..., 0, 1]))
+    return np.where((sentido(tri) == sentido(ref))[:, None, None], tri, tri[:, ::-1])
+
+
+def ovillo_base(agujas, prm, lado=LADO_ARENA):
+    """Cuántas agujas del ovillo quedan con los testigos: cada tira cuenta como dos triángulos, cada aguja del cuadro
+    de agujas como una, y el total no cambia."""
+    return agujas - 2 * len(ovillo_testigos(prm)) - len(ovillo_cuadro_agujas(prm, lado))
 
 
 def gen_ovillo(out, agujas=333_334, pluma=None):
     """Un único path relleno con un millón de aristas que cruzan la página y se cortan entre sí."""
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
+    if pluma:
+        registrar_ovillo_agujas(pluma.semilla)
     prm = ovillo_params(pluma.semilla if pluma else None)
-    testigos = ovillo_testigos(prm, lado_de(pluma.semilla) if pluma else LADO_ARENA)
-    v = ovillo_agujas(ovillo_base(agujas, prm), prm["mult"], prm["giro"])
+    lado = lado_de(pluma.semilla) if pluma else LADO_ARENA
+    testigos = ovillo_testigos(prm, lado)
+    v = ovillo_agujas(ovillo_base(agujas, prm, lado), prm["mult"], prm["giro"])
     fmt = "{0:.4f} {1:.4f} m {2:.4f} {3:.4f} l {4:.4f} {5:.4f} l h\n"
     paso = 20_000
     if pluma:
         # Las agujas van en sentido antihorario (a - normal, b, a + normal), como los testigos.
         # Otra aguja y otro vértice inicial, y quizá el otro sentido, pero el mismo en todas: si no,
         # con la regla de relleno no nula unas agujas borrarían a otras.
+        cuadro = ovillo_cuadro_agujas(prm, lado)
+        if len(cuadro):
+            # El cuadro de agujas va seguido, en un sitio al azar entre las del ovillo y en los mismos subpaths:
+            # solo dos puentes largos, a la entrada y a la salida.
+            i = pluma.r.randrange(len(v) + 1)
+            v = np.concatenate([v[:i], cuadro, v[i:]])
         v = np.roll(v, pluma.r.randrange(agujas), axis=0)
         if pluma.si():
             v = v[::-1]

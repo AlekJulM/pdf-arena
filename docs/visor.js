@@ -58,6 +58,7 @@ function motivoTr(m) {
   if ((r = /^La manzana más grande no sale con sus guiones en su sitio \(bien en (\d+) de (\d+) tramos\): no hace caso del patrón de guiones o deforma los lados$/.exec(m))) return t('motivoTestigoAbismo', r[1], r[2]);
   if ((r = /^Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo \(cobertura ([\d.]+)\): no rellena el path como un todo$/.exec(m))) return t('motivoTestigoOvilloMacizo', r[1]);
   if ((r = /^Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro \(cobertura ([\d.]+)\): estima la cobertura sin mirar dónde caen las agujas$/.exec(m))) return t('motivoTestigoOvilloRayado', r[1]);
+  if ((r = /^Un cuadro de agujas finísimas que se solapan un poco no sale macizo \(cobertura ([\d.]+)\): no rellena el path como un todo$/.exec(m))) return t('motivoTestigoOvilloAgujas', r[1]);
   if ((r = /^Los guiones grandes de la esquina no salen en su sitio \(bien en el (\d+) % de las columnas de la peor banda\): no dibuja el patrón de guiones, solo su proporción$/.exec(m))) return t('motivoTestigoGuiones', r[1]);
   if ((r = /^El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada \(se aleja ([\d.]+) de media\): no usa la fuente del PDF$/.exec(m))) return t('motivoTestigoTextoGlifo', r[1]);
   if ((r = /^La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale \(densidad de tinta ([\d.]+) de la correcta\): no dibuja el texto pequeño$/.exec(m))) return t('motivoTestigoTextoClaro', r[1]);

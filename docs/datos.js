@@ -474,7 +474,7 @@ window.ARENA = {
    "id": "ovillo",
    "fichero": "singularidad_ovillo.pdf",
    "peso": null,
-   "descripcion": "Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre sí: 333.334 agujas mucho más finas que un píxel. En dos esquinas hay dos cuadros testigo de tiras de un píxel: uno de tiras que se tocan, que tiene que salir macizo, y otro con una columna sí y otra no. Quien estime la cobertura sin mirar dónde caen las agujas no los saca.",
+   "descripcion": "Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre sí: 333.334 agujas mucho más finas que un píxel. En dos esquinas hay dos cuadros testigo de tiras de un píxel: uno de tiras que se tocan, que tiene que salir macizo, y otro con una columna sí y otra no. Quien estime la cobertura sin mirar dónde caen las agujas no los saca. En una tercera esquina, un cuadro de agujas como las del ovillo que se solapan un poco: tiene que salir macizo, y el modelo de cobertura al azar lo deja claro.",
    "sesiones": [
     {
      "id": "portada",

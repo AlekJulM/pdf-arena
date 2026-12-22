@@ -292,9 +292,10 @@ def guiones_testigo_zona(prm):
 def ref_ovillo(semilla=None):
     """Cobertura esperada de cada píxel, 1 - exp(-área de agujas / área): las agujas se solapan al azar. Con
     `semilla`, el ovillo de esa ronda (generar.ovillo_params), y en sus cuadros testigo la cobertura exacta: las
-    tiras van alineadas con los píxeles (el macizo, todo; el rayado, una columna sí y otra no)."""
+    tiras van alineadas con los píxeles (el macizo, todo; el rayado, una columna sí y otra no), y el cuadro de agujas,
+    si lo lleva, todo (las agujas de los extremos se salen menos de 0,08 px, que no se cuentan)."""
     prm = g.ovillo_params(semilla)
-    n = AGUJAS if semilla is None else g.ovillo_base(AGUJAS, prm)
+    n = AGUJAS if semilla is None else g.ovillo_base(AGUJAS, prm, N)
     v = g.ovillo_agujas(n, prm['mult'], prm['giro'])
     a, b = (v[:, 0] + v[:, 2]) / 2, v[:, 1]
     largo = np.hypot(*(b - a).T)
@@ -311,6 +312,8 @@ def ref_ovillo(semilla=None):
         cob[f] = 1.0
         if k == 1:  # el rayado: una columna sí y otra no
             cob[f[0], f[1].start + 1:f[1].stop:2] = 0.0
+    if prm['agujas'] is not None:
+        cob[ovillo_testigo_zona(prm['agujas'])] = 1.0
     return 1 + cob[..., None] * (rgb(prm['color']) - 1)
 
 

@@ -679,7 +679,8 @@ MONSTRUOS = {
               'sí: 333.334 agujas mucho más finas que un píxel. '
               'En dos esquinas hay dos cuadros testigo de tiras de un píxel: uno de tiras que se tocan, que tiene que salir '
               'macizo, y otro con una columna sí y otra no. Quien estime la cobertura sin mirar dónde caen las agujas no '
-              'los saca.',
+              'los saca. En una tercera esquina, un cuadro de agujas como las del ovillo que se solapan un poco: tiene '
+              'que salir macizo, y el modelo de cobertura al azar lo deja claro.',
     'cebolla': '100.000 recortes circulares seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de '
                'todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo '
                'que queda. Quien guarde una máscara por recorte necesita terabytes; quien los vuelva a intersecar todos '
@@ -1040,7 +1041,9 @@ def testigo_ovillo(img, semilla=None):
     macizo, tiras que se tocan, sale macizo con cualquier rasterizador, y el rayado, una columna sí y otra no, con la
     mitad de cobertura o más (pintar todo píxel tocado es legítimo). Lo pierde quien estima la cobertura sin mirar
     dónde caen las agujas (el modelo de la referencia, 1 - exp(-área): 0,63 y 0,32) o quien solo dibuja lo que parece
-    una aguja del ovillo."""
+    una aguja del ovillo. Si el PDF lo lleva (generar.ovillo_con_agujas), un tercer cuadro de agujas finísimas, como
+    las del ovillo, que se solapan un poco: el número de vueltas no baja de 1 y sale macizo con cualquier rasterizador;
+    lo pierde quien aplica ese modelo a todo lo que parece una aguja (0,71) o rellena mal las agujas."""
     if semilla is None:
         return None
     g = _generar()
@@ -1051,14 +1054,15 @@ def testigo_ovillo(img, semilla=None):
     c = _rgb(prm['color'])
     px = g.W_ABISMO / N
     e = max(2, round(N * 0.004))
+    esquinas = list(prm['testigos']) + ([] if prm['agujas'] is None else [prm['agujas']])
     cajas = []
-    for esquina in prm['testigos']:
+    for esquina in esquinas:
         x0, y0, t = g.ovillo_testigo_caja(esquina, N)
         cajas.append((x0 / px, N - (y0 + t) / px, (x0 + t) / px, N - y0 / px))
     if _en_blanco_fuera(img, cajas, e):
         return 'Página en blanco'
     cob = []
-    for esquina in prm['testigos']:
+    for esquina in esquinas:
         x0, y0, t = g.ovillo_testigo_caja(esquina, N)
         z = img[N - round((y0 + t) / px) + e:N - round(y0 / px) - e,
                 round(x0 / px) + e:round((x0 + t) / px) - e].astype(float).reshape(-1, 3).mean(0)
@@ -1069,6 +1073,9 @@ def testigo_ovillo(img, semilla=None):
     if cob[1] < g.OVILLO_TESTIGO_RAYADO - 0.08:
         return (f'Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro (cobertura '
                 f'{cob[1]:.2f}): estima la cobertura sin mirar dónde caen las agujas')
+    if len(cob) > 2 and cob[2] < 0.9:
+        return (f'Un cuadro de agujas finísimas que se solapan un poco no sale macizo (cobertura {cob[2]:.2f}): '
+                f'no rellena el path como un todo')
     return None
 
 
