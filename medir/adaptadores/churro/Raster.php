@@ -11,8 +11,10 @@ final class Capa {
     public ?array $S = null;          // alfa del grupo sin el fondo (grupos no aislados)
     public ?array $H = null;          // forma (shape) acumulada, cuando un grupo knockout la necesita
     public ?Capa $f0 = null;          // fondo inicial (grupos no aislados)
-    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false) {
+    public ?Freidora $nat = null;     // la página la está pintando el núcleo nativo: aquí no hay píxeles hasta traer()
+    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false, ?Freidora $nat = null) {
         $n = $w * $h;
+        if ($nat !== null) { $this->nat = $nat; $nat->pagina($w, $h); return; }
         if ($blanco) {
             $this->R = array_fill(0, $n, 1.0);
             $this->G = array_fill(0, $n, 1.0);
@@ -25,6 +27,14 @@ final class Capa {
             $this->A = array_fill(0, $n, 0.0);
         }
     }
+
+    /** Lo que hace falta ahora no lo sabe hacer el núcleo nativo: se trae lo pintado y se sigue en PHP. */
+    public function traer(): void {
+        if ($this->nat === null) return;
+        [$this->R, $this->G, $this->B] = $this->nat->imagen($this->w, $this->h);
+        $this->A = array_fill(0, $this->w * $this->h, 1.0);
+        $this->nat = null;
+    }
 }
 
 /** Recorte: una caja entera y, si hace falta, una máscara de cobertura sobre una ventana mayor. */
@@ -32,7 +42,18 @@ final class Recorte {
     public function __construct(
         public int $x0, public int $y0, public int $x1, public int $y1,
         public ?array $m = null, public int $mx0 = 0, public int $my0 = 0, public int $mw = 0,
+        public int $nat = -1, public ?Freidora $f = null,       // la máscara, como nodo del núcleo nativo
     ) {}
+    /** La misma máscara, con otra caja. */
+    public function con(int $x0, int $y0, int $x1, int $y1): self { return new self($x0, $y0, $x1, $y1, $this->m, $this->mx0, $this->my0, $this->mw, $this->nat, $this->f); }
+    /** Antes de mirar $m: si la máscara está en el núcleo nativo, la trae. */
+    public function listo(): self {
+        if ($this->nat >= 0 && $this->m === null && !$this->vacio()) {
+            $this->m = $this->f->mascara($this->nat, $this->x0, $this->y0, $this->x1, $this->y1);
+            $this->mx0 = $this->x0; $this->my0 = $this->y0; $this->mw = $this->x1 - $this->x0;
+        }
+        return $this;
+    }
     public function vacio(): bool { return $this->x1 <= $this->x0 || $this->y1 <= $this->y0; }
 }
 
@@ -133,6 +154,11 @@ final class Raster {
         if ($ix1 <= $ix0 || $iy1 <= $iy0) return;
         $bw = $ix1 - $ix0;
         $bh = $iy1 - $iy0;
+        if ($L->nat !== null) {
+            if ($bm === 'Normal') { $L->nat->rellenar($e, $eo, $pintor, $alpha, $rc, $sm, [$ix0, $iy0, $ix1, $iy1]); return; }
+            $L->traer();
+        }
+        $rc->listo();
         // Con muchísimas aristas, los solapes se tratan como al azar (ver barrer)
         $contar = !$eo && count($e) > 40000;
         [$a, $rmin, $rmax, $cn] = self::acumular($e, $ix0, $iy0, $bw, $bh, $contar);
@@ -377,7 +403,8 @@ final class Raster {
         if ($cerrado && $n > 1 && $q[0] == $q[2 * $n - 2] && $q[1] == $q[2 * $n - 1]) { array_pop($q); array_pop($q); $n--; }
         $h = $w / 2;
         if ($n == 1) {
-            if ($cap !== 0 || $cerrado) self::punto($q[0], $q[1], $h, $cap === 1 && $h > 1.0, $e);
+            // longitud cero: solo se ve con el remate redondo, y si hay algo más que un m
+            if ($cap === 1 && ($cerrado || count($pts) > 2)) self::punto($q[0], $q[1], $h, $cap === 1 && $h > 1.0, $e);
             return;
         }
         $m = $cerrado ? $n : $n - 1;

@@ -47,6 +47,13 @@ final class CMap {
         }
     }
 
+    /** ¿Todos los códigos son de dos bytes? */
+    public function deDos(): bool {
+        if ($this->identidad || !$this->esp) return true;
+        foreach ($this->esp as $e) if ($e === [2, 0, 0xffff]) return count($this->esp) === 1;
+        return false;
+    }
+
     /** @return array<int,array{0:int,1:int,2:int}> [código, cid, bytes] */
     public function partir(string $s): array {
         $o = [];
@@ -97,6 +104,7 @@ final class Fuente {
     private array $enc = [];               // código => nombre
     private bool $hayEnc = false, $simbolica = false;
     private ?string $cid2gid = null;
+    public int $nat = -1;                 // su número en el núcleo nativo
     private array $memoG = [], $memoC = [], $memoP = [];
 
     public function __construct(private Pdf $pdf, array $f) {
@@ -271,6 +279,12 @@ final class Fuente {
             else $o[] = [$this->gidDeCid($cid), $w / 1000, $n === 1 && $c === 32, 0.0, 0.0];
         }
         return $o;
+    }
+
+    /** Para el núcleo nativo: 0, que lo haga PHP; 1, códigos de un byte; 2, de dos. */
+    public function clase(): int {
+        if ($this->tipo3 || $this->vertical) return 0;
+        return $this->cmap === null ? 1 : ($this->cmap->deDos() ? 2 : 0);
     }
 
     private function gidDeCid(int $c): int {

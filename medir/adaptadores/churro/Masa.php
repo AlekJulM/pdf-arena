@@ -161,9 +161,12 @@ final class Masa {
                 continue;
             }
             $this->p--;
+            $t = $tipo;
             do {
+                while ($this->es('*')) $t .= '*';
                 $nom = $this->t[$this->p++];
-                $this->global($nom, $this->dimension($tipo));
+                $this->global($nom, $this->dimension($t));
+                $t = rtrim($tipo, '*');
             } while ($this->es(','));
             $this->pide(';');
         }
@@ -1006,7 +1009,7 @@ final class Masa {
     private const INTR = [
         'raiz' => 'f64', 'raizf' => 'f32', 'absd' => 'f64', 'absf' => 'f32', 'piso' => 'f64', 'techo' => 'f64', 'pisof' => 'f32', 'techof' => 'f32',
         'mind' => 'f64', 'maxd' => 'f64', 'minf' => 'f32', 'maxf' => 'f32', 'mini' => 'i64', 'maxi' => 'i64',
-        'llama' => 'i64', 'bifurca' => 'i64', 'sumaat' => 'i64', 'barrera' => 'void', 'ceros' => 'i64', 'alreves' => 'i64', 'bitsd' => 'i64', 'debits' => 'f64',
+        'llama' => 'i64', 'bifurca' => 'i64', 'tubos' => 'i64', 'sumaat' => 'i64', 'barrera' => 'void', 'ceros' => 'i64', 'alreves' => 'i64', 'bitsd' => 'i64', 'debits' => 'f64',
         'vdup' => 'v4f', 'vdupi' => 'v4i', 'vld' => 'v4f', 'vst' => 'void', 'vmin' => 'v4f', 'vmax' => 'v4f', 'vabs' => 'v4f', 'vraiz' => 'v4f', 'vpiso' => 'v4f',
         'vcgt' => 'v4i', 'vcge' => 'v4i', 'vceq' => 'v4i', 'vbsl' => 'v4f', 'vf' => 'v4f', 'vi' => 'v4i', 'vsum' => 'f32', 'vmaxv' => 'f32', 'vget0' => 'f32', 'vget3' => 'f32',
         'vlane3' => 'v4f', 'vlane0' => 'v4f', 'vlane1' => 'v4f', 'vlane2' => 'v4f', 'vcon3' => 'v4f', 'vcuatro' => 'v4f', 'vst8' => 'void', 'vld8' => 'v4f', 'vrepi' => 'v4i', 'vrepf' => 'v4f',
@@ -1125,9 +1128,10 @@ final class Masa {
                 $d = $this->destino('i64', $q);
                 $this->e(0xF8E00000 | $b[0] << 16 | $a[0] << 5 | $d[0]);
                 return $d;
-            case 'llama': case 'bifurca':                   // llamada al sistema: número y argumentos
+            case 'llama': case 'bifurca': case 'tubos':     // llamada al sistema: número y argumentos
                 $viv = $this->tX;
                 if ($f === 'bifurca') $ar = [['k', 2, 'i64']];
+                if ($f === 'tubos') $ar = [['k', 42, 'i64']];
                 $ops = [];
                 foreach ($ar as $x) $ops[] = $this->valor($x);
                 foreach ($ops as $o) $this->suelta($o);
@@ -1137,6 +1141,7 @@ final class Masa {
                 $this->movx(16, $ops[0][0]);
                 $this->paralelo($mov, 'x', 17);
                 $this->e(0xD4001001);
+                if ($f === 'tubos') $this->e(0xAA018000);     // los dos descriptores vienen en x0 y x1: x0 | x1 << 32
                 if ($f === 'bifurca') { $this->e(0xF100003F); $this->e(0x9A9F0000); }     // cmp x1, #0; csel x0, x0, xzr, eq
                 else $this->e(0xDA803400);                   // csneg x0, x0, x0, lo (negativo si hay error)
                 return $this->trasLlamada($guarda, 'i64', $q);

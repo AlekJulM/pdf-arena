@@ -32,12 +32,14 @@ final class Interp {
     private int $enArr = 0;
     private array $est = [];
     private array $res = [];
+    private ?int $idRes = null;              // el número de esos recursos en el núcleo nativo
     // camino en coordenadas de dispositivo
     private array $P = [];
     private array $S = [];
     private array $Cl = [];
     private float $cx = 0.0, $cy = 0.0;
     private ?string $pendClip = null;
+    private ?array $captura = null;          // si no es nulo, los operadores no se ejecutan: se apuntan aquí sus operandos
     // texto
     private array $tm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     private array $tlm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -49,7 +51,7 @@ final class Interp {
     public array $avisos = [];
     private array $memoCs = [];              // espacios de color con nombre de los recursos actuales
     private array $memoFu = [];              // fuentes con nombre de los recursos actuales
-    private array $fuentes = [];             // fuentes por número de objeto
+    private static array $fuentes = [];      // fuentes por número de objeto, de una página a otra
     private array $aristasTexto = [];        // glifos acumulados para recortar en ET (modos 4 a 7)
     private bool $hayTextoRecorte = false;
     private bool $sinColor = false;          // dentro de un glifo d1 o de un patrón sin color: los operadores de color no cuentan
@@ -139,9 +141,113 @@ final class Interp {
     /** Ejecuta varios streams de contenido, con la pila de operandos compartida. */
     public function flujos(array $lista): void {
         $this->pila = [];
+        if ($this->L->nat !== null) { $this->correrNativo($this->seguidos($lista)); return; }
         foreach ($lista as $s) {
             if ($s instanceof Stm) $this->correr($this->pdf->trozos($s));
         }
+    }
+
+    /** Los trozos de varios streams, uno detrás de otro (una palabra no puede pasar de uno a otro). */
+    private function seguidos(array $lista): Generator {
+        foreach ($lista as $s) if ($s instanceof Stm) { yield from $this->pdf->trozos($s); yield "\n"; }
+    }
+
+    /**
+     * El contenido lo interpreta el núcleo nativo, que se para en cada operador que no sabe hacer; ese lo ejecuta PHP
+     * con el estado que tenía allí, y se sigue. Si PHP necesita los píxeles (traer()), el resto se hace todo aquí.
+     */
+    private function correrNativo(Generator $g): void {
+        $L = $this->L; $f = $L->nat;
+        $base = $f->prof; $yo = ++$f->turno;
+        $this->est = [];
+        $buf = ''; $pos = 0; $hay = false;       // $hay: el núcleo tiene lo que queda de $buf desde $pos
+        $fin = false;
+        while (!$fin) {
+            for ($ch = ''; strlen($ch) < 1 << 16 && $g->valid(); $g->next()) $ch .= $g->current();
+            $fin = !$g->valid();
+            $buf = substr($buf, $pos) . $ch; $pos = 0;
+            if ($hay) $f->contenido($ch, null, $fin, $base, $f->prof, true);
+            else $f->contenido($buf, $this->empaqueta($f), $fin, $base, $base, false);
+            $f->dueno = $yo; $hay = true;
+            unset($ch);
+            // mientras el núcleo trabaja, PHP ya descomprime lo que viene
+            if (!$fin && strlen($buf) > 1 << 17) $g->current();
+            for (;;) {
+                [$mot, $a, $b, $np, $ns, $prof, $p, $pend] = $f->respuesta();
+                if ($mot === Freidora::NADA) { $pos = $p; if ($fin) $this->desempaqueta($f); break; }
+                $this->desempaqueta($f);
+                $this->P = $this->S = $this->Cl = [];
+                if ($np > 0) {
+                    [$this->P, $this->S, $this->Cl] = $f->camino($np, $ns);
+                    $this->cx = $this->P[2 * $np - 2]; $this->cy = $this->P[2 * $np - 1];
+                }
+                $this->pendClip = [null, 'nz', 'eo'][$pend];
+                if ($mot === Freidora::FALLO) { $L->traer(); $p = $a; }
+                elseif ($mot === Freidora::GLIFO) $this->faltan($f, substr($buf, $a, $b - $a));
+                else {
+                    if ($b - $a >= 2 && substr($buf, $b - 2, 2) === 'BI') {
+                        // imagen en línea: hasta que esté entera
+                        while (($p = $this->imagenEnLinea($buf, $b - 2, $fin)) === null) {
+                            for ($ch = ''; strlen($ch) < 1 << 16 && $g->valid(); $g->next()) $ch .= $g->current();
+                            $fin = !$g->valid(); $buf .= $ch; $f->dueno = 0;
+                        }
+                    } else {
+                        $this->pila = []; $this->arr = []; $this->enArr = 0;
+                        $t = substr($buf, $a, $b - $a);
+                        $this->ejecutar($t);
+                        $this->registra($f, $t);
+                    }
+                }
+                if ($L->nat === null) {          // hay que seguir en PHP
+                    $this->est = $f->pila($base, $prof - $base, $this);
+                    $this->pila = [];
+                    $this->correr((function () use ($g, $buf, $p) {
+                        yield substr($buf, $p);
+                        for (; $g->valid(); $g->next()) yield $g->current();
+                    })());
+                    return;
+                }
+                if ($f->dueno === $yo) $f->sigue($this->empaqueta($f), $this->P, $this->S, $this->Cl, $base, $prof, $this->pendClip === null ? 0 : ($this->pendClip === 'nz' ? 1 : 2), $p);
+                else {
+                    $buf = substr($buf, $p); $p = 0;
+                    $f->contenido($buf, $this->empaqueta($f), $fin, $base, $prof, false);
+                    $f->dueno = $yo;
+                }
+            }
+        }
+        $f->prof = $base;
+        $this->P = $this->S = $this->Cl = [];
+    }
+
+    private function empaqueta(Freidora $f): string {
+        $st = $this->st;
+        $raro = (is_object($st->fill) ? 1 : 0) | (is_object($st->stroke) ? 2 : 0) | ($st->bm !== 'Normal' || $st->sm !== null ? 4 : 0)
+            | ($this->oculto ? 8 : 0) | ($this->sinColor ? 16 : 0) | ($this->hayTextoRecorte ? 32 : 0);
+        $this->idRes ??= $f->recursos($this->res);
+        return $f->empaqueta($st, $raro, $this->idRes, $this->tm, $this->tlm);
+    }
+
+    private function desempaqueta(Freidora $f): void {
+        $this->st = $f->estado($this->tm, $this->tlm, $mn);
+        for (; $mn > 0; $mn--) $this->marcas[] = false;
+    }
+
+    /** Lo que se acaba de ejecutar, si es una fuente o un espacio de color con nombre, el núcleo ya puede recordarlo. */
+    private function registra(Freidora $f, string $t): void {
+        if (!preg_match('/\/([^\s()<>\[\]{}\/%]*)[^\/]*?(cs|CS|Tf)$/', $t, $m)) return;
+        $this->idRes ??= $f->recursos($this->res);
+        if ($m[2] === 'Tf') { $f->nombre($this->idRes, 7, $m[1], $f->fuente($this->st->fuente) + 1); return; }
+        $n = Freidora::componentes($m[2] === 'cs' ? $this->st->fcs : $this->st->scs);
+        if ($n > 0) $f->nombre($this->idRes, 3, $m[1], $n);
+    }
+
+    /** Al núcleo le faltan glifos de estas cadenas. */
+    private function faltan(Freidora $f, string $t): void {
+        $this->captura = [];
+        $this->pila = []; $this->arr = []; $this->enArr = 0;
+        $this->ejecutar($t);
+        $o = $this->captura; $this->captura = null;
+        array_walk_recursive($o, function ($x) use ($f) { if ($x instanceof PStr) $f->glifos($this->st->fuente, $x->s); });
     }
 
     // ------------------------------------------------------------------ léxico y bucle principal
@@ -177,33 +283,38 @@ final class Interp {
             $p = $m[0][1];
             $pre = substr($buf, 0, $p);
             if (substr_count($pre, '(') !== substr_count($pre, ')')) return [$buf, false];
-            if (!preg_match('/\sID[\s]/', $buf, $m, PREG_OFFSET_CAPTURE, $p)) return $final ? [$pre, false] : [$buf, true];
-            $id = $m[0][1];
-            $q = 0;
-            try { $d = $this->pdf->parse('<<' . substr($buf, $p + 2, $id - $p - 2) . '>> ', $q); } catch (Throwable) { $d = []; }
-            if (!is_array($d)) $d = [];
-            $ini = $id + 4;
-            $n = null;
-            if (!isset($d['F']) && !isset($d['Filter'])) {
-                $w = (int)($d['W'] ?? $d['Width'] ?? 0); $h = (int)($d['H'] ?? $d['Height'] ?? 0);
-                if (($d['IM'] ?? $d['ImageMask'] ?? false) === true) $bits = 1;
-                else $bits = (int)($d['BPC'] ?? $d['BitsPerComponent'] ?? 8) * max(1, EspacioColor::crear($this->pdf, $d['CS'] ?? $d['ColorSpace'] ?? null, $this->dicCs())->n);
-                $n = intdiv($w * $bits + 7, 8) * $h;
-                if ($ini + $n > strlen($buf) && !$final) return [$buf, true];
-            }
-            // el EI que sigue a los datos: entre blancos y con algo que parezca contenido detrás
-            if (!preg_match('/\s?EI(?=\s|$)(?=[\x09\x0a\x0d\x20-\x7e]{0,12})/', $buf, $m, PREG_OFFSET_CAPTURE, min(strlen($buf), $ini + ($n ?? 0)))) {
-                return $final ? [$pre, false] : [$buf, true];
-            }
-            $fin = $m[0][1];
-            $resto = substr($buf, $fin + strlen($m[0][0]));
-            if (!$final && strlen($resto) < 1) return [$buf, true];
-            $this->ejecutar($pre);
-            $im = new Stm($d, 0, 0, 0, 0, substr($buf, $ini, $n ?? $fin - $ini));
-            if (!$this->oculto) $this->imagen($im);
-            $buf = $resto;
+            $q = $this->imagenEnLinea($buf, $p, $final, $pre);
+            if ($q === null) return [$buf, true];
+            $buf = substr($buf, $q);
         }
         return [$buf, false];
+    }
+
+    /** Dibuja la imagen en línea que empieza en $p (su BI) y dice dónde acaba, o null si aún no está entera. $pre: contenido que va antes. */
+    private function imagenEnLinea(string $buf, int $p, bool $final, string $pre = ''): ?int {
+        $nada = function () use ($pre, $buf, $final): ?int { if ($final && $pre !== '') $this->ejecutar($pre); return $final ? strlen($buf) : null; };
+        if (!preg_match('/\sID[\s]/', $buf, $m, PREG_OFFSET_CAPTURE, $p)) return $nada();
+        $id = $m[0][1];
+        $q = 0;
+        try { $d = $this->pdf->parse('<<' . substr($buf, $p + 2, $id - $p - 2) . '>> ', $q); } catch (Throwable) { $d = []; }
+        if (!is_array($d)) $d = [];
+        $ini = $id + 4;
+        $n = null;
+        if (!isset($d['F']) && !isset($d['Filter'])) {
+            $w = (int)($d['W'] ?? $d['Width'] ?? 0); $h = (int)($d['H'] ?? $d['Height'] ?? 0);
+            if (($d['IM'] ?? $d['ImageMask'] ?? false) === true) $bits = 1;
+            else $bits = (int)($d['BPC'] ?? $d['BitsPerComponent'] ?? 8) * max(1, EspacioColor::crear($this->pdf, $d['CS'] ?? $d['ColorSpace'] ?? null, $this->dicCs())->n);
+            $n = intdiv($w * $bits + 7, 8) * $h;
+            if ($ini + $n > strlen($buf) && !$final) return null;
+        }
+        // el EI que sigue a los datos: entre blancos y con algo que parezca contenido detrás
+        if (!preg_match('/\s?EI(?=\s|$)(?=[\x09\x0a\x0d\x20-\x7e]{0,12})/', $buf, $m, PREG_OFFSET_CAPTURE, min(strlen($buf), $ini + ($n ?? 0)))) return $nada();
+        $fin = $m[0][1]; $tras = $fin + strlen($m[0][0]);
+        if (!$final && $tras >= strlen($buf)) return null;
+        if ($pre !== '') $this->ejecutar($pre);
+        $im = new Stm($d, 0, 0, 0, 0, substr($buf, $ini, $n ?? $fin - $ini));
+        if (!$this->oculto) $this->imagen($im);
+        return $tras;
     }
 
     private function ejecutar(string $cod): void {
@@ -280,6 +391,7 @@ final class Interp {
 
     // ------------------------------------------------------------------ operadores
     private function op(string $t, array $s): void {
+        if ($this->captura !== null) { $this->captura[] = $s; return; }
         $st = $this->st;
         switch ($t) {
             case 'q': $this->est[] = clone $st; return;
@@ -573,7 +685,7 @@ final class Interp {
         $x0 = max((int)floor($bx0), $rc->x0, $this->L->x0); $y0 = max((int)floor($by0), $rc->y0, $this->L->y0);
         $x1 = min((int)ceil($bx1), $rc->x1, $this->L->x0 + $this->L->w); $y1 = min((int)ceil($by1), $rc->y1, $this->L->y0 + $this->L->h);
         if ($x1 <= $x0 || $y1 <= $y0) return true;
-        $rf = $this->recorteRelleno($e, $eo, new Recorte($x0, $y0, $x1, $y1, $rc->m, $rc->mx0, $rc->my0, $rc->mw));
+        $rf = $this->recorteRelleno($e, $eo, $rc->con($x0, $y0, $x1, $y1));
         if ($rf->vacio()) return true;
         $cx0 = $rf->x0; $cy0 = $rf->y0; $cx1 = $rf->x1; $cy1 = $rf->y1;
         $esq = [[$cx0, $cy0], [$cx1, $cy0], [$cx1, $cy1], [$cx0, $cy1]];
@@ -673,7 +785,7 @@ final class Interp {
         $r = $this->ejesAlineados();
         if ($r !== null) {
             $nx0 = self::ent($r[0]); $ny0 = self::ent($r[1]); $nx1 = self::ent($r[2]); $ny1 = self::ent($r[3]);
-            $st->clip = new Recorte(max($rc->x0, $nx0), max($rc->y0, $ny0), min($rc->x1, $nx1), min($rc->y1, $ny1), $rc->m, $rc->mx0, $rc->my0, $rc->mw);
+            $st->clip = $rc->con(max($rc->x0, $nx0), max($rc->y0, $ny0), min($rc->x1, $nx1), min($rc->y1, $ny1));
             return;
         }
         $e = Raster::aristas($this->P, $this->S);
@@ -686,6 +798,8 @@ final class Interp {
         $x0 = max((int)floor($bx0), $rc->x0); $y0 = max((int)floor($by0), $rc->y0);
         $x1 = min((int)ceil($bx1), $rc->x1); $y1 = min((int)ceil($by1), $rc->y1);
         if ($x1 <= $x0 || $y1 <= $y0) return new Recorte(0, 0, 0, 0);
+        if ($this->L->nat !== null) return $this->L->nat->recorte($e, $eo, $rc, $x0, $y0, $x1, $y1);
+        $rc->listo();
         $bw = $x1 - $x0; $bh = $y1 - $y0;
         [$a, $rmin, $rmax] = Raster::acumular($e, $x0, $y0, $bw, $bh);
         $m = array_fill(0, $bw * $bh, 0.0);
@@ -810,12 +924,12 @@ final class Interp {
 
     private function cargarFuente(mixed $f): ?Fuente {
         $n = $f instanceof Ref ? $f->n : null;
-        if ($n !== null && array_key_exists($n, $this->fuentes)) return $this->fuentes[$n];
+        if ($n !== null && array_key_exists($n, self::$fuentes)) return self::$fuentes[$n];
         $d = $this->pdf->res($f);
         $o = null;
         try { if (is_array($d)) $o = new Fuente($this->pdf, $d); }
         catch (Throwable $e) { $this->avisos['fuente'] = 'fuente ilegible: ' . $e->getMessage(); }
-        if ($n !== null) $this->fuentes[$n] = $o;
+        if ($n !== null) self::$fuentes[$n] = $o;
         return $o;
     }
 
@@ -975,7 +1089,7 @@ final class Interp {
         if ($ejes) {
             $x0 = self::ent(min($pts[0], $pts[2], $pts[4], $pts[6])); $y0 = self::ent(min($pts[1], $pts[3], $pts[5], $pts[7]));
             $x1 = self::ent(max($pts[0], $pts[2], $pts[4], $pts[6])); $y1 = self::ent(max($pts[1], $pts[3], $pts[5], $pts[7]));
-            return new Recorte(max($rc->x0, $x0), max($rc->y0, $y0), min($rc->x1, $x1), min($rc->y1, $y1), $rc->m, $rc->mx0, $rc->my0, $rc->mw);
+            return $rc->con(max($rc->x0, $x0), max($rc->y0, $y0), min($rc->x1, $x1), min($rc->y1, $y1));
         }
         return $this->recorteDeAristas($e, false, $rc);
     }
@@ -1000,6 +1114,7 @@ final class Interp {
         if ($fondo) {
             $capa->S = array_fill(0, $w * $h, 0.0);
             $de = $L0->ko ? $L0->f0 : $L0;    // dentro de un knockout, el fondo es el inicial del grupo de fuera
+            $de?->traer();
             if ($de !== null) {
                 for ($y = 0, $i = 0; $y < $h; $y++) {
                     $j = ($y0 + $y - $de->y0) * $de->w + $x0 - $de->x0;
@@ -1011,7 +1126,7 @@ final class Interp {
         }
         $n = new Estado();
         $n->ctm = $c;
-        $n->clip = new Recorte($x0, $y0, $x1, $y1, $rc2->m, $rc2->mx0, $rc2->my0, $rc2->mw);
+        $n->clip = $rc2->con($x0, $y0, $x1, $y1);
         $st = $this->st;
         $n->fill = $st->fill; $n->stroke = $st->stroke; $n->fcs = $st->fcs; $n->scs = $st->scs;
         $this->L = $capa;
@@ -1025,6 +1140,20 @@ final class Interp {
         $x0 = max($g->x0, $rc->x0, $dst->x0); $y0 = max($g->y0, $rc->y0, $dst->y0);
         $x1 = min($g->x0 + $g->w, $rc->x1, $dst->x0 + $dst->w); $y1 = min($g->y0 + $g->h, $rc->y1, $dst->y0 + $dst->h);
         if ($bm !== 'Normal') $dst->fusion = true;
+        if ($x1 <= $x0 || $y1 <= $y0) return;
+        if ($dst->nat !== null) {
+            if ($bm === 'Normal') {
+                $t = $g;
+                if ($g->S !== null || $sm !== null || $g->w !== $x1 - $x0 || $g->h !== $y1 - $y0) {
+                    $t = new Capa($x0, $y0, $x1 - $x0, $y1 - $y0);
+                    $this->componer($t, $g, 1.0, $bm, new Recorte($x0, $y0, $x1, $y1), $sm);
+                }
+                $dst->nat->capa($t, $alpha, $rc);
+                return;
+            }
+            $dst->traer();
+        }
+        $rc->listo();
         $R = &$dst->R; $G = &$dst->G; $B = &$dst->B; $A = &$dst->A;
         $especial = $dst->ko || $dst->S !== null || $dst->H !== null;
         $f0 = $g->S !== null ? $g->f0 : null;
@@ -1174,6 +1303,8 @@ final class Interp {
         }
         // componer
         $L = $this->L;
+        if ($L->nat !== null) { if ($st->bm !== 'Normal') $L->traer(); else $L = new Capa($ix0, $iy0, $ow, $oh); }
+        if ($L === $this->L) $rc->listo(); else $rc = new Recorte($ix0, $iy0, $ix1, $iy1);
         $R = &$L->R; $G = &$L->G; $B = &$L->B; $A = &$L->A;
         for ($y = 0; $y < $oh; $y++) {
             $nm = $cuenta[$y] * $mc;
@@ -1193,6 +1324,7 @@ final class Interp {
                 Raster::mezclar($R, $G, $B, $A, $fl + $x, $r, $g, $b, $sa, $st->bm);
             }
         }
+        if ($L !== $this->L) $this->componer($this->L, $L, 1.0, 'Normal', $st->clip, null);
     }
 
     // ------------------------------------------------------------------ sombreados
@@ -1268,9 +1400,9 @@ final class Interp {
         return $s === null ? null : new PintorMuestras($s, intdiv(count($ran), 2), $v, $cs);
     }
 
-    public function salvar(): array { return [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip]; }
-    public function restaurar(array $s): void { [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip] = $s; }
-    public function ponerRecursos(array $r): void { $this->res = $r; $this->memoCs = []; $this->memoFu = []; }
+    public function salvar(): array { return [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip, $this->idRes]; }
+    public function restaurar(array $s): void { [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip, $this->idRes] = $s; }
+    public function ponerRecursos(array $r): void { $this->res = $r; $this->idRes = null; $this->memoCs = []; $this->memoFu = []; }
     public function limpiar(): void { $this->est = []; $this->P = []; $this->S = []; $this->Cl = []; $this->pila = []; $this->arr = []; $this->enArr = 0; $this->pendClip = null; }
     public function correrForma(Stm $f, bool $sinColor = false): void { $this->sinColor = $sinColor; $this->flujos([$f]); }
 }

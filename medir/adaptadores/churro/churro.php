@@ -23,6 +23,7 @@ require __DIR__ . '/Malla.php';
 require __DIR__ . '/Masa.php';
 require __DIR__ . '/Maquina.php';
 require __DIR__ . '/Nucleo.php';
+require __DIR__ . '/Freidora.php';
 
 const CHURRO_VERSION = '1';
 
@@ -47,6 +48,7 @@ function caja(Pdf $pdf, array $her): array {
 }
 
 function escribirPpm(Capa $c, string $ruta): void {
+    if ($c->nat !== null) { $c->nat->ppm($ruta, $c->w, $c->h); return; }
     $f = fopen($ruta, 'wb');
     fwrite($f, "P6\n{$c->w} {$c->h}\n255\n");
     for ($y = 0; $y < $c->h; $y++) {
@@ -77,6 +79,7 @@ function main(array $argv): int {
     try {
         $pdf = new Pdf($fichero);
         $n = $pdf->numPaginas();
+        $nat = Freidora::nueva();
     } catch (Throwable $e) {
         evento(['paso' => 'abrir', 'error' => $e->getMessage()]);
         return 1;
@@ -87,6 +90,7 @@ function main(array $argv): int {
     foreach ($paginas as $p) {
         if ($p < 1 || $p > $n) { evento(['paso' => 'pagina', 'n' => $p, 'error' => 'la página no existe']); $fallos++; continue; }
         $t = hrtime(true);
+        otra:
         try {
             [$pg, $her] = $pdf->pagina($p);
             [$x0, $y0, $x1, $y1] = caja($pdf, $her);
@@ -107,14 +111,18 @@ function main(array $argv): int {
                 180 => [-$sx, 0.0, 0.0, $sy, $x1 * $sx, -$y0 * $sy],
                 default => [0.0, -$sy, -$sx, 0.0, $y1 * $sx, $x1 * $sy],
             };
-            $capa = new Capa(0, 0, $wpx, $hpx, true);
+            $capa = new Capa(0, 0, $wpx, $hpx, true, $nat);
             $in = new Interp($pdf);
             $in->pagina($pg, $her, $capa, $ctm);
+            $capa->nat?->termina();
             $s = (hrtime(true) - $t) / 1e9;
             escribirPpm($capa, "{$prefijo}_p{$p}.ppm");
             $ev = ['paso' => 'pagina', 'n' => $p, 's' => $s, 'pt' => [$wp, $hp], 'px' => [$wpx, $hpx]];
             if ($in->avisos) fwrite(STDERR, 'churro: ' . implode('; ', $in->avisos) . "\n");
             evento($ev);
+        } catch (FreidoraRota) {
+            $nat = null;            // el núcleo nativo ha fallado: la página, otra vez y en PHP
+            goto otra;
         } catch (Throwable $e) {
             evento(['paso' => 'pagina', 'n' => $p, 'error' => $e->getMessage()]);
             $fallos++;
