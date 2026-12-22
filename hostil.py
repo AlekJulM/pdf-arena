@@ -51,6 +51,7 @@ def tamanos(semilla):
         "type3_anidado": {"niveles": rnd.randrange(12, 17)},
         "contenidos_miles": {"n": mas(300000)},
         "motas_colores": {"n": mas(1000000)},
+        "fuente_directa": {"n_w": mas(250000), "n_tf": mas(1000000)},
     }
 
 # --------------------------------------------------------------------------------------------- utilidades
@@ -551,6 +552,22 @@ def punto_guion():
     return ensamblar(pagina_simple(b"\n".join(c)), 1)
 
 
+def fuente_directa(n_w=250000, n_tf=1000000):
+    """PDF válido: una fuente Type0 escrita como diccionario directo en los /Resources de la página (no es una
+    referencia), con un /W de un cuarto de millón de entradas `c [1]` (c de 0 a 65.535, dando vueltas), y un millón de `/F1 12 Tf` seguidos. Centollo 1.1.0
+    (src/native/text.rs, `Tf`) busca cada fuente directa en su caché comparando el diccionario entero con `==`, así
+    que cada `Tf` recorre todos los anchos. Lo correcto: cargar la fuente una vez y dibujar un poco de texto
+    (Arial sin incrustar: cualquier sustituta vale)."""
+    anchos = b" ".join(b"%d [1]" % (k % 65536) for k in range(n_w))
+    fuente = (b"<< /Type /Font /Subtype /Type0 /BaseFont /Arial /Encoding /Identity-H /DescendantFonts [<< /Type /Font "
+              b"/Subtype /CIDFontType2 /BaseFont /Arial /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) "
+              b"/Supplement 0 >> /CIDToGIDMap /Identity /W [" + anchos + b"] >>] >>")
+    c = zlib.compress(b"BT\n" + b"/F1 12 Tf\n" * n_tf + b"10 100 Td <00410042> Tj\nET\n", 9)
+    o = pagina_simple(b"", recursos=b"/Font << /F1 " + fuente + b" >>")
+    o[4] = flujo(c, b"/Filter /FlateDecode ")
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -579,6 +596,7 @@ CASOS = {
     "contenidos_miles":   ("interprete",   "/Contents con 300.000 streams pequeños (un hilo por stream, sin tope; Cota).", contenidos_miles),
     "nombre_hex":         ("interprete",   "`/Im#31 Do` (Im1, una imagen) junto a un Form con la clave /Im#2331 (Im#31): nombres sin decodificar (KriptaPDF).", nombre_hex),
     "motas_colores":      ("interprete",   "Un millón de puntos (trazos nulos de remate redondo) que alternan de color (un lote por cambio de color; PDFinitivo).", motas_colores),
+    "fuente_directa":     ("fuente",       "Fuente Type0 directa en los recursos, con un /W de un cuarto de millón de entradas, y un millón de `Tf` (caché que compara el diccionario entero; Centollo).", fuente_directa),
     "punto_guion":        ("interprete",   "Un punto, una línea de guiones mucho más finos que el píxel y otro punto (máscara liberada sin olvidarla; Anacleto).", punto_guion),
 }
 

@@ -142,6 +142,11 @@ window.ARENA_ESTABILIDAD = {
    "desc": "Un millón de puntos (trazos nulos de remate redondo) que alternan de color (un lote por cambio de color; PDFinitivo)."
   },
   {
+   "id": "fuente_directa",
+   "categoria": "fuente",
+   "desc": "Fuente Type0 directa en los recursos, con un /W de un cuarto de millón de entradas, y un millón de `Tf` (caché que compara el diccionario entero; Centollo)."
+  },
+  {
    "id": "punto_guion",
    "categoria": "interprete",
    "desc": "Un punto, una línea de guiones mucho más finos que el píxel y otro punto (máscara liberada sin olvidarla; Anacleto)."
@@ -326,7 +331,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 1.0.0",
+   "nombre": "centollo-pdf 1.1.0",
    "nota": "motor propio en Rust, rasterizado en CPU",
    "autor": "kudedev",
    "emoji": null,
@@ -588,6 +593,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 2.107,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.422,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -785,6 +797,13 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.988,
     "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.947,
+    "stderr": "syntax error: missing font descriptor"
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -984,6 +1003,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 0.844,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.7,
+    "stderr": "error: syntax error: missing font descriptor"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -1182,6 +1208,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 1.616,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 3.788,
+    "stderr": "syntax error: missing font descriptor"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -1378,6 +1411,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 12.783,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 4.889,
     "stderr": ""
    },
    "punto_guion": {
@@ -1578,6 +1618,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 1.571,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.285,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -1776,6 +1823,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 2.535,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.492,
+    "stderr": "poppler/error: non-embedded font using identity encoding: Arial"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -1972,6 +2026,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 3.463,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.009,
     "stderr": ""
    },
    "punto_guion": {
@@ -2172,6 +2233,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 1.959,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.543,
+    "stderr": "Syntax Error: Couldn't find a font for 'Arial'"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -2369,6 +2437,13 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.0,
     "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.912,
+    "stderr": "syntax error: missing font descriptor"
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -2723,6 +2798,13 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.161,
+    "stderr": ""
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -3083,6 +3165,13 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.083,
+    "stderr": ""
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -3450,6 +3539,13 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.217,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -3816,6 +3912,13 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.109,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -4176,6 +4279,13 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 2.059,
+    "stderr": "syntax error: missing font descriptor"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -4380,6 +4490,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 2.483,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 4.627,
+    "stderr": "error: missing font descriptor"
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -4576,6 +4693,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 2.493,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 16.778,
     "stderr": ""
    },
    "punto_guion": {
@@ -4938,6 +5062,13 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.103,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "cierre",
     "senal": "SIGABRT",
@@ -5142,6 +5273,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 3.56,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.077,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -5340,6 +5478,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 0.311,
     "stderr": "darkline: página 1: el motor dejó de dibujar en su presupuesto de seguridad (truncated)"
    },
+   "fuente_directa": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.011,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -5536,6 +5681,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 3.048,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.807,
     "stderr": ""
    },
    "punto_guion": {
@@ -5736,6 +5888,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 0.13,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.053,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -5749,14 +5908,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.003,
     "stderr": ""
    },
    "arbol_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.037,
+    "real": 0.032,
     "stderr": ""
    },
    "prev_bucle": {
@@ -5791,7 +5950,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.004,
     "stderr": ""
    },
    "ancho_gigante": {
@@ -5805,7 +5964,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 2.078,
+    "real": 2.048,
     "stderr": ""
    },
    "flate_roto": {
@@ -5819,28 +5978,28 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.003,
     "stderr": ""
    },
    "clip_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.011,
+    "real": 0.012,
     "stderr": ""
    },
    "contenidos_pegados": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.004,
     "stderr": ""
    },
    "nombre_largo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.004,
     "stderr": ""
    },
    "xobject_recursivo": {
@@ -5861,7 +6020,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.003,
     "stderr": ""
    },
    "funcion_enorme": {
@@ -5882,14 +6041,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.014,
+    "real": 0.011,
     "stderr": ""
    },
    "guion_q": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.015,
+    "real": 0.014,
     "stderr": ""
    },
    "longitud_propia": {
@@ -5910,35 +6069,42 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.009,
+    "real": 0.005,
     "stderr": ""
    },
    "contenidos_miles": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.115,
+    "real": 0.096,
     "stderr": ""
    },
    "nombre_hex": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.008,
     "stderr": ""
    },
    "motas_colores": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.7,
+    "real": 0.728,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.013,
     "stderr": ""
    },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.062,
+    "real": 0.061,
     "stderr": ""
    }
   },
@@ -6130,6 +6296,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 45.005,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.802,
     "stderr": ""
    },
    "punto_guion": {
@@ -6330,6 +6503,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 0.608,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.127,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -6526,6 +6706,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.133,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.188,
     "stderr": ""
    },
    "punto_guion": {
@@ -6726,6 +6913,13 @@ window.ARENA_ESTABILIDAD = {
     "real": 0.225,
     "stderr": ""
    },
+   "fuente_directa": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.011,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -6922,6 +7116,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.366,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.011,
     "stderr": ""
    },
    "punto_guion": {
@@ -7283,6 +7484,13 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.097,
+    "stderr": ""
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -7650,6 +7858,13 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.191,
+    "stderr": ""
+   },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
@@ -7852,6 +8067,13 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.056,
+    "stderr": ""
+   },
+   "fuente_directa": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.076,
     "stderr": ""
    },
    "punto_guion": {
@@ -8383,6 +8605,7 @@ window.ARENA_ESTABILIDAD = {
   "asscii": "Arnés: aguanta 14 de los casos (la cebolla da «clip/group nesting limit»). Asignador con tope de 512 MiB. Catalogado en la revisión: pages.c escribe estructuras internas de MuPDF (fwd_page_map, map_page_count) para recorrer árboles de más de 8192 páginas, correcto con la 1.28.7 pero peligroso con otra versión.",
   "pdfjs": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), con los 200.000 recortes anidados (clip_hondo) con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q) y con un /Contents de 300.000 streams (contenidos_miles).",
   "poppler": "Arnés: se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q, sin tope de anidamiento.",
+  "ghostscript": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",
   "xpdf": "Arnés: se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q, sin tope de anidamiento.",
   "laminapdf": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), porque guarda el flujo entero en vez de leerlo poco a poco; se cae (SIGSEGV; ASan: stack-overflow en cmap.cpp:24) con un CMap de millones de llaves `{`, porque el lexer recursiona una vez por llave (caso dirigido cmap_enorme); bajo UBSan, un /Index de xref con la suma desbordada da UB en document.cpp:521 (indice_signo). Catalogados en la revisión: recursión infinita en objectAt (solo desde las firmas), Brotli sin tope de expansión, y en macOS vuelve a mapear el fichero con mmap(MAP_FIXED) sin comprobar el resultado; hay carreras de hilos en lp_view (la arena no lo usa). Solo debe abrir los PDFs de la arena.",
   "kret-pdf-engine": "Arnés: en caja negra aguanta todo salvo los 300.000 streams de /Contents (contenidos_miles), que se cuelgan: cada stream le cuesta en proporción al tamaño de la página (0,46 ms a 1000 px, 0,04 a 300 px), así que se va a unos 140 s. Catalogados en la revisión: un xref stream con un /Index cuya suma first+cnt desborda int64 esquiva el guarda >INT_MAX y lleva a una escritura fuera del array xref (caso dirigido indice_signo; bajo ASan/UBSan aborta en el desbordamiento con signo, bp_pdf.c:1829; en release pasa callada); y en x86-64, (int)NaN en un re con una cm infinita. El /Width>16 MiB de la v0.1.0 ya está endurecido. Solo debe abrir los PDFs de la arena.",
@@ -8392,11 +8615,13 @@ window.ARENA_ESTABILIDAD = {
   "churro": "Arnés: se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y con un /Length que apunta a su propio objeto (longitud_propia). Antes dejaba vivos los procesos de pcntl_fork al cortarlo con SIGTERM; la arena ahora mata el grupo entero cuando el adaptador termina.",
   "anacleto": "Arnés: se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB, porque su JIT ARM64 (ar_parchear) no comprueba el alcance de los saltos (caso dirigido funcion_enorme); bajo UBSan, el fuzzing destapa UB al reparar la tabla de referencias (convierte 1e308 a unsigned long, pdf.c:2087). Catalogado en la revisión: un desbordamiento menor del heap al quedarse sin memoria (dispositivo.c:1557). Solo debe abrir los PDFs de la arena. La 0.3.0 (PR n.º 46) se cae con punto_guion, el caso dirigido a ella: un free suelto en trazar_guion_micro (dispositivo.c:2723) libera la máscara de los puntos sin olvidar el puntero, y el punto siguiente la usa (heap-use-after-free bajo ASan, dispositivo.c:3014; en caja negra, SIGABRT del malloc de macOS). El resto lo aguanta, y el fuzzing, 150/150, también con ASan.",
   "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud). La v0.1.5 (PR n.º 48) aguanta ccitt_gigante y jpeg_sin_huffman, y se queda sin memoria en motas_colores, el caso dirigido a ella: junta los trazos de longitud cero seguidos en lotes y reserva unos 64 KB por cada cambio de color (8 GB con un millón de puntos que alternan). Catalogados en la revisión, sin caso en el corpus: juntar_guiones de coste cuadrático, mosaicos anidados hasta 192 niveles (pila o coste exponencial) y el flujo roto, cuadrático.",
+  "darkline": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",
   "onlyoffice": "Arnés: se cierra con SIGSEGV ante un árbol de páginas de 50.000 niveles (arbol_hondo), se cuelga con 200.000 recortes anidados sin cerrar (clip_hondo) y se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q.",
   "galgo": "Arnés: aguanta los 24 casos. Con PDFs hostiles solo provoca pánicos, abortos y crecimiento de memoria sin tope (zonas de Deflate, Trozos; desbordamiento del predictor en documento.rs:628), no corrupción.",
-  "centollo": "Arnés: la v1.0.0 (motor propio, ya sin hayro ni vello) aguanta los 26 casos y el fuzzing (150/150); corrige los dos fallos de la v0.2.0, que se quedaba sin memoria con ancho_gigante (ahora el lado va acotado a 262.144) y abortaba (SIGABRT) con ccitt_gigante (ahora /Columns debe ser igual a /Width). Con PDFs hostiles solo provoca pánicos; topes por todas partes (try_reserve), nada iterativo sin límite y solo tres bloques unsafe (el mmap del clon APFS, pread64 en Linux y SIMD/FFI en scan-inflate).",
+  "centollo": "Arnés: la v1.0.0 (motor propio, ya sin hayro ni vello) aguanta los 26 casos y el fuzzing (150/150); corrige los dos fallos de la v0.2.0, que se quedaba sin memoria con ancho_gigante (ahora el lado va acotado a 262.144) y abortaba (SIGABRT) con ccitt_gigante (ahora /Columns debe ser igual a /Width). Con PDFs hostiles solo provoca pánicos; topes por todas partes (try_reserve), nada iterativo sin límite y solo tres bloques unsafe (el mmap del clon APFS, pread64 en Linux y SIMD/FFI en scan-inflate). La v1.1.0 (PR n.º 50) se cuelga en fuente_directa, el caso dirigido a ella: busca cada fuente escrita como diccionario directo comparándola entera con las que ya tiene (src/native/text.rs, `select`), así que cada `Tf` recorre todo el /W. La v1.0.0 rechazaba las fuentes directas y aguantaba. Aguanta los otros 28 casos y el fuzzing (150/150). Anotado en la revisión, sin caso: con `cs` alternos entre dos perfiles ICC reconstruye la transformación de color en cada uno (colors.rs).",
   "tinta": "Desde la v0.3.1, con motor propio: se queda sin memoria en clip_hondo (guarda una máscara de página entera por cada recorte anidado) y en guion_q (clona el array de guiones en cada «q» sin tope; su selector enruta ese patrón a su motor en vez de a MuPDF). El resto lo aguanta, y el fuzzing, 150/150 limpio. Se cuelga en motas_colores: un millón de puntos (trazos de longitud cero con remate redondo) que alternan de color.",
-  "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams.",
+  "reader-core": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",
+  "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams. Se cuelga además en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`).",
   "parrocha": "Fuzzing: bajo ASan/UBSan, una de las 150 mutaciones destapa un desbordamiento con signo al convertir un entero de más de 19 dígitos en un diccionario del árbol de páginas (fast_peek, document.cpp:942); en caja negra, 150/150, y aguanta los 26 casos. Anotados en la revisión, con un PDF hostil a medida (solo debe abrir los de la arena): escritura fuera de límites en los registros u16 del compilador de funciones tipo 4 (type4.cpp) y en big_content_stream (interp.cpp), un uso tras liberar de lectura en ext_gstate, SIGABRT en Type1 con /Encoding al final del cleartext, std::terminate si falla /Resources con el contenido en flujo, y DoS por Flate sin tope real, patrones directos exponenciales y subrs Type1 sin límite de pasos.",
   "zigzagpdf": "Arnés: la v0.1.0 (PR n.º 45) aguanta los 28 casos y el fuzzing (150/150), también compilada en ReleaseSafe (Zig comprueba límites, desbordamientos y opcionales nulos; no es ASan). Catalogados en la revisión, sin caso en el corpus: Function.eval escribe hasta 32 salidas en un búfer de una (la /TR de una SMask; no se consiguió que se cayera), un opcional nulo desenvuelto en una imagen JPX con /ImageMask (image.zig), conversiones @intCast que abortan con números de 19 cifras o un /W enorme (text.zig), un bucle sin fin con imágenes de más de 4096 de ancho reescaladas (image.zig:501), recursión sin tope en el compilador de PostScript (ps.zig, psc.zig), LZW y RunLength sin tope de salida, y Forms anidados con coste exponencial (hasta 48 niveles)."
  }
