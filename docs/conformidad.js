@@ -11,9 +11,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "base",
    "desc": "Relleno DeviceRGB liso (prueba de cordura del arnés).",
    "objetivo": [
-    83,
-    25,
-    146
+    127,
+    177,
+    240
    ]
   },
   {
@@ -21,9 +21,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "base",
    "desc": "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.",
    "objetivo": [
-    210,
-    30,
-    173
+    157,
+    173,
+    52
    ]
   },
   {
@@ -31,9 +31,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con ASCIIHexDecode.",
    "objetivo": [
-    38,
-    89,
-    33
+    136,
+    154,
+    26
    ]
   },
   {
@@ -41,9 +41,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con ASCII85Decode.",
    "objetivo": [
-    230,
-    167,
-    34
+    70,
+    185,
+    88
    ]
   },
   {
@@ -51,9 +51,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con RunLengthDecode.",
    "objetivo": [
-    99,
-    32,
-    166
+    230,
+    186,
+    51
    ]
   },
   {
@@ -61,9 +61,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con LZWDecode.",
    "objetivo": [
-    68,
-    32,
-    147
+    191,
+    203,
+    50
    ]
   },
   {
@@ -71,9 +71,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen Flate con predictor PNG (Predictor 12).",
    "objetivo": [
-    35,
-    235,
-    186
+    88,
+    70,
+    88
    ]
   },
   {
@@ -81,9 +81,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.",
    "objetivo": [
-    147,
-    74,
-    62
+    71,
+    152,
+    72
    ]
   },
   {
@@ -91,9 +91,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode (JPEG baseline, gris).",
    "objetivo": [
-    60,
-    60,
-    60
+    180,
+    180,
+    180
    ]
   },
   {
@@ -101,9 +101,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.",
    "objetivo": [
-    147,
-    74,
-    62
+    71,
+    152,
+    72
    ]
   },
   {
@@ -111,9 +111,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).",
    "objetivo": [
-    198,
-    198,
-    198
+    64,
+    64,
+    64
    ]
   },
   {
@@ -121,9 +121,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).",
    "objetivo": [
-    154,
-    159,
-    209
+    202,
+    141,
+    176
    ]
   },
   {
@@ -131,9 +131,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.",
    "objetivo": [
-    68,
-    68,
-    68
+    59,
+    59,
+    59
    ]
   },
   {
@@ -141,9 +141,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Separation con alternativa DeviceRGB.",
    "objetivo": [
-    34,
-    206,
-    105
+    207,
+    38,
+    152
    ]
   },
   {
@@ -151,9 +151,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.",
    "objetivo": [
-    201,
-    31,
-    168
+    185,
+    126,
+    216
    ]
   },
   {
@@ -161,9 +161,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Indexed sobre DeviceRGB (paleta).",
    "objetivo": [
-    233,
-    66,
-    198
+    187,
+    217,
+    183
    ]
   },
   {
@@ -171,9 +171,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Lab (CIE), gris neutro (a*=b*=0).",
    "objetivo": [
-    196,
-    196,
-    196
+    190,
+    190,
+    190
    ]
   },
   {
@@ -181,9 +181,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 2 (axial).",
    "objetivo": [
-    79,
-    182,
-    81
+    219,
+    78,
+    19
    ]
   },
   {
@@ -191,9 +191,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 3 (radial).",
    "objetivo": [
-    222,
-    64,
-    133
+    154,
+    58,
+    74
    ]
   },
   {
@@ -201,9 +201,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Patrón de sombreado (PatternType 2).",
    "objetivo": [
-    136,
-    172,
-    43
+    64,
+    170,
+    206
    ]
   },
   {
@@ -211,9 +211,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "/Background de un sombreado axial sin /Extend usado como patrón.",
    "objetivo": [
-    25,
-    179,
-    162
+    109,
+    61,
+    238
    ]
   },
   {
@@ -221,9 +221,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 1 (basado en función).",
    "objetivo": [
-    215,
-    73,
-    230
+    114,
+    45,
+    33
    ]
   },
   {
@@ -231,9 +231,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 4 (malla Gouraud de triángulos).",
    "objetivo": [
-    109,
-    16,
-    73
+    236,
+    174,
+    97
    ]
   },
   {
@@ -241,9 +241,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 5 (malla Gouraud reticular).",
    "objetivo": [
-    141,
-    229,
-    70
+    203,
+    86,
+    34
    ]
   },
   {
@@ -251,9 +251,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 6 (malla de parches de Coons).",
    "objetivo": [
-    71,
-    31,
-    186
+    216,
+    95,
+    25
    ]
   },
   {
@@ -261,9 +261,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 7 (malla de parches tensor).",
    "objetivo": [
-    185,
-    209,
-    221
+    181,
+    55,
+    217
    ]
   },
   {
@@ -271,9 +271,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Alfa constante (ca del ExtGState).",
    "objetivo": [
-    233,
-    111,
-    108
+    81,
+    49,
+    40
    ]
   },
   {
@@ -281,9 +281,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Modo de fusión Multiply.",
    "objetivo": [
-    32,
-    8,
-    142
+    29,
+    81,
+    118
    ]
   },
   {
@@ -291,9 +291,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo de transparencia (/Group).",
    "objetivo": [
-    224,
-    98,
-    148
+    173,
+    43,
+    149
    ]
   },
   {
@@ -301,9 +301,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave de luminancia (SMask).",
    "objetivo": [
-    169,
-    93,
-    191
+    86,
+    44,
+    140
    ]
   },
   {
@@ -311,9 +311,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Imagen con máscara suave propia (/SMask de imagen).",
    "objetivo": [
-    166,
-    218,
-    157
+    84,
+    206,
+    148
    ]
   },
   {
@@ -322,8 +322,8 @@ window.ARENA_CONFORMIDAD = {
    "desc": "Imagen con máscara por clave de color (/Mask [min max ...]).",
    "objetivo": [
     142,
-    196,
-    54
+    78,
+    224
    ]
   },
   {
@@ -331,9 +331,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo de transparencia aislado con knockout (/K true).",
    "objetivo": [
-    64,
-    71,
-    154
+    186,
+    102,
+    212
    ]
   },
   {
@@ -341,9 +341,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo no aislado con Multiply dentro (se funde con lo de debajo).",
    "objetivo": [
-    54,
-    50,
-    116
+    6,
+    87,
+    74
    ]
   },
   {
@@ -351,9 +351,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave de luminancia con fondo /BC blanco.",
    "objetivo": [
-    202,
-    58,
-    128
+    161,
+    182,
+    58
    ]
   },
   {
@@ -361,9 +361,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave con función de transferencia /TR (invierte).",
    "objetivo": [
-    42,
-    60,
-    132
+    57,
+    186,
+    146
    ]
   },
   {
@@ -371,9 +371,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente Type3 (glifo con procedimiento propio).",
    "objetivo": [
-    125,
     183,
-    29
+    48,
+    60
    ]
   },
   {
@@ -381,9 +381,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente simple /TrueType embebida (FontFile2).",
    "objetivo": [
-    33,
-    180,
-    143
+    100,
+    37,
+    29
    ]
   },
   {
@@ -391,9 +391,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 CIDFontType2 embebida (Identity-H).",
    "objetivo": [
-    204,
-    73,
-    56
+    51,
+    119,
+    26
    ]
   },
   {
@@ -401,9 +401,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente CFF/Type1C embebida (FontFile3).",
    "objetivo": [
-    151,
-    187,
-    51
+    33,
+    224,
+    152
    ]
   },
   {
@@ -411,9 +411,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente Type1 embebida (FontFile, eexec).",
    "objetivo": [
-    140,
-    78,
-    37
+    164,
+    221,
+    181
    ]
   },
   {
@@ -421,9 +421,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente estándar sin incrustar (Helvetica-Bold): métricas y glifos propios.",
    "objetivo": [
-    152,
-    91,
-    22
+    153,
+    42,
+    52
    ]
   },
   {
@@ -431,9 +431,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).",
    "objetivo": [
-    79,
-    216,
-    42
+    94,
+    29,
+    213
    ]
   },
   {
@@ -441,9 +441,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).",
    "objetivo": [
-    164,
-    230,
-    212
+    22,
+    199,
+    83
    ]
   },
   {
@@ -451,9 +451,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Texto en modo de recorte (7 Tr) con una fuente embebida.",
    "objetivo": [
-    135,
-    65,
-    214
+    136,
+    78,
+    206
    ]
   },
   {
@@ -461,9 +461,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "capas",
    "desc": "Contenido opcional (OCG) con una capa marcada OFF.",
    "objetivo": [
-    183,
-    183,
-    52
+    71,
+    25,
+    183
    ]
   },
   {
@@ -471,9 +471,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "capas",
    "desc": "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).",
    "objetivo": [
-    42,
-    236,
-    77
+    223,
+    16,
+    29
    ]
   },
   {
@@ -481,9 +481,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Imagen en línea BI/ID/EI.",
    "objetivo": [
-    96,
-    212,
-    60
+    89,
+    219,
+    81
    ]
   },
   {
@@ -491,9 +491,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Form XObject invocado con Do.",
    "objetivo": [
-    65,
-    201,
-    46
+    78,
+    104,
+    200
    ]
   },
   {
@@ -501,9 +501,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Anotación /Ink con apariencia (/AP), escalada a su /Rect, y otra oculta (/F 2).",
    "objetivo": [
-    71,
-    239,
-    220
+    227,
+    206,
+    42
    ]
   },
   {
@@ -511,9 +511,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Texto (TrueType embebida) rellenado con un patrón de teselado.",
    "objetivo": [
-    112,
-    29,
-    169
+    178,
+    44,
+    115
    ]
   },
   {
@@ -521,9 +521,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Patrón de teselado (PatternType 1).",
    "objetivo": [
-    166,
-    233,
-    86
+    63,
+    62,
+    215
    ]
   },
   {
@@ -531,9 +531,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Página con /CropBox menor que la /MediaBox y descentrada.",
    "objetivo": [
-    232,
-    182,
-    139
+    39,
+    147,
+    231
    ]
   },
   {
@@ -541,9 +541,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Operadores desconocidos dentro de BX/EX (se ignoran).",
    "objetivo": [
-    231,
-    30,
-    146
+    39,
+    149,
+    18
    ]
   },
   {
@@ -551,9 +551,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "PDF cifrado con RC4 de 128 bits (/V 2 /R 3, contraseña de usuario vacía).",
    "objetivo": [
-    175,
-    226,
-    55
+    237,
+    120,
+    87
    ]
   },
   {
@@ -561,9 +561,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "PDF cifrado con AES-128 (/V 4 /R 4, /AESV2, contraseña de usuario vacía).",
    "objetivo": [
-    137,
-    63,
-    198
+    191,
+    178,
+    46
    ]
   }
  ],
@@ -696,7 +696,7 @@ window.ARENA_CONFORMIDAD = {
   },
   {
    "id": "pdfinitivo",
-   "nombre": "PDFinitivo 0.1.4",
+   "nombre": "PDFinitivo 0.1.5",
    "nota": "motor propio en Rust",
    "autor": "WinixRunFun",
    "emoji": null
@@ -9821,95 +9821,95 @@ window.ARENA_CONFORMIDAD = {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     83,
-     25,
-     146
+     127,
+     177,
+     240
     ]
    },
    "union_inglete": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     210,
-     30,
-     173
+     157,
+     173,
+     52
     ]
    },
    "filtro_asciihex": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     38,
-     89,
-     33
+     136,
+     154,
+     26
     ]
    },
    "filtro_ascii85": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     230,
-     167,
-     34
+     70,
+     185,
+     88
     ]
    },
    "filtro_rle": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     99,
-     32,
-     166
+     230,
+     186,
+     51
     ]
    },
    "filtro_lzw": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     68,
-     32,
-     147
+     191,
+     203,
+     50
     ]
    },
    "filtro_flate_pred": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     35,
-     235,
-     186
+     88,
+     70,
+     88
     ]
    },
    "filtro_ccitt": {
     "clase": "bien",
     "dif": 0.2,
     "medio": [
-     147,
-     74,
-     62
+     71,
+     152,
+     72
     ]
    },
    "filtro_dct": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     60,
-     60,
-     60
+     180,
+     180,
+     180
     ]
    },
    "ccitt_g3": {
     "clase": "bien",
     "dif": 0.2,
     "medio": [
-     147,
-     74,
-     62
+     71,
+     152,
+     72
     ]
    },
    "jpeg_progresivo": {
     "clase": "mal",
-    "dif": 70.0,
+    "dif": 64.0,
     "medio": [
      128,
      128,
@@ -9920,14 +9920,14 @@ window.ARENA_CONFORMIDAD = {
     "clase": "bien",
     "dif": 0.7,
     "medio": [
-     153,
-     158,
-     209
+     201,
+     140,
+     176
     ]
    },
    "jpeg_cmyk": {
     "clase": "mal",
-    "dif": 67.9,
+    "dif": 59.0,
     "medio": [
      0,
      0,
@@ -9938,369 +9938,369 @@ window.ARENA_CONFORMIDAD = {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     34,
-     206,
-     105
+     207,
+     38,
+     152
     ]
    },
    "color_devicen": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     201,
-     31,
-     168
+     185,
+     126,
+     216
     ]
    },
    "color_indexed": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     233,
-     66,
-     198
+     187,
+     217,
+     183
     ]
    },
    "color_lab": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     196,
-     196,
-     196
+     190,
+     190,
+     190
     ]
    },
    "sombra_axial": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     79,
-     182,
-     81
+     219,
+     78,
+     19
     ]
    },
    "sombra_radial": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     222,
-     64,
-     133
+     154,
+     58,
+     74
     ]
    },
    "patron_sombreado": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     136,
-     172,
-     43
+     64,
+     170,
+     206
     ]
    },
    "fondo_patron": {
     "clase": "mal",
-    "dif": 154.3,
+    "dif": 99.3,
     "medio": [
-     229,
-     57,
-     25
+     79,
+     130,
+     39
     ]
    },
    "sombra_type1": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     215,
-     73,
-     230
+     114,
+     45,
+     33
     ]
    },
    "sombra_type4": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     109,
-     16,
-     73
+     236,
+     174,
+     97
     ]
    },
    "sombra_type5": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     141,
-     229,
-     70
+     203,
+     86,
+     34
     ]
    },
    "sombra_type6": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     71,
-     31,
-     186
+     216,
+     95,
+     25
     ]
    },
    "sombra_type7": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     185,
-     209,
-     221
+     181,
+     55,
+     217
     ]
    },
    "trans_alpha": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     233,
-     111,
-     108
+     81,
+     49,
+     40
     ]
    },
    "trans_multiply": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     32,
-     8,
-     142
+     29,
+     81,
+     118
     ]
    },
    "trans_grupo": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     224,
-     98,
-     148
+     173,
+     43,
+     149
     ]
    },
    "trans_softmask": {
     "clase": "bien",
-    "dif": 0.0,
+    "dif": 0.3,
     "medio": [
-     169,
-     93,
-     191
+     85,
+     44,
+     140
     ]
    },
    "imagen_smask": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     166,
-     218,
-     157
+     84,
+     206,
+     148
     ]
    },
    "imagen_mask_color": {
     "clase": "mal",
-    "dif": 36.3,
+    "dif": 38.5,
     "medio": [
-     106,
-     199,
-     124
+     124,
+     37,
+     167
     ]
    },
    "grupo_knockout": {
     "clase": "mal",
-    "dif": 30.7,
+    "dif": 32.3,
     "medio": [
-     63,
-     122,
-     114
+     147,
+     77,
+     179
     ]
    },
    "grupo_no_aislado": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     54,
-     50,
-     116
+     6,
+     87,
+     74
     ]
    },
    "smask_bc": {
     "clase": "bien",
-    "dif": 0.3,
+    "dif": 0.2,
     "medio": [
-     202,
-     58,
-     128
+     161,
+     182,
+     58
     ]
    },
    "smask_tr": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     42,
-     60,
-     132
+     57,
+     186,
+     146
     ]
    },
    "fuente_type3": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     125,
      183,
-     29
+     48,
+     60
     ]
    },
    "fuente_truetype": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     33,
-     180,
-     143
+     100,
+     37,
+     29
     ]
    },
    "fuente_type0": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     204,
-     73,
-     56
+     51,
+     119,
+     26
     ]
    },
    "fuente_cff": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     151,
-     187,
-     51
+     33,
+     224,
+     152
     ]
    },
    "fuente_type1": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     140,
-     78,
-     37
+     164,
+     221,
+     181
     ]
    },
    "fuente_estandar": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     152,
-     91,
-     22
+     153,
+     42,
+     52
     ]
    },
    "type0_cmap": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     79,
-     216,
-     42
+     94,
+     29,
+     213
     ]
    },
    "identity_v": {
     "clase": "mal",
-    "dif": 91.3,
+    "dif": 108.0,
     "medio": [
-     232,
-     136,
-     100
+     226,
+     91,
+     71
     ]
    },
    "texto_recorte": {
     "clase": "bien",
-    "dif": 0.2,
+    "dif": 0.0,
     "medio": [
-     135,
-     65,
-     214
+     136,
+     78,
+     206
     ]
    },
    "capa_oculta": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     183,
-     183,
-     52
+     71,
+     25,
+     183
     ]
    },
    "ocmd": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     42,
-     236,
-     77
+     223,
+     16,
+     29
     ]
    },
    "imagen_inline": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     96,
-     212,
-     60
+     89,
+     219,
+     81
     ]
    },
    "form_xobject": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     65,
-     201,
-     46
+     78,
+     104,
+     200
     ]
    },
    "anotacion_ap": {
     "clase": "mal",
-    "dif": 84.0,
+    "dif": 79.7,
     "medio": [
-     124,
-     87,
-     173
+     16,
+     221,
+     55
     ]
    },
    "texto_patron": {
     "clase": "bien",
     "dif": 0.3,
     "medio": [
-     112,
-     29,
-     170
+     178,
+     45,
+     115
     ]
    },
    "patron_teselado": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     166,
-     233,
-     86
+     63,
+     62,
+     215
     ]
    },
    "cropbox": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     232,
-     182,
-     139
+     39,
+     147,
+     231
     ]
    },
    "bx_ex": {
     "clase": "bien",
     "dif": 0.0,
     "medio": [
-     231,
-     30,
-     146
+     39,
+     149,
+     18
     ]
    },
    "cifrado_rc4": {

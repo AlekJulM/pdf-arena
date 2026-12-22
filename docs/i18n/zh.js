@@ -405,7 +405,7 @@
     },
 
     notasEst: {
-      tinta: '自 v0.3.1 起用上了自研引擎：在 clip_hondo（每一层嵌套裁剪都存一整页的蒙版）和 guion_q（每个“q”都无上限地复制虚线数组；它的选择器把这种图案交给自研引擎而不是 MuPDF）上会耗尽内存。其余都扛得住，模糊测试 150/150 全过。',
+      tinta: '自 v0.3.1 起用上了自研引擎：在 clip_hondo（每一层嵌套裁剪都存一整页的蒙版）和 guion_q（每个“q”都无上限地复制虚线数组；它的选择器把这种图案交给自研引擎而不是 MuPDF）上会耗尽内存。其余都扛得住，模糊测试 150/150 全过。在 motas_colores 上卡死：一百万个颜色交替的点（圆头的零长度描边）。',
       asscii: '测试结果：扛住 14 个用例（洋葱报 “clip/group nesting limit”）。分配器上限 512 MiB。审查时记录在案：pages.c 会改写 MuPDF 的内部结构（fwd_page_map、map_page_count）来遍历超过 8192 页的页面树，在 1.28.7 下没问题，换个版本就危险了。',
       pdfjs: '测试结果：遇到解压炸弹（bomba_flate）、20 万个嵌套裁剪（clip_hondo），4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q），以及 30 万个流的 /Contents（contenidos_miles）时卡死。',
       poppler: '测试结果：4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）把内存吃光：每个 q 都把整个图形状态（虚线也算在内）复制一遍，嵌套还没有上限。',
@@ -419,7 +419,7 @@
       quijote: '测试结果：扛住全部 24 个结构类用例。在 UBSan 下，fuzzing 揭出解析数字时的 UB：xref_tabla 把 -1 转成 unsigned long long（fichero.c:665），leer_objeto 把 1e12 转成 int（objetos.c:280）。',
       churro: '测试结果：遇到页面树成环（arbol_ciclo）和指向自身对象的 /Length（longitud_propia）时卡死。以前用 SIGTERM 掐掉它时，pcntl_fork 出来的进程还活着；现在适配器一结束，竞技场就把整个进程组一锅端。',
       anacleto: '测试结果：遇到一个合法但巨大、向前条件跳转超过 1 MB 的 Type 4 函数时崩溃（SIGBUS；ASan：执行 JIT 代码时在 jit.c:5742 报 BUS），因为它的 ARM64 JIT（ar_parchear）不检查跳转范围（定向用例 funcion_enorme）；在 UBSan 下，fuzzing 揭出修复交叉引用表时的 UB（把 1e308 转成 unsigned long，pdf.c:2087）。审查时记录在案：内存耗尽时有一处轻微的堆溢出（dispositivo.c:1557）。只应该用它打开竞技场的 PDF。',
-      pdfinitivo: '测试结果：v0.1.4（PR #28）扛住 24 个用例中的 23 个和 fuzzing（150/150）；在 ccitt_gigante 上爆内存：给 CCITTFax 图像缺失的行补白时，它按 /Columns/8 × /Height 字节分配，每个维度都限制在 2^24，乘积却没限制（2^45 字节；imagen.rs）。遇到扫描时用了未定义 Huffman 表的 JPEG 会 panic（jpeg.rs，jpeg_sin_huffman）：干净退出。面对恶意 PDF 只会 panic（索引、assert!）和内存增长，不会损坏内存。审查时记录在案：在 macOS 上用 mmap(MAP_FIXED) 重新映射已读完的文件却不检查结果；某个线程 panic 时，流式解释器可能一直干等；带很多 SOS 标记的 JPEG 每遇到一个就把整张图解码一遍（慢）。',
+      pdfinitivo: '测试结果：v0.1.4（PR #28）扛住 24 个用例中的 23 个和 fuzzing（150/150）；在 ccitt_gigante 上爆内存：给 CCITTFax 图像缺失的行补白时，它按 /Columns/8 × /Height 字节分配，每个维度都限制在 2^24，乘积却没限制（2^45 字节；imagen.rs）。遇到扫描时用了未定义 Huffman 表的 JPEG 会 panic（jpeg.rs，jpeg_sin_huffman）：干净退出。面对恶意 PDF 只会 panic（索引、assert!）和内存增长，不会损坏内存。审查时记录在案：在 macOS 上用 mmap(MAP_FIXED) 重新映射已读完的文件却不检查结果；某个线程 panic 时，流式解释器可能一直干等；带很多 SOS 标记的 JPEG 每遇到一个就把整张图解码一遍（慢）。v0.1.5（PR #48）扛住了 ccitt_gigante 和 jpeg_sin_huffman，却在专门针对它的 motas_colores 上内存耗尽：它把连续的零长度描边攒成批，每换一次颜色就预留约 64 KB（一百万个交替变色的点要 8 GB）。审查中记录、语料里还没有用例的：juntar_guiones 的代价是平方级，平铺图案最多嵌套 192 层（爆栈或指数级代价），损坏流的处理也是平方级。',
       onlyoffice: '测试结果：遇到 5 万层的页面树（arbol_hondo）被 SIGSEGV 干掉，遇到 20 万个不闭合的嵌套裁剪（clip_hondo）卡死，遇到 4 万个没有 Q 的 q 加上 10 万个数字的虚线模式（guion_q）爆内存：每个 q 都把整个图形状态（虚线也算在内）复制一遍。',
       galgo: '测试结果：扛住全部 24 个用例。面对恶意 PDF 只会 panic、abort 和无上限的内存增长（Deflate 区域、Trozos；documento.rs:628 的预测器溢出），不会损坏内存。',
       centollo: '测试结果：v1.0.0（自研引擎，不再用 hayro 和 vello）扛住全部 26 个用例和 fuzzing（150/150）；修好了 v0.2.0 的两处：ancho_gigante 曾爆内存（现在边长上限为 262,144），ccitt_gigante 曾 abort（SIGABRT）（现在 /Columns 必须等于 /Width）。遇到恶意 PDF 只会 panic；处处有上限（try_reserve），没有无限制的迭代，只有三处 unsafe（APFS 克隆的 mmap、Linux 的 pread64、scan-inflate 里的 SIMD/FFI）。',
