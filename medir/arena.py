@@ -639,14 +639,17 @@ MONSTRUOS = {
     'gigapixel': 'Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), '
                  '6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, '
                  'no basta con estirar la imagen. Dentro de la imagen hay una zona de ajedrez de un píxel, que reducida '
-                 'promediando sale lisa; la respuesta calculada (reducción con filtro de caja) cuenta para la Fidelidad.',
+                 'promediando sale lisa; la respuesta calculada (reducción con filtro de caja) cuenta para la Fidelidad. '
+                 'Las filas llevan predictor PNG, cada una con uno de sus cinco filtros, como las de cualquier '
+                 'exportador.',
     'abismo': 'Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en '
               'quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón '
               'de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la '
               'precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas '
               '(`v`, `y`) y las tres primeras capas van con guiones. Los rótulos van en Noto Sans, incrustada en el '
               'PDF, y encima hay un cuadro testigo de texto: un glifo grande que solo tiene esa fuente y celdas de '
-              'letra de 1,6 px cuyo tono exacto sale del área de sus glifos.',
+              'letra de 1,6 px cuyo tono exacto sale del área de sus glifos. '
+              'Y el plano entero va girado unos grados: no hay ni una línea horizontal ni vertical a la que agarrarse.',
     'malla': '36 millones de triángulos en dos sombreados de malla de Gouraud plegados sobre sí mismos; uno sirve '
              'además de máscara de luminancia del otro.',
     'infinito': '1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, '
@@ -658,19 +661,25 @@ MONSTRUOS = {
     'babel': 'Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el '
              'universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos '
              'patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. '
-             'El patrón llena un cuadro con un agujero, y encima hay piezas lisas.',
+             'El patrón llena un cuadro con un agujero, y encima hay piezas lisas. '
+             'Cada celda lleva una torre de cajas, un disco y un triángulo.',
     'oraculo': 'Un conjunto de Mandelbrot que calcula el propio PDF: una función PostScript sin bucles, con 10.000 '
                'iteraciones desenrolladas (más de 410.000 operadores), que se evalúa en cada píxel y otra vez con '
-               'cada zoom.',
+               'cada zoom. '
+               'No es el de los libros: en cada ronda la fórmula lleva otro coeficiente y un valor absoluto metido por '
+               'medio, así que un atajo hecho para z² + c no sirve de nada.',
     'firmamento': 'El oráculo encuadrado en su cardioide, con una retícula de trampas diminutas que solo se activan '
                   'pasadas 400 iteraciones: la órbita que cae en una sale de color. Dentro del negro aparece un cielo '
                   'de estrellas de uno o dos píxeles. Quien rellene un bloque porque todo su borde llega al tope de '
-                  'iteraciones, en vez de calcular cada píxel, se queda sin estrellas.',
+                  'iteraciones, en vez de calcular cada píxel, se queda sin estrellas. '
+                  'La fórmula tampoco es la del Mandelbrot: cambia en cada ronda, como la del oráculo.',
     'enigma': 'Cada píxel cifra sus coordenadas con 100.000 rondas de una red de Feistel, con una clave distinta en '
               'cada ronda: (x, y) → (y, (x + y² + k) mod 4093). Solo enteros por debajo de 2^24, así que la respuesta es '
               'exacta incluso en float32. No hay ciclos que detectar, ni bloques repetidos que enrollar, ni parecido '
               'entre vecinos que interpolar: el dibujo es ruido, y hay que calcularlo entero. Un solo error en una '
-              'ronda y el píxel sale de otro color.',
+              'ronda y el píxel sale de otro color. '
+              'La segunda mitad de las rondas cambia de idioma: suma o `xor`, y se queda con doce bits, a ratos con '
+              '`mod` y a ratos con `and`.',
     'guiones': '999 líneas discontinuas con guiones de una millonésima de punto: 10^13 guiones. La proporción de '
                'guion y hueco cambia de una línea a otra y forma un dibujo; quien pinte la línea continua lo pierde. '
                'En una esquina, encima de todo, unos guiones grandes, de 1 a 5 px, tienen que salir en su sitio: pintar solo '
@@ -680,15 +689,20 @@ MONSTRUOS = {
               'En dos esquinas hay dos cuadros testigo de tiras de un píxel: uno de tiras que se tocan, que tiene que salir '
               'macizo, y otro con una columna sí y otra no. Quien estime la cobertura sin mirar dónde caen las agujas no '
               'los saca. En una tercera esquina, un cuadro de agujas como las del ovillo que se solapan un poco: tiene '
-              'que salir macizo, y el modelo de cobertura al azar lo deja claro.',
-    'cebolla': '100.000 recortes circulares seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de '
+              'que salir macizo, y el modelo de cobertura al azar lo deja claro. '
+              'Y una de cada ocho agujas está escrita seis veces, como las líneas repetidas de tantos planos: pintar lo '
+              'mismo dos veces es pintarlo una, y quien suma áreas se pasa de oscuro.',
+    'cebolla': '100.000 recortes seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de '
                'todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo '
                'que queda. Quien guarde una máscara por recorte necesita terabytes; quien los vuelva a intersecar todos '
-               'para cada relleno, 10^10 pruebas.',
+               'para cada relleno, 10^10 pruebas. '
+               'La mitad de las vueltas son círculos; la otra mitad, estrellas de ocho puntas que van girando.',
     'helipuerto': 'Nacido de un plano real de un helipuerto exportado con AutoCAD: las zonas rellenas se dibujan como '
                   '22 millones de puntos sueltos, cada uno un trazo de longitud cero (`x y m x y l S`) con remate '
                   'redondo, que según la especificación pinta un disco. Quien no dibuje el trazo de longitud cero deja '
-                  'la página en blanco; lo demás es rasterizar millones de puntos diminutos sin morir en el intento.',
+                  'la página en blanco; lo demás es rasterizar millones de puntos diminutos sin morir en el intento. '
+                  'Y para que no baste con saberse ese truco, en algunas filas los puntos son segmentos de 0,006 px, y '
+                  'en otras, cuadraditos rellenos.',
 }
 
 SESION_TEXTO = {
@@ -942,21 +956,47 @@ def testigo_abismo(img, semilla=None):
     esc = N / ABISMO_LADO_PT
     m = ABISMO_LADO_PT * 0.03
     lado = round(ABISMO_LADO_PT - 2 * m, 4)
-    k, f = g.abismo_params(semilla)['guiones'][0]
-    p0, per = m * esc, lado / k * esc
-    wd, wh = per * f * 0.3, per * (1 - f) * 0.3
+    prm = g.abismo_params(semilla)
+    k, f = prm['guiones'][0]
     tramos = []
-    for borde in (p0, p0 + lado * esc):
-        for eje in (0, 1):
-            mejor = None
-            for r in range(int(np.floor(borde)) - 2, int(np.floor(borde)) + 2):
-                perfil = lum[r] if eje == 0 else lum[:, r]
-                media = lambda c, w: perfil[int(np.ceil(c - w)):int(np.floor(c + w)) + 1].mean()
-                cs = np.array([min(media(p0 + (j - 0.5) * per, wh), media(p0 + (j + 0.5) * per, wh))
-                               - media(p0 + j * per, wd) for j in range(1, k)])
-                if mejor is None or np.median(cs) > np.median(mejor):
-                    mejor = cs
-            tramos.extend(mejor)
+    if prm.get('giro'):
+        # Con el plano girado, se lee la imagen a lo largo de cada lado, ya girado, en líneas paralelas a media distancia
+        # de un píxel, en vez de por filas o columnas.
+        a, b, c, d, e, h = g.abismo_matriz(prm)
+        px = np.hypot(a, b) * esc             # píxeles por punto del plano
+        per = lado / k
+        u = np.arange(0, lado, 0.25 / px)     # a lo largo del lado, cuatro muestras por píxel
+        fase = np.abs((u / per + 0.5) % 1 - 0.5)
+        cual = np.floor(u / per + 0.5).astype(int)
+        guion, hueco = fase < f * 0.3, fase > 0.5 - (1 - f) * 0.3
+        for borde in (m, m + lado):
+            for eje in (0, 1):
+                mejor = None
+                for r in np.arange(-1.5, 1.6, 0.5) / px:
+                    x, y = (m + u, borde + r) if eje == 0 else (borde + r, m + u)
+                    col = np.clip(((a * x + c * y + e) * esc).astype(int), 0, N - 1)
+                    fil = np.clip((N - (b * x + d * y + h) * esc).astype(int), 0, N - 1)
+                    v = lum[fil, col]
+                    antes = u / per < cual    # la mitad del hueco que queda antes del guion j, o la de después
+                    cs = np.array([min(v[hueco & (cual == j) & antes].mean(), v[hueco & (cual == j) & ~antes].mean())
+                                   - v[guion & (cual == j)].mean() for j in range(1, k)])
+                    if mejor is None or np.median(cs) > np.median(mejor):
+                        mejor = cs
+                tramos.extend(mejor)
+    else:
+        p0, per = m * esc, lado / k * esc
+        wd, wh = per * f * 0.3, per * (1 - f) * 0.3
+        for borde in (p0, p0 + lado * esc):
+            for eje in (0, 1):
+                mejor = None
+                for r in range(int(np.floor(borde)) - 2, int(np.floor(borde)) + 2):
+                    perfil = lum[r] if eje == 0 else lum[:, r]
+                    media = lambda c, w: perfil[int(np.ceil(c - w)):int(np.floor(c + w)) + 1].mean()
+                    cs = np.array([min(media(p0 + (j - 0.5) * per, wh), media(p0 + (j + 0.5) * per, wh))
+                                   - media(p0 + j * per, wd) for j in range(1, k)])
+                    if mejor is None or np.median(cs) > np.median(mejor):
+                        mejor = cs
+                tramos.extend(mejor)
     bien = int((np.array(tramos) > 25).sum())
     if bien < 0.8 * len(tramos):
         return (f'La manzana más grande no sale con sus guiones en su sitio (bien en {bien} de {len(tramos)} tramos): '
@@ -1040,7 +1080,7 @@ def testigo_ovillo(img, semilla=None):
     """Los dos cuadros testigo del ovillo (generar.ovillo_params), de tiras de un píxel alineadas con los píxeles: el
     macizo, tiras que se tocan, sale macizo con cualquier rasterizador, y el rayado, una columna sí y otra no, con la
     mitad de cobertura o más (pintar todo píxel tocado es legítimo). Lo pierde quien estima la cobertura sin mirar
-    dónde caen las agujas (el modelo de la referencia, 1 - exp(-área): 0,63 y 0,32) o quien solo dibuja lo que parece
+    dónde caen las agujas (el modelo 1 - exp(-área): 0,63 y 0,32) o quien solo dibuja lo que parece
     una aguja del ovillo. Si el PDF lo lleva (generar.ovillo_con_agujas), un tercer cuadro de agujas finísimas, como
     las del ovillo, que se solapan un poco: el número de vueltas no baja de 1 y sale macizo con cualquier rasterizador;
     lo pierde quien aplica ese modelo a todo lo que parece una aguja (0,71) o rellena mal las agujas."""
@@ -1163,6 +1203,7 @@ TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': te
 # (Poppler, 96); ahí mandan sus testigos.
 UMBRAL_REF = 16
 CON_UMBRAL_REF = {'babel', 'oraculo', 'firmamento', 'enigma', 'cebolla', 'helipuerto'}
+UMBRALES_REF = {'babel': 20}  # Ghostscript toma una muestra por píxel y ronda los 15-16,5, según la semilla
 
 
 def ruta_referencia(pdf, n, semilla):
@@ -1177,9 +1218,10 @@ def ruta_referencia(pdf, n, semilla):
 
 def con_referencia(clase, motivo, pdf, dif):
     """La clase y el motivo, con el N/A automático de los que se alejan de la respuesta calculada."""
-    if clase == 'ok' and pdf in CON_UMBRAL_REF and dif is not None and dif > UMBRAL_REF:
+    umbral = UMBRALES_REF.get(pdf, UMBRAL_REF)
+    if clase == 'ok' and pdf in CON_UMBRAL_REF and dif is not None and dif > umbral:
         return 'na', (f'Dibuja otra cosa: se aleja {dif:.1f} de media de la respuesta calculada (más de '
-                      f'{UMBRAL_REF})')
+                      f'{umbral})')
     return clase, motivo
 
 
@@ -1574,7 +1616,8 @@ def hoja(_args):
 def ronda(args):
     """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas, web y README.
     Con la misma semilla, los corpus de conformidad y de estabilidad (otros colores, otros tamaños: nadie puede
-    reconocerlos por su huella) y sus arneses, y la interactividad (el pergamino y el abismo de la ronda)."""
+    reconocerlos por su huella) y sus arneses, la interactividad (el pergamino y el abismo de la ronda) y los PDFs
+    reales."""
     subprocess.run([sys.executable, os.path.join(RAIZ, 'generar.py'), 'todos'], check=True)
     semilla = semilla_de('babel')
     lectores = [l for l in LECTORES if l not in SIN_MEDIR]
@@ -1587,6 +1630,9 @@ def ronda(args):
     subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'medir', '--lectores', *lectores],
                    check=True)
     subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'web'], check=True)
+    # los PDFs reales no dependen de la semilla, pero sí de la versión de cada lector
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'reales.py'), 'medir', '--lectores', *lectores], check=True)
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'reales.py'), 'web'], check=True)
     hoja(args)
     web(args)
     tabla_cmd(args)

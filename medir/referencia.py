@@ -56,6 +56,10 @@ def babel_medias(prm=None):
     tono = prm['tono']
     torre = sum(w * h for _, _, w, h in prm['torre']) / 1e4
     izq = sum(max(0, min(x + w, 50) - x) * h for x, _, w, h in prm['torre']) / 1e4
+    if prm.get('disco'):  # cada uno, entero en una mitad de la celda
+        (ax, ay), (bx, _), (_, ty) = prm['tejado']
+        for a, x in ((math.pi * prm['disco'][2] ** 2 / 1e4, prm['disco'][0]), ((bx - ax) * (ty - ay) / 2e4, (ax + bx) / 2)):
+            torre, izq = torre + a, izq + a * (x < 50)
     marco = 1 - 0.94 ** 2
     fa, fb = 0.5 - marco / 2 - izq, 0.5 - marco / 2 - (torre - izq)
     med = [None] * PISOS + [np.ones((2, 3))]
@@ -80,6 +84,12 @@ def babel(x, y, pixel, nivel, medias, prm=None, corte=60):
         torre = np.zeros(x.shape, bool)
         for x0, y0, w, h in prm['torre']:
             torre |= (u >= x0) & (u < x0 + w) & (v >= y0) & (v < y0 + h)
+        if prm.get('disco'):  # el disco y el triángulo de los gemelos, del color de la torre
+            cx, cy, r = prm['disco']
+            torre |= (u - cx) ** 2 + (v - cy) ** 2 < r * r
+            (ax, ay), (bx, _), (tx, ty) = prm['tejado']  # la base, horizontal, abajo
+            f = (v - ay) / (ty - ay)
+            torre |= (f >= 0) & (f < 1) & (u >= ax + (tx - ax) * f) & (u < bx + (tx - bx) * f)
         m, t = pend & marco, pend & torre & ~marco
         res[m] = babel_marco(nivel, prm['tono'])[var[m]]
         res[t] = babel_torre(nivel, prm['tono'])[var[t]]
@@ -155,15 +165,20 @@ def ref_oraculo(dominio=g.ORACULO_DOM, trampas=False, semilla=None):
         qy = inv[1, 0] * (px - e) + inv[1, 1] * (py - f)
         c = (qx + 1j * qy).ravel()
     z, idx, n = np.zeros_like(c), np.arange(c.size), np.zeros(c.size)
+    forma, k = prm.get('forma'), prm.get('coef')
     for i in range(ITERACIONES):
         vivos = z.real ** 2 + z.imag ** 2 < 4
         z, c, idx = z[vivos], c[vivos], idx[vivos]
-        z = z * z + c
+        if forma:  # generar.ORACULO_FORMAS
+            x, y = z.real, z.imag
+            q, p = x * x - y * y, k * x * (np.abs(y) if forma == 'perpendicular' else y)
+            z = (np.abs(q) if forma == 'celta' else q) + c.real + 1j * ((np.abs(p) if forma == 'barco' else p) + c.imag)
+        else:
+            z = z * z + c
         n[idx] += 1
         if trampas and i >= prm['desde']:
             # La trampa del firmamento (senos en grados, como en PostScript): zx = 100 y deja de iterar.
-            k = prm['k']
-            t = np.sin(np.radians(k * z.real)) * np.sin(np.radians(k * z.imag)) > prm['u']
+            t = np.sin(np.radians(prm['k'] * z.real)) * np.sin(np.radians(prm['k'] * z.imag)) > prm['u']
             z[t] = 100 + 1j * z.imag[t]
     q = np.sqrt(n) * prm['frec']
     im = np.stack([(np.sin(np.radians(q + d)) + 1) / 2 for d in prm['fases']], 1)
@@ -193,13 +208,20 @@ def enigma_filas(args):
     y = (1000 * (inv[1, 0] * u + inv[1, 1] * v) + 1000 * n) // (2 * n)
     x, y = x.astype(np.int32), y.astype(np.int32)
     P = prm['p']
-    for k, c in zip(prm['claves'], prm['coefs']):
+    tipos = prm.get('tipos') or [0] * rondas
+    for k, c, tipo in zip(prm['claves'], prm['coefs'], tipos):
         t = y * y if not c else y * c
-        t += x
         t += k
-        np.remainder(t, P, out=t)
+        if tipo in (3, 4):  # generar.ENIGMA_TIPOS
+            t ^= x
+        else:
+            t += x
+        if tipo:
+            t &= 4095
+        else:
+            np.remainder(t, P, out=t)
         x, y = y, t
-    m = P - 1
+    m = 4095 if prm.get('tipos') else P - 1
     vals = [x / m, y / m, 1 - x / m]
     return np.stack([vals[c] for c in prm['canales']], 1).reshape(b - a, n, 3)
 
@@ -214,64 +236,122 @@ def ref_enigma(rondas=g.ENIGMA_RONDAS, semilla=None):
 
 # ---------------------------------------------------------------- cebolla
 
-def ref_cebolla(vueltas=g.CEBOLLA_VUELTAS, semilla=None, S=None):
-    """Cada muestra toma el color del último recorte que la contiene. Dentro de una vuelta, el centro gira con
-    paso fijo, así que el primer círculo que la deja fuera sale de una fórmula: no hace falta probar los 2000.
-    Con `semilla`, la de esa ronda (generar.cebolla_params), con 12x12 muestras por píxel."""
+def _estrella_fuera(px, py, k, centro, R, rho, th0, giro, T):
+    """Cuánto queda cada punto fuera (> 0) o dentro (< 0) de la estrella del recorte k: la distancia a la recta del lado
+    que le toca. Al moverse o girar la estrella no cambia más que lo que se mueve el punto respecto a ella."""
+    b = math.pi / g.CEBOLLA_PUNTAS
+    th = th0 + 2 * math.pi * k / T
+    dx, dy = px - centro[0] - rho * math.cos(th), py - centro[1] - rho * math.sin(th)
+    d = np.hypot(dx, dy)
+    a = np.abs(np.mod(np.arctan2(dy, dx) - giro[0] - giro[1] * k / T + b, 2 * b) - b)  # hasta la punta más cercana
+    ax, bx, by = g.CEBOLLA_PUNTA * R, R * math.cos(b), R * math.sin(b)
+    return (by * (d * np.cos(a) - ax) + (ax - bx) * d * np.sin(a)) / math.hypot(by, ax - bx)
+
+
+def _estrella_muere(px, py, k0, k1, cortes, *forma):
+    """El primer recorte de [k0, k1) que deja fuera cada punto, o k1: a tramos cada vez más cortos, y solo se mira por
+    dentro un tramo si el punto anda cerca del borde."""
+    muere = np.full(px.size, k1)
+    vivos = np.arange(px.size)
+    if not cortes:
+        for k in range(k0, k1):
+            f = _estrella_fuera(px[vivos], py[vivos], k, *forma) >= 0
+            muere[vivos[f]] = k
+            vivos = vivos[~f]
+        return muere
+    centro, R, rho, _, giro, T = forma
+    paso = (k1 - k0) // cortes[0]
+    for a in range(k0, k1, paso):
+        if not vivos.size:
+            break
+        x, y = px[vivos], py[vivos]
+        f = _estrella_fuera(x, y, a + paso / 2, *forma)
+        margen = (rho * 2 * math.pi + abs(giro[1]) * (np.hypot(x - centro[0], y - centro[1]) + rho)) * paso / T / 2 + 1e-6
+        sal = np.where(f > margen, a, a + paso)
+        cerca = np.flatnonzero(np.abs(f) <= margen)
+        sal[cerca] = _estrella_muere(x[cerca], y[cerca], a, a + paso, cortes[1:], *forma)
+        f = sal < a + paso
+        muere[vivos[f]] = sal[f]
+        vivos = vivos[~f]
+    return muere
+
+
+def _cebolla_capa(args):
+    """Una de las SxS muestras de cada píxel, la (i, j)."""
+    i, j, S, vueltas, semilla, n = args
     prm = g.cebolla_params(semilla)
     ox, oy, r, rho, theta0 = g.cebolla_vueltas(vueltas, prm)
     colores = g.cebolla_colores(vueltas, prm=prm)
+    estrellas = g.cebolla_estrellas(semilla, vueltas)
     T = g.CEBOLLA_PASOS
     paso = 2 * np.pi / T
-    S = S or (4 if semilla is None else 12)
+    # la página mide 1000 pt: a 992 o 1008 px, un píxel no es un punto
+    px, py = np.meshgrid((np.arange(n) + (i + 0.5) / S) * 1000 / n, 1000 - (np.arange(n) + (j + 0.5) / S) * 1000 / n)
+    px, py = px.ravel(), py.ravel()
+    muere = np.full(px.size, vueltas * T)  # primer recorte que deja fuera la muestra
+    vivos = np.arange(px.size)
+    for t in range(vueltas):
+        if estrellas[t]:
+            k = _estrella_muere(px[vivos], py[vivos], 0, T, (10, 10), (ox[t], oy[t]), r[t], rho[t], theta0[t],
+                                estrellas[t], T)
+        else:
+            dx, dy = px[vivos] - ox[t], py[vivos] - oy[t]
+            s2 = dx * dx + dy * dy
+            s = np.sqrt(s2)
+            with np.errstate(divide='ignore', invalid='ignore'):
+                gamma = (s2 + rho[t] ** 2 - r[t] ** 2) / (2 * rho[t] * s)
+            gamma = np.where(s == 0, -np.inf, gamma)
+            # Dentro del círculo k si cos(ángulo del centro - ángulo de la muestra) >= gamma.
+            alfa = np.arccos(np.clip(gamma, -1, 1))
+            d0 = np.mod(theta0[t] - np.arctan2(dy, dx) + np.pi, 2 * np.pi) - np.pi
+            k = np.where(np.abs(d0) > alfa, 0, np.floor((alfa - d0) / paso) + 1)
+            k = np.where(gamma > 1, 0, k)
+            k = np.where(gamma <= -1, T, k)
+        fuera = k < T
+        muere[vivos[fuera]] = t * T + k[fuera].astype(int)
+        vivos = vivos[~fuera]
+    col = np.ones((px.size, 3))
+    dentro = muere > 0
+    col[dentro] = colores[muere[dentro] - 1]
+    return col
+
+
+def ref_cebolla(vueltas=g.CEBOLLA_VUELTAS, semilla=None, S=None):
+    """Cada muestra toma el color del último recorte que la contiene. Dentro de una vuelta de círculos, el centro gira
+    con paso fijo, así que el primer círculo que la deja fuera sale de una fórmula: no hace falta probar los 2000. En
+    las de estrellas (generar.cebolla_estrellas), a tramos: solo se prueban de uno en uno cerca del borde. Con
+    `semilla`, la de esa ronda (generar.cebolla_params), con 12x12 muestras por píxel (8x8 si lleva estrellas)."""
+    from multiprocessing import Pool
+    S = S or (4 if semilla is None else 8 if g.con_gemelos(semilla) else 12)
     total = np.zeros((N * N, 3))
-    for i in range(S):
-        for j in range(S):
-            # la página mide 1000 pt: a 992 o 1008 px, un píxel no es un punto
-            px, py = np.meshgrid((np.arange(N) + (i + 0.5) / S) * 1000 / N, 1000 - (np.arange(N) + (j + 0.5) / S) * 1000 / N)
-            px, py = px.ravel(), py.ravel()
-            muere = np.full(px.size, vueltas * T)  # primer recorte que deja fuera la muestra
-            vivos = np.arange(px.size)
-            for t in range(vueltas):
-                dx, dy = px[vivos] - ox[t], py[vivos] - oy[t]
-                s2 = dx * dx + dy * dy
-                s = np.sqrt(s2)
-                with np.errstate(divide='ignore', invalid='ignore'):
-                    gamma = (s2 + rho[t] ** 2 - r[t] ** 2) / (2 * rho[t] * s)
-                gamma = np.where(s == 0, -np.inf, gamma)
-                # Dentro del círculo k si cos(ángulo del centro - ángulo de la muestra) >= gamma.
-                alfa = np.arccos(np.clip(gamma, -1, 1))
-                d0 = np.mod(theta0[t] - np.arctan2(dy, dx) + np.pi, 2 * np.pi) - np.pi
-                k = np.where(np.abs(d0) > alfa, 0, np.floor((alfa - d0) / paso) + 1)
-                k = np.where(gamma > 1, 0, k)
-                k = np.where(gamma <= -1, T, k)
-                fuera = k < T
-                muere[vivos[fuera]] = t * T + k[fuera].astype(int)
-                vivos = vivos[~fuera]
-            col = np.ones((px.size, 3))
-            dentro = muere > 0
-            col[dentro] = colores[muere[dentro] - 1]
-            total += col
+    with Pool() as pool:
+        for c in pool.imap_unordered(_cebolla_capa, [(i, j, S, vueltas, semilla, N) for i in range(S) for j in range(S)]):
+            total += c
     return (total / S ** 2).reshape(N, N, 3)
 
 
 # ---------------------------------------------------------------- guiones
 
 def ref_guiones(semilla=None):
-    """Cada franja deja pasar el fondo en la proporción de sus huecos. Con `semilla`, los de esa ronda
-    (generar.guiones_params), con el testigo encima: los guiones visibles, columna a columna."""
+    """Cada franja deja pasar el fondo en la proporción de sus huecos; cada píxel, la media de 8x8 muestras (hasta el
+    22-12-2026 era solo la del centro, a 0,4 de esta, y salía ganando quien también muestreaba el centro). Con `semilla`, los de
+    esa ronda (generar.guiones_params), con el testigo encima: los guiones visibles, columna a columna."""
     prm = g.guiones_params(semilla)
-    x, y = centros(g.W_ABISMO)
     largo, n = g.W_ABISMO * 1.5, LINEAS // len(g.GUIONES_FAMILIAS)
     tinta = np.array([[g.guiones_tinta(i, n, f, None if semilla is None else prm) for i in range(n)]
                       for f in range(len(g.GUIONES_FAMILIAS))])
-    im = np.ones((N, N, 3))
-    for f, (ang, color) in enumerate(prm['familias']):
-        a = math.radians(ang)
-        w = -math.sin(a) * x + math.cos(a) * y
-        i = np.clip((w + largo / 2) * n / largo, 0, n - 1).astype(int)
-        d = tinta[f][i][..., None]
-        im = im * (1 - d) + d * rgb(color)
+    S = 8
+    im = np.zeros((N, N, 3))
+    for k in range(S * S):
+        x, y = centros(g.W_ABISMO, (k % S + 0.5) / S, (k // S + 0.5) / S)
+        m = np.ones((N, N, 3))
+        for f, (ang, color) in enumerate(prm['familias']):
+            a = math.radians(ang)
+            w = -math.sin(a) * x + math.cos(a) * y
+            i = np.clip((w + largo / 2) * n / largo, 0, n - 1).astype(int)
+            d = tinta[f][i][..., None]
+            m = m * (1 - d) + d * rgb(color)
+        im += m / S ** 2
     if prm['testigo']:
         im[guiones_testigo_zona(prm)] = 1
         for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm, N):
@@ -289,24 +369,81 @@ def guiones_testigo_zona(prm):
 
 # ---------------------------------------------------------------- ovillo
 
+def _lineas_agujas(args):
+    """Fracción cubierta de cada píxel en las líneas de muestreo de las filas [f0, f1): la suma y la suma de cuadrados
+    de L líneas por fila. En cada línea, la unión de los intervalos de todas las agujas, que es exacta a lo largo de
+    la línea: con todas en el mismo sentido, eso es la regla no nula. `v` (n, 3, 2), en píxeles."""
+    f0, f1, L, n, v, semilla = args
+    r = np.random.default_rng((semilla, f0))
+    y0, y1 = v[:, :, 1].min(1), v[:, :, 1].max(1)
+    s, s2 = np.zeros((f1 - f0, n)), np.zeros((f1 - f0, n))
+    bordes = np.arange(n + 1, dtype=float)
+    for f in range(f0, f1):
+        en = v[(y0 < f + 1) & (y1 > f)]
+        e0, e1 = en[:, :, 1].min(1), en[:, :, 1].max(1)
+        for k in range(L):
+            y = f + (k + r.random()) / L
+            q = en[(e0 < y) & (e1 > y)]
+            if not len(q):
+                continue
+            a, b = np.full(len(q), np.inf), np.full(len(q), -np.inf)
+            for i in range(3):
+                p0, p1 = q[:, i], q[:, (i + 1) % 3]
+                c = (p0[:, 1] > y) != (p1[:, 1] > y)
+                x = p0[c, 0] + (y - p0[c, 1]) * (p1[c, 0] - p0[c, 0]) / (p1[c, 1] - p0[c, 1])
+                a[c], b[c] = np.minimum(a[c], x), np.maximum(b[c], x)
+            o = np.argsort(a)
+            a, b = a[o], b[o]
+            tope = np.maximum.accumulate(b)
+            a[1:] = np.maximum(a[1:], tope[:-1])      # lo que ya cubren las de su izquierda no cuenta
+            b = np.maximum(a, tope)
+            cs = np.concatenate([[0.0], np.cumsum(b - a)])
+            j = np.searchsorted(a, bordes, 'right')   # cuánto hay cubierto a la izquierda de cada borde de píxel
+            i = np.maximum(j - 1, 0)
+            c = np.diff(np.where(j > 0, cs[i] + np.minimum(bordes, b[i]) - a[i], 0.0))
+            s[f - f0] += c
+            s2[f - f0] += c * c
+    return s, s2
+
+
+def cobertura_agujas(v, n, lineas=16, semilla=1):
+    """Cobertura exacta de cada píxel (n x n, la fila 0 arriba) por la unión de los triángulos `v` (en píxeles, con y
+    hacia arriba), sin ningún modelo de cómo se solapan. Con líneas horizontales y verticales: las casi paralelas a
+    una aguja la ven poco y mal, así que en cada píxel pesa más la dirección con menos varianza (suavizada en 9x9
+    píxeles, para que el peso no dependa del azar de ese píxel)."""
+    from multiprocessing import Pool
+
+    def suave(m):
+        c = np.cumsum(np.cumsum(np.pad(m, ((5, 4), (5, 4)), mode='edge'), 0), 1)
+        return (c[9:, 9:] - c[:-9, 9:] - c[9:, :-9] + c[:-9, :-9]) / 81
+    est = []
+    with Pool() as pool:
+        for w in (v, v[:, :, ::-1]):
+            res = pool.map(_lineas_agujas, [(f, min(f + 16, n), lineas, n, w[(w[:, :, 1].min(1) < f + 16)
+                                                                            & (w[:, :, 1].max(1) > f)], semilla)
+                                            for f in range(0, n, 16)], chunksize=1)
+            m = np.concatenate([a for a, _ in res]) / lineas
+            est.append((m, suave(np.maximum(np.concatenate([b for _, b in res]) / lineas - m * m, 0)) + 1e-9))
+    (h, vh), (t, vt) = est
+    t, vt = t.T, vt.T
+    return ((h * vt + t * vh) / (vh + vt))[::-1]
+
+
 def ref_ovillo(semilla=None):
-    """Cobertura esperada de cada píxel, 1 - exp(-área de agujas / área): las agujas se solapan al azar. Con
-    `semilla`, el ovillo de esa ronda (generar.ovillo_params), y en sus cuadros testigo la cobertura exacta: las
-    tiras van alineadas con los píxeles (el macizo, todo; el rayado, una columna sí y otra no), y el cuadro de agujas,
-    si lo lleva, todo (las agujas de los extremos se salen menos de 0,08 px, que no se cuentan)."""
+    """Cobertura exacta de cada píxel por la unión de las agujas (cobertura_agujas), que es lo que pinta un relleno con
+    la regla no nula cuando todas van en el mismo sentido. Con `semilla`, el ovillo de esa ronda
+    (generar.ovillo_params), y en sus cuadros testigo la cobertura exacta: las tiras van alineadas con los píxeles (el
+    macizo, todo; el rayado, una columna sí y otra no), y el cuadro de agujas, si lo lleva, todo (las agujas de los
+    extremos se salen menos de 0,08 px, que no se cuentan). Unos 2 minutos.
+
+    Hasta el 22-12-2026 era un modelo, 1 - exp(-área), que supone que las agujas se solapan al azar: se quedaba a 7,8
+    de la cobertura exacta (en el ovillo van casi ordenadas y se tapan menos), así que salía ganando quien copiaba ese
+    modelo y perdiendo quien rellenaba bien el path."""
     prm = g.ovillo_params(semilla)
     n = AGUJAS if semilla is None else g.ovillo_base(AGUJAS, prm, N)
-    v = g.ovillo_agujas(n, prm['mult'], prm['giro'])
-    a, b = (v[:, 0] + v[:, 2]) / 2, v[:, 1]
-    largo = np.hypot(*(b - a).T)
-    K = 2500  # muestras a lo largo de cada aguja
-    area = np.zeros(N * N)
-    for s in (np.arange(K) + 0.5) / K:
-        p = a + (b - a) * s
-        i = (p[:, 0] * N / g.W_ABISMO).astype(int)
-        j = N - 1 - (p[:, 1] * N / g.W_ABISMO).astype(int)
-        area += np.bincount(j * N + i, largo / K * g.OVILLO_ANCHO * (1 - s), N * N)
-    cob = (1 - np.exp(-area / (g.W_ABISMO / N) ** 2)).reshape(N, N)
+    n = g.ovillo_distintas(n, prm)[0]  # las repetidas no pintan nada nuevo
+    v = np.round(g.ovillo_agujas(n, prm['mult'], prm['giro']), 4)  # con los decimales del PDF
+    cob = cobertura_agujas(v * N / g.W_ABISMO, N)
     for k, esquina in enumerate(prm['testigos']):
         f = ovillo_testigo_zona(esquina)
         cob[f] = 1.0

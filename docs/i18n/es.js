@@ -23,6 +23,7 @@
     navRendimiento: 'Rendimiento',
     navDibujos: 'Lo que dibuja cada uno',
     navInteractividad: 'Interactividad',
+    navReales: 'PDFs reales',
     navEstabilidad: 'Estabilidad',
     navConformidad: 'Conformidad',
     navPruebas: 'Pruebas',
@@ -82,18 +83,20 @@
     ejeConf: 'Conformidad',
     ejeInter: 'Interactividad',
     ejeFid: 'Fidelidad',
+    ejeReal: 'Reales',
     ejeEstab: 'Estabilidad',
-    resumenIntro: n => `La arena mide <strong>${n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
+    resumenIntro: n => `La arena mide <strong>${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${tot}).`,
     resumenInter: '<a href="#interactividad"><strong>Interactividad</strong></a>: la razón de ser del proyecto, <em>scroll y zoom fluidos en PDFs grandes</em>. Mide la latencia al pasar páginas, saltar a otra zona, ampliar y abrir un documento gigante; los motores de 20 años no destacan aquí.',
     resumenFid: '<strong>Fidelidad</strong>: de los monstruos con respuesta calculable, cómo de cerca de esa respuesta dibuja cuando lo intenta —independiente del tiempo—. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.',
+    resumenReal: tot => `<a href="#reales"><strong>Reales</strong></a>: qué hace con PDFs que <em>no hemos escrito nosotros</em>. Cuenta cuántas de ${tot} páginas del corpus de pdf.js dibuja como los lectores maduros. Aquí se ve quién sabe abrir PDFs y quién solo sabe abrir los nuestros.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${tot} aguanta sin caerse, colgarse ni comerse la memoria.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${tot}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.`,
     resumenCifras: o => `En cifras: el que más, dibuja bien <strong>${o.maxRend}</strong> de ${o.RTOT} monstruos; el más fiel acierta un <strong>${o.maxFid}</strong>`
       + (o.I ? `; el más fluido saca un <strong>${o.maxInter}</strong> de interactividad` : '')
       + (o.C ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${o.CTOT} features` : '')
       + (o.E ? `; <strong>${o.estPlenos}</strong> aguantan los ${o.ETOT} casos hostiles` : '')
-      + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
+      + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
     radarExplica: ejes => `Cada contrincante es un polígono con un eje por dimensión (${ejes}), cada uno de centro a vértice del 0 al 100 % de su total. Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.`,
     radarAria: 'Radar de los ejes por lector',
     radarLeyendaTitulo: 'Pulsa para mostrar u ocultar en el gráfico',
@@ -106,7 +109,8 @@
     leyResumenNoMide: 'ese eje no lo mide',
     leyResumenFid: '<strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta sobre los monstruos que lo intenta (no cuántos, sino cómo de bien)',
     leyResumenInter: '<strong>Interactividad</strong>: nota de fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante (más es mejor)',
-    leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
+    leyResumenReal: '<strong>Reales</strong>: porcentaje de páginas de PDFs ajenos que dibuja como los lectores maduros',
+    leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
 
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `Cada prueba arranca el lector en un proceso nuevo, abre uno de los PDFs y dibuja una página con el lado mayor a ${lado} px.
@@ -176,6 +180,19 @@
     leyConfMal: 'color erróneo (casi siempre la deja en blanco: no la soporta)',
     leyConfNada: 'no dibuja nada',
     leyConfCae: 'se cuelga, se queda sin memoria o se cae · pasa el ratón por una celda para el detalle',
+
+    // PDFs reales
+    realTitulo: (n, tot) => `${n} de ${tot} páginas de PDFs reales, como las dibujan los lectores maduros`,
+    realJuez: 'juez',
+    realPaginas: 'Páginas',
+    realMal: 'Dibuja otra cosa',
+    realBlanco: 'En blanco',
+    realError: 'Error',
+    realCae: 'Se cae o se cuelga',
+    realIntro1: corpus => `Los monstruos, la conformidad y la estabilidad los hemos escrito nosotros, y un motor puede acabar sabiéndose nuestro examen de memoria. Aquí le damos los de otro: los <a href="${corpus}">PDFs de las pruebas de pdf.js</a>, casi todos de informes de fallos de gente que solo quería abrir una factura. Se dibuja la primera página, y se premia que salga lo que tiene que salir. La velocidad no cuenta.`,
+    realIntro2: (n, tot) => `La respuesta no se puede calcular, así que hacen de jueces cuatro lectores maduros: MuPDF, PDFium, Poppler y PDFKit. Solo se juzgan las páginas en las que coinciden al menos tres (${n} de ${tot}), y a cada juez, y a los motores hechos con su código, los juzgan los otros tres; por eso su total es menor. El suavizado y las letras corridas un píxel no cuentan como diferencia.`,
+    realFallosTitulo: 'Lo que se le atraganta a cada uno',
+    realFallosIntro: 'Cada nombre enlaza al PDF. Los jueces también se equivocan: si crees que en alguno tu lector lo dibuja bien y ellos no, abre una incidencia.',
 
     // Interactividad
     interCorto: 'Inter.',

@@ -6,6 +6,7 @@ const A = window.ARENA;
 const E = window.ARENA_ESTABILIDAD || null;
 const C = window.ARENA_CONFORMIDAD || null;
 const I = window.ARENA_INTERACTIVIDAD || null;
+const V = window.ARENA_REALES || null;
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -249,6 +250,12 @@ const fidBien = l => {
 };
 // Interactividad: nota 0..1 (media de scroll/salto/zoom/gigante), calculada por interactividad.py.
 const interBien = l => (I && I.resultados[l.id]) ? I.resultados[l.id].inter : null;
+// PDFs reales: qué parte de las páginas juzgadas dibuja como los lectores maduros (reales.py). A cada juez y a sus
+// derivados se les juzga con los otros tres, así que el total de cada uno puede ser menor.
+const realBien = l => {
+  const r = V && V.resultados[l.id];
+  return r && r.juzgadas ? { bien: r.cuenta.bien || 0, tot: r.juzgadas, media: (r.cuenta.bien || 0) / r.juzgadas } : null;
+};
 
 // Un color por lector, repartido por el círculo cromático.
 const colorLector = (i, n) => `hsl(${Math.round(i * 330 / Math.max(1, n))} 68% 55%)`;
@@ -260,6 +267,7 @@ const ejesRadar = () => [
   ...(C ? [{ key: 'conf', label: t('ejeConf') }] : []),
   ...(I ? [{ key: 'inter', label: t('ejeInter') }] : []),
   { key: 'fid', label: t('ejeFid') },
+  ...(V ? [{ key: 'real', label: t('ejeReal') }] : []),
   ...(E ? [{ key: 'estab', label: t('ejeEstab') }] : []),
 ];
 
@@ -310,16 +318,20 @@ function seccionResumen() {
   const celdaInter = iv => iv == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro media"><a href="#interactividad" title="${esc(t('interTitulo'))}">${pct(iv)}</a></td>`;
+  // Celda de PDFs reales: porcentaje de páginas dibujadas como los maduros.
+  const celdaReal = v => v == null
+    ? '<td class="centro lim">—</td>'
+    : `<td class="centro media"><a href="#reales" title="${esc(t('realTitulo', v.bien, v.tot))}">${pct(v.media)}</a></td>`;
   // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a 0..1.
-  const media = (r, e, c, fn, iv) => {
+  const media = (r, e, c, fn, iv, v) => {
     const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT,
-               fn == null ? null : fn.media, iv == null ? null : iv].filter(x => x != null);
+               fn == null ? null : fn.media, iv == null ? null : iv, v == null ? null : v.media].filter(x => x != null);
     return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null;
   };
   const filas = ls.map((l, indice) => {
     const r = l.emoji ? null : rendBien(l);
-    const e = estBien(l), c = confBien(l), fn = fidBien(l), iv = interBien(l);
-    const m = media(r, e, c, fn, iv);
+    const e = estBien(l), c = confBien(l), fn = fidBien(l), iv = interBien(l), v = realBien(l);
+    const m = media(r, e, c, fn, iv, v);
     const claves = {
       lector: l.nombre,
       media: m == null ? 2 : -m,
@@ -328,10 +340,11 @@ function seccionResumen() {
       conf: c == null ? 1 : -c,
       fid: fn == null ? 1 : -fn.media,
       inter: iv == null ? 1 : -iv,
+      real: v == null ? 1 : -v.media,
     };
     const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0,
-                   fid: fn ? fn.media : 0, inter: iv != null ? iv : 0 };
-    return { l, r, e, c, fn, iv, m, frac, claves, indice };
+                   fid: fn ? fn.media : 0, inter: iv != null ? iv : 0, real: v ? v.media : 0 };
+    return { l, r, e, c, fn, iv, v, m, frac, claves, indice };
   });
   const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const sm = t('sinMedir');
@@ -341,6 +354,7 @@ function seccionResumen() {
       ${f.l.emoji ? celdaEmoji(f.l, sm) : celdaEje(f.r, RTOT, '#rendimiento')}
       ${I ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaInter(f.iv)) : ''}
       ${f.l.emoji ? celdaEmoji(f.l, sm) : celdaFid(f.fn)}
+      ${V ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaReal(f.v)) : ''}
       ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
       ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
     </tr>`).join('');
@@ -362,6 +376,7 @@ function seccionResumen() {
         <li>${t('resumenRend', RTOT)}</li>
         ${I ? `<li>${t('resumenInter')}</li>` : ''}
         <li>${t('resumenFid')}</li>
+        ${V ? `<li>${t('resumenReal', V.juzgadas)}</li>` : ''}
         ${E ? `<li>${t('resumenEstab', ETOT)}</li>` : ''}
         ${C ? `<li>${t('resumenConf', CTOT)}</li>` : ''}
       </ul>
@@ -376,6 +391,7 @@ function seccionResumen() {
         rend: f => f.r == null ? -1 : f.r,
         inter: f => f.iv == null ? -1 : f.iv,
         fid: f => f.fn ? f.fn.media : -1,
+        real: f => f.v ? f.v.media : -1,
         estab: f => f.e == null ? -1 : f.e,
         conf: f => f.c == null ? -1 : f.c,
       };
@@ -387,6 +403,7 @@ function seccionResumen() {
         { id: 'rend', label: t('ejeRend') },
         ...(I ? [{ id: 'inter', label: t('ejeInter') }] : []),
         { id: 'fid', label: t('ejeFid') },
+        ...(V ? [{ id: 'real', label: t('ejeReal') }] : []),
         ...(E ? [{ id: 'estab', label: t('ejeEstab') }] : []),
         ...(C ? [{ id: 'conf', label: t('ejeConf') }] : []),
       ];
@@ -409,6 +426,7 @@ function seccionResumen() {
           ${cabeceraOrdenable(id, 'rend', t('ejeRend'), 'centro')}
           ${I ? cabeceraOrdenable(id, 'inter', t('ejeInter'), 'centro') : ''}
           ${cabeceraOrdenable(id, 'fid', t('ejeFid'), 'centro')}
+          ${V ? cabeceraOrdenable(id, 'real', t('ejeReal'), 'centro') : ''}
           ${E ? cabeceraOrdenable(id, 'est', t('ejeEstab'), 'centro') : ''}
           ${C ? cabeceraOrdenable(id, 'conf', t('ejeConf'), 'centro') : ''}
         </tr>
@@ -419,6 +437,7 @@ function seccionResumen() {
       <li><span class="bien" style="padding:0 .3em">N/M</span> ${t('leyResumenNM')} · <span class="lim">—</span> ${t('leyResumenNoMide')}</li>
       <li>${t('leyResumenFid')}</li>
       ${I ? `<li>${t('leyResumenInter')}</li>` : ''}
+      ${V ? `<li>${t('leyResumenReal')}</li>` : ''}
       <li>${t('leyResumenMedia', nEjes)}</li>
     </ul>`;
 }
@@ -798,6 +817,55 @@ function seccionConformidad() {
     </ul>`;
 }
 
+// ------------------------------------------------------------------ PDFs reales
+
+function seccionReales() {
+  const ls = visibles().filter(a => V.resultados[a.id]).map(a => V.lectores.find(l => l.id === a.id));
+  const ordenados = ls.slice().sort((a, b) => realBien(b).media - realBien(a).media || ordenTexto(a.nombre, b.nombre));
+  const num = n => `<td class="${n ? 'est-aviso' : 'centro lim'}">${n || '·'}</td>`;
+  const filas = ordenados.map(l => {
+    const r = V.resultados[l.id], c = r.cuenta, b = realBien(l);
+    return `<tr>
+      <td class="izq lector fija">${conAutor(l)}${V.jueces.includes(l.id) ? ` <span class="est-badge juez">${t('realJuez')}</span>` : ''}</td>
+      <td class="bien">${coma(100 * b.media, 1)} %</td>
+      <td class="centro">${b.bien}/${b.tot}</td>
+      ${num(c.mal)}${num(c.blanco)}${num(c.error)}${num((c.cierre || 0) + (c.cuelgue || 0))}
+    </tr>`;
+  }).join('');
+  const clases = { mal: 'realMal', blanco: 'realBlanco', error: 'realError', cierre: 'realCae', cuelgue: 'realCae' };
+  const fallos = ordenados.map(l => {
+    const f = V.resultados[l.id].fallos, grupos = {};
+    Object.keys(f).forEach(n => { (grupos[clases[f[n]]] = grupos[clases[f[n]]] || []).push(n); });
+    if (!Object.keys(grupos).length) return '';
+    return `<details class="real-fallos"><summary>${esc(l.nombre)} <span class="lim">${Object.keys(f).length}</span></summary>
+      ${Object.keys(grupos).map(g => `<p><strong>${t(g)}</strong> (${grupos[g].length}): ${grupos[g].map(n =>
+        `<a href="${esc(V.fichero + encodeURIComponent(n))}.pdf">${esc(n)}</a>`).join(', ')}</p>`).join('')}
+    </details>`;
+  }).join('');
+  return `
+    <h1>${t('navReales')}</h1>
+    <p class="meta">${esc(V.generado)} · ${esc(V.maquina)}</p>
+    <div class="entrada">
+      <p>${t('realIntro1', V.corpus)}</p>
+      <p>${t('realIntro2', V.juzgadas, V.total)}</p>
+    </div>
+    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
+      <thead><tr>
+        <th scope="col" class="izq fija">${t('lector')}</th>
+        <th scope="col">${t('ejeReal')}</th>
+        <th scope="col">${t('realPaginas')}</th>
+        <th scope="col">${t('realMal')}</th>
+        <th scope="col">${t('realBlanco')}</th>
+        <th scope="col">${t('realError')}</th>
+        <th scope="col">${t('realCae')}</th>
+      </tr></thead>
+      <tbody>${filas}</tbody>
+    </table></div>
+    <h2>${t('realFallosTitulo')}</h2>
+    <p class="meta">${t('realFallosIntro')}</p>
+    ${fallos}` : sinLectores()}`;
+}
+
 // ------------------------------------------------------------------ interactividad
 
 function celdaInteract(ms, nt, estado, dibujo) {
@@ -871,6 +939,7 @@ function pintarLateral() {
     <a href="#rendimiento">${t('navRendimiento')}</a>
     <a href="#dibujos">${t('navDibujos')}</a>
     ${I ? `<a href="#interactividad">${t('navInteractividad')}</a>` : ''}
+    ${V ? `<a href="#reales">${t('navReales')}</a>` : ''}
     ${E ? `<a href="#estabilidad">${t('navEstabilidad')}</a>` : ''}
     ${C ? `<a href="#conformidad">${t('navConformidad')}</a>` : ''}
     <span class="grupo">${t('navPruebas')}</span>
@@ -892,13 +961,14 @@ function seccionActual() {
   if (base === 'estabilidad' && E) return base;
   if (base === 'conformidad' && C) return base;
   if (base === 'interactividad' && I) return base;
+  if (base === 'reales' && V) return base;
   if (['resumen', 'rendimiento', 'dibujos', 'metodo'].includes(base)) return base;
   return A.pruebas.some(p => p.id === base) ? base : 'resumen';
 }
 
 const TITULOS = {
   dibujos: 'tituloDibujos', metodo: 'navMetodo', estabilidad: 'navEstabilidad', conformidad: 'navConformidad',
-  interactividad: 'navInteractividad', rendimiento: 'navRendimiento', resumen: 'navResumen',
+  interactividad: 'navInteractividad', reales: 'navReales', rendimiento: 'navRendimiento', resumen: 'navResumen',
 };
 
 function pintar(volverArriba = false) {
@@ -910,6 +980,7 @@ function pintar(volverArriba = false) {
     : sec === 'estabilidad' ? seccionEstabilidad()
     : sec === 'conformidad' ? seccionConformidad()
     : sec === 'interactividad' ? seccionInteractividad()
+    : sec === 'reales' ? seccionReales()
     : sec === 'rendimiento' ? seccionRendimiento()
     : p ? seccionPrueba(p) : seccionResumen());
   document.querySelectorAll('#secciones a').forEach(a => {

@@ -21,6 +21,7 @@
     navRendimiento: 'Prestazioni',
     navDibujos: 'Cosa disegna ciascuno',
     navInteractividad: 'Interattività',
+    navReales: 'PDF reali',
     navEstabilidad: 'Stabilità',
     navConformidad: 'Conformità',
     navPruebas: 'Prove',
@@ -80,18 +81,20 @@
     ejeConf: 'Conformità',
     ejeInter: 'Interattività',
     ejeFid: 'Fedeltà',
+    ejeReal: 'Reali',
     ejeEstab: 'Stabilità',
-    resumenIntro: n => `L'arena misura <strong>${n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} cose diverse</strong> di ogni lettore di PDF, e non sono affatto la stessa cosa: un motore può brillare in una e sfracellarsi in un'altra.`,
+    resumenIntro: n => `L'arena misura <strong>${n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} cose diverse</strong> di ogni lettore di PDF, e non sono affatto la stessa cosa: un motore può brillare in una e sfracellarsi in un'altra.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Prestazioni</strong></a>: velocità e resistenza contro i <em>mostri</em>, PDF validi giganteschi progettati per torturare il visualizzatore. Conta quante pagine disegna bene e in tempo (su ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interattività</strong></a>: il motivo stesso per cui esiste questo progetto, <em>scroll e zoom fluidi in PDF enormi</em>. Misura la latenza nel passare pagine, saltare altrove, ingrandire e aprire un documento gigante; i motori di 20 anni fa non brillano proprio qui.`,
     resumenFid: '<strong>Fedeltà</strong>: sui mostri con risposta calcolabile, quanto il disegno si avvicina quando ci prova (l\'orologio non conta). Premia chi <em>azzecca il disegno</em>, non chi sprinta; parecchi motori maturi approssimano questi mostri e prendono un voto basso.',
+    resumenReal: tot => `<a href="#reales"><strong>Reali</strong></a>: che cosa fa con i PDF che <em>non abbiamo scritto noi</em>. Conta quante pagine del corpus di pdf.js, su ${tot}, disegna come i lettori maturi. Qui si vede chi sa aprire i PDF e chi sa aprire solo i nostri.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Stabilità</strong></a>: cosa succede con PDF <em>ostili</em>, malformati apposta. Conta a quanti di ${tot} sopravvive senza schiantarsi, impiccarsi né divorarsi tutta la memoria.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformità</strong></a>: quante feature dell'ISO 32000 disegna davvero, con PDF minimi e validi (su ${tot}). È l'<em>ampiezza</em>, ciò che separa un motore di 20 anni da uno scritto in un weekend.`,
     resumenCifras: o => `In cifre: il campione disegna bene <strong>${o.maxRend}</strong> mostri su ${o.RTOT}; il più fedele azzecca un <strong>${o.maxFid}</strong>`
       + (o.I ? `; il più fluido prende un <strong>${o.maxInter}</strong> in interattività` : '')
       + (o.C ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lettore disegna' : 'lettori disegnano'} tutte le ${o.CTOT} feature` : '')
       + (o.E ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'sopravvive' : 'sopravvivono'} a tutti i ${o.ETOT} casi ostili` : '')
-      + `. Ordinato per la <strong>Media</strong> dei ${o.nEjes === 5 ? 'cinque' : o.nEjes === 4 ? 'quattro' : o.nEjes === 3 ? 'tre' : o.nEjes} assi; clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
+      + `. Ordinato per la <strong>Media</strong> dei ${o.nEjes === 6 ? 'sei' : o.nEjes === 5 ? 'cinque' : o.nEjes === 4 ? 'quattro' : o.nEjes === 3 ? 'tre' : o.nEjes} assi; clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
     radarExplica: ejes => `Ogni contendente è un poligono con un asse per dimensione (${ejes}), ciascuno che va da 0 al centro al 100 % del suo totale alla punta. Più grande è il poligono, migliore è il motore; la sua forma rivela i punti deboli. Clicca un nome nella legenda per nasconderlo, o filtra i lettori nella barra laterale.`,
     radarAria: 'Grafico radar degli assi per lettore',
     radarLeyendaTitulo: 'Clicca per mostrare o nascondere nel grafico',
@@ -104,7 +107,8 @@
     leyResumenNoMide: 'non misurato su quell\'asse',
     leyResumenFid: '<strong>Fedeltà</strong>: vicinanza alla risposta corretta, in percentuale, sui mostri che tenta (non quanti, ma quanto bene)',
     leyResumenInter: '<strong>Interattività</strong>: voto di fluidità nel passare pagine, saltare, ingrandire e aprire un documento gigante (più è meglio)',
-    leyResumenMedia: n => `<strong>Media</strong>: media dei ${n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} assi normalizzati a 0-100 %; indicativa, visto che ogni asse misura qualcosa di diverso`,
+    leyResumenReal: '<strong>Reali</strong>: percentuale di pagine di PDF altrui che disegna come i lettori maturi',
+    leyResumenMedia: n => `<strong>Media</strong>: media dei ${n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} assi normalizzati a 0-100 %; indicativa, visto che ogni asse misura qualcosa di diverso`,
 
     // Prestazioni
     rendIntro1: (lado, lim, gb) => `Ogni prova avvia il lettore in un processo nuovo, apre uno dei PDF e disegna una pagina con il lato più lungo a ${lado} px.
@@ -175,6 +179,19 @@
     leyConfNada: 'non disegna nulla',
     leyConfCae: 'si blocca, finisce la memoria o si schianta · passa il mouse su una cella per i dettagli',
 
+    // PDFs reales
+    realTitulo: (n, tot) => `${n} pagine di PDF reali su ${tot}, come le disegnano i lettori maturi`,
+    realJuez: 'giudice',
+    realPaginas: 'Pagine',
+    realMal: 'Disegna altro',
+    realBlanco: 'In bianco',
+    realError: 'Errore',
+    realCae: 'Crasha o si blocca',
+    realIntro1: corpus => `I mostri, la conformità e la stabilità li abbiamo scritti noi, e un motore può finire per sapere il nostro esame a memoria. Qui gli diamo quello di qualcun altro: i <a href="${corpus}">PDF di prova di pdf.js</a>, quasi tutti da segnalazioni di gente che voleva solo aprire una fattura. Si disegna la prima pagina, e si premia chi mostra quello che ci deve essere. La velocità non conta.`,
+    realIntro2: (n, tot) => `La risposta non si può calcolare, quindi fanno da giudici quattro lettori maturi: MuPDF, PDFium, Poppler e PDFKit. Si giudicano solo le pagine su cui almeno tre sono d'accordo (${n} su ${tot}), e ogni giudice, come i motori fatti con il suo codice, è giudicato dagli altri tre; per questo il loro totale è più basso. L'antialiasing e le lettere spostate di un pixel non contano come differenze.`,
+    realFallosTitulo: 'Che cosa va di traverso a ciascuno',
+    realFallosIntro: 'Ogni nome porta al PDF. Anche i giudici sbagliano: se pensi che il tuo lettore ne disegni bene uno e loro no, apri una issue.',
+
     // Interattività
     interCorto: 'Inter.',
     noDibujo: 'non ha disegnato',
@@ -213,18 +230,18 @@
 
     monstruos: {
       fractal: "11 livelli di Form XObject annidati: 48,8 milioni di rosoni, 29 miliardi di curve di Bézier e 12 milioni di gruppi di trasparenza, con blend mode, soft mask e uno shading la cui funzione PostScript è valutata pixel per pixel. Tartarughe fino in fondo. In un angolo, la foglia del frattale è disegnata una volta in grande su un quadrato bianco: deve venire nitida, come quella calcolata; chi salva ogni forma in una piccola texture e la ingrandisce la ottiene sfocata. L'intera pagina ha una risposta calcolata (ogni livello composto con le formule di fusione dello standard), che conta per la Fedeltà.",
-      gigapixel: "Un'immagine RGB di 46.341 × 46.341 px: più di 2^31 pixel (manda in overflow i contatori a 32 bit), 6 GB non compressi. Arriva con un margine e pezzi lisci sopra: devi davvero leggere il contenuto della pagina, limitarsi a stirare l'immagine non basta. Dentro l'immagine c'è una zona a scacchiera di un pixel che, ridotta facendo la media, viene uniforme; la risposta calcolata (riduzione con filtro a scatola) conta per la Fedeltà.",
-      abismo: "Una pagina di 381 km × 381 km (`/UserUnit 75000`, il massimo che la specifica consente). Una mappa cittadina a quadtree con dettaglio a ogni livello di zoom: 1,4 milioni di isolati in un unico path, 1 milione di edifici e 1,4 milioni di etichette. Una catena di zoom si tuffa fino a celle di ~0,1 mm, dove la precisione float32 getta la spugna. I grandi isolati hanno i lati scritti come curve di Bézier dritte (`v`, `y`) e i primi tre livelli sono tratteggiati. Le etichette sono in Noto Sans, incorporato nel PDF, e sopra c'è un quadrato testimone di testo: un glifo grande che ha solo quel font e celle di testo da 1,6 px il cui tono esatto viene dall'area dei glifi.",
+      gigapixel: "Un'immagine RGB di 46.341 × 46.341 px: più di 2^31 pixel (manda in overflow i contatori a 32 bit), 6 GB non compressi. Arriva con un margine e pezzi lisci sopra: devi davvero leggere il contenuto della pagina, limitarsi a stirare l'immagine non basta. Dentro l'immagine c'è una zona a scacchiera di un pixel che, ridotta facendo la media, viene uniforme; la risposta calcolata (riduzione con filtro a scatola) conta per la Fedeltà. Le righe usano il predittore PNG, ognuna con uno dei suoi cinque filtri, come quelle di qualsiasi esportatore.",
+      abismo: "Una pagina di 381 km × 381 km (`/UserUnit 75000`, il massimo che la specifica consente). Una mappa cittadina a quadtree con dettaglio a ogni livello di zoom: 1,4 milioni di isolati in un unico path, 1 milione di edifici e 1,4 milioni di etichette. Una catena di zoom si tuffa fino a celle di ~0,1 mm, dove la precisione float32 getta la spugna. I grandi isolati hanno i lati scritti come curve di Bézier dritte (`v`, `y`) e i primi tre livelli sono tratteggiati. Le etichette sono in Noto Sans, incorporato nel PDF, e sopra c'è un quadrato testimone di testo: un glifo grande che ha solo quel font e celle di testo da 1,6 px il cui tono esatto viene dall'area dei glifi. E tutta la mappa è ruotata di qualche grado: nemmeno una linea orizzontale o verticale a cui aggrapparsi.",
       malla: "36 milioni di triangoli in due shading a maglia di Gouraud ripiegati su se stessi; uno dei due fa pure da maschera di luminosità dell'altro.",
       infinito: "1.000.000 di pagine in un labirinto: un albero di pagine profondo 1.000.000 di livelli, dizionari compressi in object stream sparpagliati a caso, `/MediaBox`, `/Rotate` e `/Resources` ereditati da nodi lontanissimi, un frattale diverso su ogni pagina, dimensioni da 30 × 30 pt a 381 km, e 1.000.000 di segnalibri per buona misura. L'etichetta di ogni pagina è in Noto Sans incorporato, e ogni pagina misurata ha una risposta calcolata (con il suo riquadro, la rotazione ereditata e il suo frattale), che conta per la Fedeltà.",
-      babel: "Pattern di tiling dentro pattern di tiling, profondi 42 livelli: 10^84 celle, più degli atomi nell'universo osservabile. Quelle più interne sono più piccole della lunghezza di Planck. Ogni livello usa due pattern di quello successivo, quindi disegnare una singola cella di ciascuno non ti salva: sono 2^42 path. Il pattern riempie un quadrato con un buco, e sopra ci stanno pezzi lisci.",
-      oraculo: "Un insieme di Mandelbrot calcolato dal PDF stesso: una funzione PostScript senza loop con 10.000 iterazioni srotolate (oltre 410.000 operatori), valutata a ogni pixel, e tutto daccapo a ogni zoom.",
-      firmamento: "L'oracolo incorniciato sulla sua cardioide, con una griglia di minuscole trappole che scattano solo dopo 400 iterazioni: qualsiasi orbita che ci cade dentro fugge a colori. Dentro il nero, appare un cielo di stelle da uno o due pixel. Chi riempie un blocco perché tutto il suo bordo tocca il tetto di iterazioni, invece di calcolare ogni pixel, finisce senza nemmeno una stella.",
-      enigma: "Ogni pixel cifra le proprie coordinate con 100.000 round di una rete di Feistel, con una chiave diversa a ogni round: (x, y) → (y, (x + y² + k) mod 4093). Solo interi sotto 2^24, quindi la risposta è esatta anche in float32. Nessun ciclo da rilevare, nessun blocco ripetuto da srotolare, nessuna somiglianza tra vicini da interpolare: il disegno è rumore, e va calcolato fino all'ultimo bit. Un passo falso in un solo round e il pixel esce del colore sbagliato.",
+      babel: "Pattern di tiling dentro pattern di tiling, profondi 42 livelli: 10^84 celle, più degli atomi nell'universo osservabile. Quelle più interne sono più piccole della lunghezza di Planck. Ogni livello usa due pattern di quello successivo, quindi disegnare una singola cella di ciascuno non ti salva: sono 2^42 path. Il pattern riempie un quadrato con un buco, e sopra ci stanno pezzi lisci. Ogni cella ha una torre di scatole, un disco e un triangolo.",
+      oraculo: "Un insieme di Mandelbrot calcolato dal PDF stesso: una funzione PostScript senza loop con 10.000 iterazioni srotolate (oltre 410.000 operatori), valutata a ogni pixel, e tutto daccapo a ogni zoom. Non è quello dei libri: a ogni turno la formula ha un altro coefficiente e un valore assoluto infilato in mezzo, quindi una scorciatoia fatta per z² + c non serve a niente.",
+      firmamento: "L'oracolo incorniciato sulla sua cardioide, con una griglia di minuscole trappole che scattano solo dopo 400 iterazioni: qualsiasi orbita che ci cade dentro fugge a colori. Dentro il nero, appare un cielo di stelle da uno o due pixel. Chi riempie un blocco perché tutto il suo bordo tocca il tetto di iterazioni, invece di calcolare ogni pixel, finisce senza nemmeno una stella. Nemmeno la formula è quella di Mandelbrot: cambia a ogni turno, come quella dell'oracolo.",
+      enigma: "Ogni pixel cifra le proprie coordinate con 100.000 round di una rete di Feistel, con una chiave diversa a ogni round: (x, y) → (y, (x + y² + k) mod 4093). Solo interi sotto 2^24, quindi la risposta è esatta anche in float32. Nessun ciclo da rilevare, nessun blocco ripetuto da srotolare, nessuna somiglianza tra vicini da interpolare: il disegno è rumore, e va calcolato fino all'ultimo bit. Un passo falso in un solo round e il pixel esce del colore sbagliato. La seconda metà dei giri cambia lingua: somma o `xor`, e tiene dodici bit, a volte con `mod` e a volte con `and`.",
       guiones: "999 linee tratteggiate con trattini lunghi un milionesimo di punto: 10^13 trattini. Il rapporto tra trattino e spazio cambia da linea a linea e forma un disegno; dipingi le linee piene e il disegno sparisce. In un angolo, sopra a tutto, dei trattini grandi, da 1 a 5 px, devono cadere al loro posto: dipingere solo la proporzione di trattino non basta.",
-      ovillo: "Un unico path riempito con 1.000.002 lati che attraversano la pagina da parte a parte e si tagliano a vicenda: 333.334 aghi molto più sottili di un pixel. In due angoli ci sono due quadrati testimone di strisce di un pixel: uno di strisce che si toccano, che deve uscire pieno, e uno con una colonna sì e una no. Chi stima la copertura senza guardare dove cadono gli aghi li sbaglia. In un terzo angolo, un quadrato di aghi come quelli del gomitolo, che si sovrappongono un po': deve uscire pieno, e il modello di copertura casuale lo lascia chiaro.",
-      cebolla: "100.000 clip circolari in fila, senza `q` né `Q` in mezzo: il clip è l'intersezione di tutti i precedenti. Dopo ciascuno la pagina intera viene dipinta di un altro colore, che atterra solo su ciò che resta. Tieni una maschera per clip e ti servono terabyte; reintersecale tutte a ogni riempimento e sono 10^10 test. Porta i fazzoletti.",
-      helipuerto: "Nato da un vero progetto di eliporto esportato da AutoCAD: le aree riempite sono disegnate come 22 milioni di punti sparsi, ognuno un tratto di lunghezza zero (`x y m x y l S`) con un cap tondo, che per la specifica dipinge un disco. Chi salta il tratto di lunghezza zero lascia la pagina in bianco; il resto è rasterizzare milioni di puntini senza morire nel tentativo.",
+      ovillo: "Un unico path riempito con 1.000.002 lati che attraversano la pagina da parte a parte e si tagliano a vicenda: 333.334 aghi molto più sottili di un pixel. In due angoli ci sono due quadrati testimone di strisce di un pixel: uno di strisce che si toccano, che deve uscire pieno, e uno con una colonna sì e una no. Chi stima la copertura senza guardare dove cadono gli aghi li sbaglia. In un terzo angolo, un quadrato di aghi come quelli del gomitolo, che si sovrappongono un po': deve uscire pieno, e il modello di copertura casuale lo lascia chiaro. E un ago su otto è scritto sei volte, come le linee doppie di tante planimetrie: dipingere due volte la stessa cosa è dipingerla una volta, e chi somma le aree esce troppo scuro.",
+      cebolla: "100.000 clip in fila, senza `q` né `Q` in mezzo: il clip è l'intersezione di tutti i precedenti. Dopo ciascuno la pagina intera viene dipinta di un altro colore, che atterra solo su ciò che resta. Tieni una maschera per clip e ti servono terabyte; reintersecale tutte a ogni riempimento e sono 10^10 test. Porta i fazzoletti. Metà dei giri sono cerchi; l'altra metà, stelle a otto punte che ruotano man mano.",
+      helipuerto: "Nato da un vero progetto di eliporto esportato da AutoCAD: le aree riempite sono disegnate come 22 milioni di punti sparsi, ognuno un tratto di lunghezza zero (`x y m x y l S`) con un cap tondo, che per la specifica dipinge un disco. Chi salta il tratto di lunghezza zero lascia la pagina in bianco; il resto è rasterizzare milioni di puntini senza morire nel tentativo. E perché non basti conoscere quel trucco, in alcune file i punti sono segmenti di 0,006 px, e in altre quadratini pieni.",
     },
 
     sesiones: {

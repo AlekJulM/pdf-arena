@@ -272,3 +272,8 @@ table.estabilidad th.est-cat { font-variant: small-caps; letter-spacing: 0.03em;
 dl.est-fallos { margin: 0; max-width: 60em; }
 dl.est-fallos dt { font-weight: 650; margin-top: 14px; }
 dl.est-fallos dd { margin: 3px 0 0; padding-left: 12px; border-left: 3px solid var(--aviso); color: var(--texto); }
+
+/* PDFs reales: qué falla cada lector */
+.real-fallos { margin: .35rem 0; }
+.real-fallos summary { cursor: pointer; }
+.real-fallos p { margin: .4rem 0 .6rem 1rem; font-size: .85em; overflow-wrap: anywhere; }

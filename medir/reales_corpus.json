@@ -1,0 +1,8984 @@
+{
+"_": "Lo escribe reales.py consenso: no editar a mano.",
+"commit": "fee7cd0a70f98f3b3daed070ea6a3e16596b842d",
+"corpus": "https://github.com/mozilla/pdf.js.git",
+"paginas": {
+"160F-2019": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"22060_A1_01_Plans": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"90ms_rksj_h_sample": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"ArabicCIDTrueType": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"ContentStreamCycleType3insideType3": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+572
+]
+},
+"Embedded_font": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"GHOSTSCRIPT-698804-1-fuzzed": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+618
+]
+},
+"IdentityToUnicodeMap_charCodeOf": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"PDFBOX-3148-2-fuzzed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"PDFBOX-4352-0": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"PDFJS-7562-reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+567
+]
+},
+"PDFJS-9279-reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"Pages-tree-refs": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"S2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+600
+]
+},
+"ShowText-ShadingPattern": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"SimFang-variant": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+592
+]
+},
+"TAMReview": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"Test-plusminus": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"TrueType_without_cmap": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"ZapfDingbats": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+582
+]
+},
+"acroform_calculation_order": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"actual": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"alphatrans": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-border-styles": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-button-widget": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"annotation-caret-ink": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-fileattachment": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-freetext": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-highlight": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-line": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-link-text-popup": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-polyline-polygon": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-square-circle": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-squiggly": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-stamp": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-strikeout": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation-text-without-popup": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+330,
+800
+]
+},
+"annotation-tx": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"annotation-tx2": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"annotation-tx3": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"annotation-underline": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"annotation_hidden_noview": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+304,
+800
+]
+},
+"annotation_hidden_print": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+582,
+800
+]
+},
+"annotation_shading_ctm": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+267,
+800
+]
+},
+"annotation_unbalanced_restore": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"arabic-fit": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+760,
+800
+]
+},
+"arial_unicode_ab_cidfont": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"arial_unicode_en_cidfont": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"asciihexdecode": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+756
+]
+},
+"attachment": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"auth-event-ef-open": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"autoprint": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"autoprint_will_print": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"axial_shading_many_inputs": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+618
+]
+},
+"axial_shading_pattern_matrix": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"basicapi": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"basmala": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bigboundingbox": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"blendmode": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"boundingBox_invalid": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1001080": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1011159": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug1019475_1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1019475_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1027533": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug1028735": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1046314": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1050040": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug1057544": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1065245": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1068432": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1132849": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug1146106": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+584,
+800
+]
+},
+"bug1151216": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+280,
+800
+]
+},
+"bug1157493": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1175962": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+655,
+800
+]
+},
+"bug1186827": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1200096": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1245391_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1308536": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+167,
+800
+]
+},
+"bug1337429": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1365930": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"bug1392647": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1473809": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1513120_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1529502": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1539074": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1539074.1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1627427_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+89,
+800
+]
+},
+"bug1650302_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+289,
+800
+]
+},
+"bug1669097": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+306,
+800
+]
+},
+"bug1669099": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1671312_ArialNarrow": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug1675139": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"bug1703683_page2_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1708040": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1708041": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1721218_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1724918": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1727053": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1755507": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+730
+]
+},
+"bug1770750": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1771477": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1782564": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1795263": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1796741": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1802506": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+435,
+800
+]
+},
+"bug1802888": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1811510": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1811668_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1811694": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1815476": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"bug1820909.1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1825002": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1851498": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1863910": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+134,
+800
+]
+},
+"bug1868759": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1872721": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+282,
+800
+]
+},
+"bug1873345": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1883609": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1885505": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1888084": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1889122": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+294,
+800
+]
+},
+"bug1898053_minimal": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug1907000_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1918115": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1919513": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1937438_af_from_latex": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1937438_from_word": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1937438_mml_from_latex": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1942064": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1947248_forms": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1947248_text": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1953099": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug1963407": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1974436": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug1989304": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1992868": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug1997343": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+609
+]
+},
+"bug2004951": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug2009627": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug2013793": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug2014080": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug2021583": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+400,
+800
+]
+},
+"bug2025674": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug2035197_1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug2035197_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug2065923": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug2094402": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug2099432_w": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug2099432_w2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug793632": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug816075": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug852992_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+282,
+800
+]
+},
+"bug854315": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"bug859204": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug860632": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug864847": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug868745": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug878026": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug886717": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"bug893730": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"bug894572": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+160,
+800
+]
+},
+"bug898853": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug900822": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"bug903856": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug911034": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"bug921409": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"bug946506": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+598,
+800
+]
+},
+"bug_jpx": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"canvas": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"ccitt_EndOfBlock_false": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"cff_bluescale_small_zones": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+275,
+800
+]
+},
+"checkbox-bad-appearance": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"checkbox_no_appearance": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"chrome-text-selection-markedContent": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+450,
+800
+]
+},
+"cid_cff": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+595,
+800
+]
+},
+"clippath": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"close-path-bug": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"cmykjpeg": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"colorkeymask": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"colors": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"colorspace_atan": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"colorspace_cos": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"colorspace_sin": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"comments": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"complex_ttf_font": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"coons-allflags-withfunction": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"dates": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"dates_save": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"decodeACSuccessive": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"devicen": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"devicen-none-zero-domain": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+400,
+800
+]
+},
+"doc_1_3_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"doc_2_3_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"doc_3_3_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"doc_actions": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"empty": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"empty#hash": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"empty_protected": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"encrypted-attachment": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"endchar": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+343
+]
+},
+"evaljs": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"extractPages_null_in_array": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"extract_link": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"fields_order": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"file_pdfjs_form": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"file_pdfjs_test": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"filled-background": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+600
+]
+},
+"find_all": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"firefox_logo": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"firefox_stamp": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"font_ascent_descent": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"form_two_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"form_unbalanced_restore": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"fraction-highlight": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"franz_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"freetexts": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"french_diacritics": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"german-umlaut-r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"glyph_accent": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"gradientfill": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"hello_world_rotated": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"helloworld-bad": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"hidden_oc_form_cm": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"hidden_whitespace": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+455
+]
+},
+"highlight": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+497,
+800
+]
+},
+"highlight_popup": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+404,
+800
+]
+},
+"highlights": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"image-rotated-black-white-ratio": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"images": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"images_1bit_grayscale": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"inks": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"inks_basic": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue1002": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+534
+]
+},
+"issue10175": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue10301": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue10339_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+429,
+800
+]
+},
+"issue10388_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue10402": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue1045": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue10519_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+271,
+800
+]
+},
+"issue10529": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue10640": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue10665_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+327,
+800
+]
+},
+"issue10900": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue11016_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue11045": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue11131_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+157,
+800
+]
+},
+"issue11144_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue11150_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue11279": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue11362": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue11473": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue11477_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue11555": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"issue1155r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue11651": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"issue11656": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue11697_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue1171": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue11713": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue11718_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+229,
+800
+]
+},
+"issue11878_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue11913": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue11915": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+754,
+800
+]
+},
+"issue11922_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue11931": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+450,
+800
+]
+},
+"issue12007_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+512,
+800
+]
+},
+"issue12010_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue12120_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+435,
+800
+]
+},
+"issue12213": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+129,
+800
+]
+},
+"issue1249": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"issue12705": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+160,
+800
+]
+},
+"issue12706": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue12750": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue12798_page1_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+568,
+800
+]
+},
+"issue12823": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue12841_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue12963": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue13003": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"issue13147": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue13201": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue13211": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+564
+]
+},
+"issue13226": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"issue13242": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue13269": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue13271": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue13316_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue13325_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue13372": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue1350": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+644,
+800
+]
+},
+"issue13520": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+344,
+800
+]
+},
+"issue13561_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue13931": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue14023": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14046": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue14048": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue14117": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14130": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14165": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue14200": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+450,
+800
+]
+},
+"issue14267": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14297": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue14307": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14415": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14438": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14462_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue14497": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue14502": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue1453": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+501
+]
+},
+"issue14618": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue14627": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14705": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14755": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+500
+]
+},
+"issue14814": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue14821": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue14847": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue14862": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue14881": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue14953": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue14999_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+130,
+800
+]
+},
+"issue15012": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15053": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"issue15092": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15096": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"issue1512r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+400,
+800
+]
+},
+"issue15150": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue15262": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15340": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15367": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15372": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15516_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue15557": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15597": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15629": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15690": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue15753": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15759": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15789": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+639
+]
+},
+"issue15815": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15818": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue15910": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue16038": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+426,
+800
+]
+},
+"issue16063": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue16067": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue16091": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+304,
+800
+]
+},
+"issue16176": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue16221": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue16224": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+143,
+800
+]
+},
+"issue16263": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+450,
+800
+]
+},
+"issue16278": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+392,
+800
+]
+},
+"issue16287": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+207
+]
+},
+"issue16500": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"issue16538": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue16553": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"issue1655r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue16633": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue16752_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue16754": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+480,
+800
+]
+},
+"issue16880": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17056": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"issue17064_readonly": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+587
+]
+},
+"issue17065": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue17069": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17147": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue17215": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue17333": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue17540": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17554": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17671": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17679": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue17679_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue17730": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue17808": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17846": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue17848": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+384,
+800
+]
+},
+"issue17929": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+567
+]
+},
+"issue17998": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18042": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"issue18059": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue18072": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+779
+]
+},
+"issue18099_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue18117": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue18297": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue18305": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18360": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+367,
+800
+]
+},
+"issue18408_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18529": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+616,
+800
+]
+},
+"issue18536": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18548_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue18561": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18645": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+568,
+800
+]
+},
+"issue18693": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+602
+]
+},
+"issue18694": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue18768_initial_narrow_gap": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18768_narrow_space_font": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18768_text_matrix_spacing": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+534,
+800
+]
+},
+"issue18768_type3": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18768_type3_wide_glyph": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+534,
+800
+]
+},
+"issue18816": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18894": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18911": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue18956": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"issue19120": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue19176": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue19182": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue19207": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+80,
+800
+]
+},
+"issue19239": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue19326": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+490,
+800
+]
+},
+"issue19360": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+593
+]
+},
+"issue1936_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue19389": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue19424": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue19474": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue19505": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+440,
+800
+]
+},
+"issue19517": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+601
+]
+},
+"issue19532": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+563
+]
+},
+"issue19633": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+513,
+800
+]
+},
+"issue19800": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+480,
+800
+]
+},
+"issue19802": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+448,
+800
+]
+},
+"issue19848": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue1985": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+773
+]
+},
+"issue19954_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue19971": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue20065": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue20102": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2017r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+280,
+800
+]
+},
+"issue20225": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+395,
+800
+]
+},
+"issue20232": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+567
+]
+},
+"issue20294_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+480,
+800
+]
+},
+"issue20319_1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue20319_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue20324": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue20439": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+798
+]
+},
+"issue20453": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+572
+]
+},
+"issue20489": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+568,
+800
+]
+},
+"issue20504": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue20504_skia": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue20513": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+602,
+800
+]
+},
+"issue20516": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2074": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue20930": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+640
+]
+},
+"issue2099-1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue21068": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+792,
+800
+]
+},
+"issue21126": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+450,
+800
+]
+},
+"issue2128r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+567
+]
+},
+"issue21346": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue21436": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"issue21570": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue2176": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2177": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"issue21878": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+483,
+800
+]
+},
+"issue21890": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+473,
+800
+]
+},
+"issue22011": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue22044": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue22381": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+384,
+800
+]
+},
+"issue22410": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+267,
+800
+]
+},
+"issue22462": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue22487": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+734,
+800
+]
+},
+"issue22489": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"issue22616": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+138,
+800
+]
+},
+"issue22626": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue22630": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue22661": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue22673": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue22708": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue22713": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"issue2391-1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue2391-2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue2462": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2537r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue269_1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue269_2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+569
+]
+},
+"issue2761": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2833": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue2840": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue2931": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue2948": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue2956": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue3025": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3061": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue3188": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue3205r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue3214": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue3263r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3323": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3405r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3438": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3458": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"issue3521": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue3566": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3584": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3694_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+165,
+800
+]
+},
+"issue3879r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue3885": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+600
+]
+},
+"issue4061": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+134,
+800
+]
+},
+"issue4246": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue4260_reduced": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+566,
+800
+]
+},
+"issue4304": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4379": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue4398": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue4402_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+106,
+800
+]
+},
+"issue4436r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue4461": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+534,
+800
+]
+},
+"issue4550": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4573": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4575": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4630": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4650": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4665": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+146,
+800
+]
+},
+"issue4668": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4684": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"issue4706": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue4800": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4801": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4875": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4881": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4909": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue4934": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue5010": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5039": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5044": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue5070": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5084": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5138": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5202": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5244": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue5256": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue5280": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue5334": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5377": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+337,
+800
+]
+},
+"issue5421": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5470": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue5475": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue5481": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+533,
+800
+]
+},
+"issue5540": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5549": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+533,
+800
+]
+},
+"issue5564_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5567": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"issue5599": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5677": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"issue5686": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+134,
+800
+]
+},
+"issue5701": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5704": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5734": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue5747": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+564
+]
+},
+"issue5751": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5804": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5808": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+134,
+800
+]
+},
+"issue5874": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+564
+]
+},
+"issue5896": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue5946": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+569,
+800
+]
+},
+"issue5994": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+640,
+800
+]
+},
+"issue6006": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6068": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue6069": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"issue6081": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue6099": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue6106": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"issue6108": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"issue6113": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue6151": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue6179_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+211,
+800
+]
+},
+"issue6204": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+694
+]
+},
+"issue6231_1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue6286": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue6296": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6298": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+80,
+800
+]
+},
+"issue6336": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue6387": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+534,
+800
+]
+},
+"issue6410": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue6413": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+565
+]
+},
+"issue6541": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue6605": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue6612": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"issue6621": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6652": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6721_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue6769": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6769_no_matrix": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue6782": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue6889": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+160,
+800
+]
+},
+"issue6894": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+320,
+800
+]
+},
+"issue6961": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue6962": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7014": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue7180": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue7200": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue7229": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+567
+]
+},
+"issue7339_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+419
+]
+},
+"issue7403": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"issue7426": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+286
+]
+},
+"issue7439": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7446": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue7454": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+232,
+800
+]
+},
+"issue7492": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7507": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7544": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue7665": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7696": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue7821": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+263,
+800
+]
+},
+"issue7847_radial": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"issue7855": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue7872": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+160,
+800
+]
+},
+"issue7878": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue7891_bc0": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue7891_bc1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue7901": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8061": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8097_reduced": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue8111": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue8125": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+146,
+800
+]
+},
+"issue8187": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue8234": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+566,
+800
+]
+},
+"issue8276_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue840": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue8424": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+348
+]
+},
+"issue845r": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"issue8480": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8565": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"issue8570": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8586": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8702": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"issue8707": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8795_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue8798r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue8823": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue8844": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"issue8960_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue9017_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+569
+]
+},
+"issue918": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue925": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue9252": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue9262_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue9278": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+568
+]
+},
+"issue9458": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue9534_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"issue9655_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue9940": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"issue9949": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+480,
+800
+]
+},
+"issue9972-1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+633
+]
+},
+"issue9972-2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+633
+]
+},
+"issue9972-3": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+633
+]
+},
+"issue_cff_unsigned_bbox": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+252,
+800
+]
+},
+"issue_cmap12": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"javauninstall-7r": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"jbig2_file_header": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+600,
+800
+]
+},
+"jbig2_symbol_offset": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"jp2k-resetprob": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+540,
+800
+]
+},
+"js-authors": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"js-buttons": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"js-colors": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"labelled_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"large_jpeg_downscale": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+200,
+800
+]
+},
+"listbox_actions": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"many_inferred_links": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"marked_content_letter_spacing": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"mesh_shading_empty": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+400,
+800
+]
+},
+"mixedfonts": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"mmtype1": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"multiline": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+532,
+800
+]
+},
+"multiline_inferred_links": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"multimedia_annotations": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"multiple-filters-length-zero": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+618
+]
+},
+"named_dest_collision_for_editor": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"nested_outline": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"noembed-eucjp": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"noembed-identity": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"noembed-identity-2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"noembed-jis7": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"noembed-sjis": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"nonembedded_type1_tounicode": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+320,
+800
+]
+},
+"nonisolated_blend_smask": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+600,
+800
+]
+},
+"openoffice": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+200,
+800
+]
+},
+"operator-in-TJ-array": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+568
+]
+},
+"operator_list_cycle": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"outline_goto_action": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"outlines_for_editor": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"outlines_se": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"page_with_number": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"page_with_number_and_link": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"paragraph_and_link": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pdfjs_wikipedia": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pdfjsbad1586": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pdfkit_compressed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pdkids": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_ccitt": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_jbig2": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_jpeg_cmyk": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_jpeg_gray_progressive": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_jpx": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_codecs_legacy_filters": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_16bit": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_cmyk": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_flate_predictor": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_indexed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_jpeg_large": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_jpeg_thumbnails": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_masks": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_repeated": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_scan_bilevel": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_scan_gray": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_smask": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_images_stencil_masks": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_paths_clips": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_paths_curves": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_paths_hairlines": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+618
+]
+},
+"perf_paths_map": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_paths_operators": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_paths_polygons": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_patterns_tiling_colored": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_patterns_tiling_images": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_patterns_tiling_uncolored": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_shadings_axial_radial": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_shadings_function_based": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_shadings_mesh_patches": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_annotations": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_colorspace_fills": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_colorspace_images": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_content_array": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_optional_content": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_structure_shared_resources": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_cff": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_cff_embedded_variants": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_cid_truetype": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_cmap_mixed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_labels": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_office_nonembedded": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_render_modes": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_standard14": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_transformed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_truetype": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_type1": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_type3_bitmap": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"perf_text_type3_vector": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_transparency_alpha": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_transparency_blend_modes": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"perf_transparency_groups": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+618
+]
+},
+"perf_transparency_soft_masks": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"personwithdog": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"poppler-90-0-fuzzed": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"postscript_type4_many_outputs": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"postscript_type4_stack_depth": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"pr12564": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+486
+]
+},
+"pr12828": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pr19449": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"pr20043": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"pr4922": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+100,
+800
+]
+},
+"pr6531_2": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"pr7352": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+445,
+800
+]
+},
+"prefilled_f1040": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"quadpoints": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"radial_gradients": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"red_stamp": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+772
+]
+},
+"resetform": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"rotated": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"rotated_freetexts": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"rotated_ink": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+723
+]
+},
+"rotation": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"scan-bad": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"sci-notation": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"scorecard_reduced": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+619,
+800
+]
+},
+"scripting_user_activation": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"secHandler": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"shading_extend": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"signed_verified": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"simpletype3font": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"sizes": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"smask_alpha_bc": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+582,
+800
+]
+},
+"smask_alpha_oob": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"smask_alpha_oob_transfer": {
+"jueces": [
+"pdfium",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"smask_luminosity_oob_transfer": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+480,
+800
+]
+},
+"smaskdim": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"stamps": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"standard_fonts": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+566
+]
+},
+"structure_form_xobject_mcid": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"structure_no_parent_tree": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"structure_simple": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tagged_stamp": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tensor-allflags-withfunction": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tex_glyph_names": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"text_clip_cff_cid": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+276,
+800
+]
+},
+"text_field_own_canvas_calc": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"text_layer_arabic_forms": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+632
+]
+},
+"text_layer_symbols": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"text_rise_eol_bug": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"textfields": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+619
+]
+},
+"three_pages_with_number": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tiling-pattern-box": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"tiling-pattern-fold-order": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"tiling_pattern_cell_state": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"tiling_patterns_variations": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+800,
+600
+]
+},
+"tiling_shading_ctm": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+267,
+800
+]
+},
+"tracemonkey": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tracemonkey_a11y": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tracemonkey_annotation_on_page_8": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tracemonkey_freetext": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tracemonkey_with_annotations": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"tracemonkey_with_editable_annotations": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"transparent": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"two_pages": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"two_paragraphs": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"type3_advance": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"type3_d0_alpha": {
+"jueces": [
+"mupdf",
+"poppler",
+"pdfkit"
+],
+"px": [
+800,
+800
+]
+},
+"type3_space_gap": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+800
+]
+},
+"type4psfunc": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"vertical": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+622
+]
+},
+"vertical-text-selection": {
+"jueces": [
+"mupdf",
+"pdfium",
+"pdfkit"
+],
+"px": [
+780,
+800
+]
+},
+"widget_hidden_print": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+239,
+800
+]
+},
+"xfa_filled_imm1344e": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"xfa_issue14315": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"xfa_issue22023": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"xfa_without_dr_fonts": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+619
+]
+},
+"zero_descent": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+},
+"zerowidthline": {
+"jueces": [
+"mupdf",
+"pdfium",
+"poppler"
+],
+"px": [
+800,
+566
+]
+}
+},
+"total": 999
+}

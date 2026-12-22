@@ -21,6 +21,7 @@
     navRendimiento: 'Performance',
     navDibujos: 'What each one draws',
     navInteractividad: 'Interactivity',
+    navReales: 'Real PDFs',
     navEstabilidad: 'Stability',
     navConformidad: 'Conformance',
     navPruebas: 'Tests',
@@ -80,18 +81,20 @@
     ejeConf: 'Conformance',
     ejeInter: 'Interactivity',
     ejeFid: 'Fidelity',
+    ejeReal: 'Real',
     ejeEstab: 'Stability',
-    resumenIntro: n => `The arena measures <strong>${n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} different things</strong> about every PDF reader, and they are not the same thing at all: an engine can shine in one and faceplant in another.`,
+    resumenIntro: n => `The arena measures <strong>${n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} different things</strong> about every PDF reader, and they are not the same thing at all: an engine can shine in one and faceplant in another.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Performance</strong></a>: speed and stamina against the <em>monsters</em>, gigantic valid PDFs designed to torture the viewer. Counts how many pages it draws right and on time (out of ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interactivity</strong></a>: the whole reason this project exists, <em>smooth scrolling and zooming in huge PDFs</em>. Measures the latency of flipping pages, jumping somewhere else, zooming in and opening a giant document; the 20-year-old engines don't exactly shine here.`,
     resumenFid: '<strong>Fidelity</strong>: on the monsters with a computable answer, how close the drawing gets when it tries (the clock doesn\'t count). It rewards whoever <em>gets the picture right</em>, not whoever sprints; plenty of mature engines approximate these monsters and score low.',
+    resumenReal: tot => `<a href="#reales"><strong>Real</strong></a>: what it does with PDFs <em>we didn't write</em>. Counts how many of ${tot} pages from the pdf.js corpus it draws the way the mature readers do. This is where you see who can open PDFs and who can only open ours.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Stability</strong></a>: what happens with <em>hostile</em> PDFs, broken on purpose. Counts how many of ${tot} it survives without crashing, hanging or gobbling up all the memory.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformance</strong></a>: how many ISO 32000 features it really draws, using tiny valid PDFs (out of ${tot}). This is <em>breadth</em>, what separates a 20-year-old engine from one written over a weekend.`,
     resumenCifras: o => `By the numbers: the champion draws <strong>${o.maxRend}</strong> of ${o.RTOT} monsters right; the most faithful scores <strong>${o.maxFid}</strong>`
       + (o.I ? `; the smoothest gets <strong>${o.maxInter}</strong> on interactivity` : '')
       + (o.C ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'reader draws' : 'readers draw'} all ${o.CTOT} features` : '')
       + (o.E ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'survives' : 'survive'} all ${o.ETOT} hostile cases` : '')
-      + `. Sorted by the <strong>Average</strong> of the ${o.nEjes === 5 ? 'five' : o.nEjes === 4 ? 'four' : o.nEjes === 3 ? 'three' : o.nEjes} axes; click a column name to sort by it, or a number to jump to its full table.`,
+      + `. Sorted by the <strong>Average</strong> of the ${o.nEjes === 6 ? 'six' : o.nEjes === 5 ? 'five' : o.nEjes === 4 ? 'four' : o.nEjes === 3 ? 'three' : o.nEjes} axes; click a column name to sort by it, or a number to jump to its full table.`,
     radarExplica: ejes => `Each contender is a polygon with one axis per dimension (${ejes}), each running from 0 at the center to 100 % of its total at the tip. The bigger the polygon, the better the engine; its shape gives away the weak spots. Click a name in the legend to hide it, or filter readers in the sidebar.`,
     radarAria: 'Radar chart of the axes per reader',
     radarLeyendaTitulo: 'Click to show or hide on the chart',
@@ -104,7 +107,8 @@
     leyResumenNoMide: 'not measured on that axis',
     leyResumenFid: '<strong>Fidelity</strong>: closeness to the correct answer, in percent, over the monsters it attempts (not how many, but how well)',
     leyResumenInter: '<strong>Interactivity</strong>: smoothness score for flipping pages, jumping, zooming and opening a giant document (more is better)',
-    leyResumenMedia: n => `<strong>Average</strong>: mean of the ${n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} axes normalized to 0-100 %; a rough guide, since each axis measures something different`,
+    leyResumenReal: '<strong>Real</strong>: percentage of pages from other people\'s PDFs drawn the way the mature readers do',
+    leyResumenMedia: n => `<strong>Average</strong>: mean of the ${n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} axes normalized to 0-100 %; a rough guide, since each axis measures something different`,
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Every test starts the reader in a fresh process, opens one of the PDFs and draws a page with its longest side at ${lado} px.
@@ -175,6 +179,19 @@
     leyConfNada: 'draws nothing',
     leyConfCae: 'hangs, runs out of memory or crashes · hover over a cell for details',
 
+    // PDFs reales
+    realTitulo: (n, tot) => `${n} of ${tot} pages from real PDFs, drawn the way the mature readers do`,
+    realJuez: 'judge',
+    realPaginas: 'Pages',
+    realMal: 'Draws something else',
+    realBlanco: 'Blank',
+    realError: 'Error',
+    realCae: 'Crashes or hangs',
+    realIntro1: corpus => `We wrote the monsters, the conformance tests and the hostile files ourselves, and an engine can end up knowing our exam by heart. So here it sits somebody else's: the <a href="${corpus}">pdf.js test PDFs</a>, mostly from bug reports by people who just wanted to open an invoice. The first page gets drawn, and the prize goes to whoever shows what should be there. Speed doesn't count.`,
+    realIntro2: (n, tot) => `The answer can't be computed, so four mature readers act as judges: MuPDF, PDFium, Poppler and PDFKit. Only pages where at least three of them agree are judged (${n} of ${tot}), and each judge, along with any engine built from its code, is judged by the other three; that's why their totals are lower. Antialiasing and letters nudged by a pixel don't count as differences.`,
+    realFallosTitulo: 'What each one chokes on',
+    realFallosIntro: 'Every name links to the PDF. Judges get it wrong too: if you think your reader draws one of these right and they don\'t, open an issue.',
+
     // Interactivity
     interCorto: 'Inter.',
     noDibujo: `didn't draw`,
@@ -213,18 +230,18 @@
 
     monstruos: {
       fractal: "11 levels of nested Form XObjects: 48.8 million rosettes, 29 billion Bézier curves and 12 million transparency groups, with blend modes, soft masks and a shading whose PostScript function is evaluated per pixel. Turtles all the way down. In one corner, the fractal's leaf is drawn once at large size on a white square: it has to come out sharp, like the computed one; whoever stores each form in a small texture and blows it up gets it blurry. The whole page has a computed answer (each level composited with the standard's blend formulas), which counts towards Fidelity.",
-      gigapixel: "An RGB image of 46,341 × 46,341 px: more than 2^31 pixels (it overflows 32-bit counters), 6 GB uncompressed. It comes with a margin and flat pieces on top: you have to actually read the page content, just stretching the image won't cut it. Inside the image there is a one-pixel checkerboard zone that comes out flat when downscaled by averaging; the computed answer (a box-filter downscale) counts towards Fidelity.",
-      abismo: "A page measuring 381 km × 381 km (`/UserUnit 75000`, the maximum the spec allows). A quadtree city map with detail at every zoom level: 1.4 million blocks in a single path, 1 million buildings and 1.4 million labels. A zoom chain dives down to cells of ~0.1 mm, where float32 precision throws in the towel. The big blocks have their sides written as straight Bézier curves (`v`, `y`) and the first three layers are dashed. The labels use Noto Sans, embedded in the PDF, and on top sits a text witness square: a big glyph only that font has, and cells of 1.6 px text whose exact shade comes from the area of their glyphs.",
+      gigapixel: "An RGB image of 46,341 × 46,341 px: more than 2^31 pixels (it overflows 32-bit counters), 6 GB uncompressed. It comes with a margin and flat pieces on top: you have to actually read the page content, just stretching the image won't cut it. Inside the image there is a one-pixel checkerboard zone that comes out flat when downscaled by averaging; the computed answer (a box-filter downscale) counts towards Fidelity. The rows use PNG prediction, each with one of its five filters, just like any exporter's.",
+      abismo: "A page measuring 381 km × 381 km (`/UserUnit 75000`, the maximum the spec allows). A quadtree city map with detail at every zoom level: 1.4 million blocks in a single path, 1 million buildings and 1.4 million labels. A zoom chain dives down to cells of ~0.1 mm, where float32 precision throws in the towel. The big blocks have their sides written as straight Bézier curves (`v`, `y`) and the first three layers are dashed. The labels use Noto Sans, embedded in the PDF, and on top sits a text witness square: a big glyph only that font has, and cells of 1.6 px text whose exact shade comes from the area of their glyphs. And the whole map is rotated a few degrees: not a single horizontal or vertical line to hold on to.",
       malla: "36 million triangles in two Gouraud mesh shadings folded over themselves; one of them doubles as the luminosity mask of the other.",
       infinito: "1,000,000 pages in a labyrinth: a page tree 1,000,000 levels deep, dictionaries compressed into randomly scattered object streams, `/MediaBox`, `/Rotate` and `/Resources` inherited from faraway nodes, a different fractal on every page, sizes from 30 × 30 pt to 381 km, and 1,000,000 bookmarks for good measure. Each page's label is set in embedded Noto Sans, and every measured page has a computed answer (with its box, its inherited rotation and its fractal), which counts towards Fidelity.",
-      babel: "Tiling patterns inside tiling patterns, 42 levels deep: 10^84 cells, more than there are atoms in the observable universe. The innermost ones are smaller than the Planck length. Each level uses two patterns from the next one, so drawing a single cell of each won't save you either: that's 2^42 paths. The pattern fills a square with a hole in it, and flat pieces sit on top.",
-      oraculo: "A Mandelbrot set computed by the PDF itself: a loop-free PostScript function with 10,000 unrolled iterations (over 410,000 operators), evaluated at every pixel, and all over again at every zoom.",
-      firmamento: "The oracle framed on its cardioid, with a grid of tiny traps that only spring after 400 iterations: any orbit that falls into one escapes in color. Inside the black, a sky of one- or two-pixel stars appears. Anyone who fills in a block because its whole border hits the iteration cap, instead of computing every pixel, ends up with no stars at all.",
-      enigma: "Each pixel encrypts its own coordinates with 100,000 rounds of a Feistel network, with a different key every round: (x, y) → (y, (x + y² + k) mod 4093). Only integers below 2^24, so the answer is exact even in float32. No cycles to detect, no repeated blocks to roll up, no resemblance between neighbors to interpolate: the picture is noise, and every last bit of it has to be computed. One slip in one round and the pixel comes out the wrong color.",
+      babel: "Tiling patterns inside tiling patterns, 42 levels deep: 10^84 cells, more than there are atoms in the observable universe. The innermost ones are smaller than the Planck length. Each level uses two patterns from the next one, so drawing a single cell of each won't save you either: that's 2^42 paths. The pattern fills a square with a hole in it, and flat pieces sit on top. Every cell holds a tower of boxes, a disc and a triangle.",
+      oraculo: "A Mandelbrot set computed by the PDF itself: a loop-free PostScript function with 10,000 unrolled iterations (over 410,000 operators), evaluated at every pixel, and all over again at every zoom. It's not the textbook one: every round the formula gets another coefficient and an absolute value stuck in the middle, so a shortcut built for z² + c is worth nothing.",
+      firmamento: "The oracle framed on its cardioid, with a grid of tiny traps that only spring after 400 iterations: any orbit that falls into one escapes in color. Inside the black, a sky of one- or two-pixel stars appears. Anyone who fills in a block because its whole border hits the iteration cap, instead of computing every pixel, ends up with no stars at all. The formula isn't the Mandelbrot one either: it changes every round, like the oracle's.",
+      enigma: "Each pixel encrypts its own coordinates with 100,000 rounds of a Feistel network, with a different key every round: (x, y) → (y, (x + y² + k) mod 4093). Only integers below 2^24, so the answer is exact even in float32. No cycles to detect, no repeated blocks to roll up, no resemblance between neighbors to interpolate: the picture is noise, and every last bit of it has to be computed. One slip in one round and the pixel comes out the wrong color. The second half of the rounds switches language: it adds or `xor`s, and keeps twelve bits, sometimes with `mod` and sometimes with `and`.",
       guiones: "999 dashed lines with dashes one millionth of a point long: 10^13 dashes. The dash-to-gap ratio changes from line to line and forms a picture; paint the lines solid and the picture is gone. In one corner, on top of everything, some big dashes, 1 to 5 px, must land in their place: painting just the dash ratio isn't enough.",
-      ovillo: "A single filled path with 1,000,002 edges that cross the page from side to side and slice through each other: 333,334 needles far thinner than a pixel. Two corners hold two witness squares of one-pixel strips: one of touching strips, which must come out solid, and one with every other column filled. Anyone who estimates coverage without looking at where the needles land gets them wrong. In a third corner, a square of needles like the tangle's, overlapping slightly: it must come out solid, and the random-coverage model leaves it pale.",
-      cebolla: "100,000 circular clips in a row, with no `q` or `Q` between them: the clip is the intersection of all the previous ones. After each one the whole page is painted another color, which only lands on what's left. Keep one mask per clip and you need terabytes; re-intersect them all for every fill and that's 10^10 tests. Bring tissues.",
-      helipuerto: "Born from a real heliport plan exported from AutoCAD: the filled areas are drawn as 22 million loose points, each a zero-length stroke (`x y m x y l S`) with a round cap, which by the spec paints a disc. Anyone who skips the zero-length stroke leaves the page blank; the rest is rasterizing millions of tiny dots without dying in the attempt.",
+      ovillo: "A single filled path with 1,000,002 edges that cross the page from side to side and slice through each other: 333,334 needles far thinner than a pixel. Two corners hold two witness squares of one-pixel strips: one of touching strips, which must come out solid, and one with every other column filled. Anyone who estimates coverage without looking at where the needles land gets them wrong. In a third corner, a square of needles like the tangle's, overlapping slightly: it must come out solid, and the random-coverage model leaves it pale. And one needle in eight is written six times over, like the duplicated lines in so many drawings: painting the same thing twice is painting it once, and anyone adding up areas comes out too dark.",
+      cebolla: "100,000 clips in a row, with no `q` or `Q` between them: the clip is the intersection of all the previous ones. After each one the whole page is painted another color, which only lands on what's left. Keep one mask per clip and you need terabytes; re-intersect them all for every fill and that's 10^10 tests. Bring tissues. Half of the turns are circles; the other half, eight-pointed stars that keep spinning.",
+      helipuerto: "Born from a real heliport plan exported from AutoCAD: the filled areas are drawn as 22 million loose points, each a zero-length stroke (`x y m x y l S`) with a round cap, which by the spec paints a disc. Anyone who skips the zero-length stroke leaves the page blank; the rest is rasterizing millions of tiny dots without dying in the attempt. And so that knowing that one trick isn't enough, in some rows the points are 0.006 px segments, and in others, tiny filled squares.",
     },
 
     sesiones: {

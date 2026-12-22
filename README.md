@@ -38,7 +38,8 @@ python3 generar.py --help           # todos los parámetros
 Ocupan unos 3 GB en total.
 
 Cada vez que ejecutas `generar.py`, los PDFs salen escritos de otra forma: otros nombres, otro orden, otros operadores
-equivalentes, los mismos números con otras cifras. El dibujo no cambia. ¿Por qué? Para que nadie venga a hacerse el listo
+equivalentes, los mismos números con otras cifras. El dibujo
+depende de la semilla, pero cuesta lo mismo con cualquiera. ¿Por qué? Para que nadie venga a hacerse el listo
 con un lector que reconoce los ficheros en vez de leerlos.
 
 Las pruebas las ejecuto yo, cada ronda con una semilla al azar que no se publica hasta que están los resultados. Con
@@ -104,17 +105,17 @@ Para el caso más simple, [El Puntillista](medir/adaptadores/puntillista/README.
 | Fichero | Peso | Qué ataca |
 |---|---|---|
 | `singularidad_fractal.pdf` | 23 KB | 11 niveles de Form XObjects anidados: 48,8 millones de rosetas, 29.000 millones de curvas Bézier y 12 millones de grupos de transparencia, con modos de fusión, máscaras suaves y un sombreado con función PostScript que se evalúa por píxel. |
-| `singularidad_gigapixel.pdf` | 2,5 GB | Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), 6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, no basta con estirar la imagen. |
-| `singularidad_abismo.pdf` | 100 MB | Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas (`v`, `y`) y las tres primeras capas van con guiones. |
+| `singularidad_gigapixel.pdf` | 2,5 GB | Una imagen RGB de 46.341 × 46.341 px: más de 2^31 píxeles (desborda contadores de 32 bits), 6 GB sin comprimir. Va con margen y con piezas lisas encima: hay que leer el contenido de la página, no basta con estirar la imagen. Cada fila lleva uno de los cinco filtros del predictor PNG. |
+| `singularidad_abismo.pdf` | 100 MB | Una página de 381 km × 381 km (`/UserUnit 75000`, el máximo de la especificación). Plano urbano en quadtree con detalle a todos los niveles de zoom: 1,4 millones de manzanas en un único path, 1 millón de edificios y 1,4 millones de rótulos. Una cadena de zoom baja hasta celdas de ~0,1 mm, donde la precisión float32 deja de servir. Las manzanas grandes llevan los lados como curvas de Bézier rectas (`v`, `y`) y las tres primeras capas van con guiones. Todo el plano va girado unos grados. |
 | `singularidad_malla.pdf` | 106 MB | 36 millones de triángulos en dos sombreados de malla de Gouraud plegados sobre sí mismos; uno sirve además de máscara de luminancia del otro. |
 | `singularidad_infinito.pdf` | 330 MB | 1.000.000 de páginas en un laberinto: árbol de páginas de 1.000.000 de niveles de profundidad, diccionarios comprimidos en object streams repartidos al azar, `/MediaBox`, `/Rotate` y `/Resources` heredados de nodos lejanos, un fractal distinto en cada página, tamaños de 30 × 30 pt a 381 km y 1.000.000 de marcadores. |
-| `singularidad_babel.pdf` | 53 KB | Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. El patrón llena un cuadro con un agujero, y encima hay piezas lisas. La página 2 es la primera ampliada 10^20 veces. |
-| `singularidad_oraculo.pdf` | 15 KB | Un conjunto de Mandelbrot que calcula el propio PDF: una función PostScript sin bucles, con 10.000 iteraciones desenrolladas (más de 410.000 operadores), que se evalúa en cada píxel y otra vez con cada zoom. |
+| `singularidad_babel.pdf` | 53 KB | Patrones de mosaico dentro de patrones de mosaico, 42 niveles: 10^84 celdas, más que átomos hay en el universo observable. Las últimas son más pequeñas que la longitud de Planck. Cada nivel usa dos patrones del siguiente, así que dibujar una sola celda de cada uno tampoco te salva: son 2^42 caminos. El patrón llena un cuadro con un agujero, y encima hay piezas lisas. Cada celda lleva una torre de cajas, un disco y un triángulo. La página 2 es la primera ampliada 10^20 veces. |
+| `singularidad_oraculo.pdf` | 15 KB | Un conjunto de Mandelbrot que calcula el propio PDF: una función PostScript sin bucles, con 10.000 iteraciones desenrolladas (más de 410.000 operadores), que se evalúa en cada píxel y otra vez con cada zoom. En cada ronda, con otra fórmula: un atajo hecho para z² + c no sirve. |
 | `singularidad_firmamento.pdf` | 20 KB | El oráculo encuadrado en su cardioide, con una retícula de trampas diminutas que solo se activan pasadas 400 iteraciones: dentro del negro aparece un cielo de estrellas de uno o dos píxeles. Quien rellene un bloque porque todo su borde llega al tope de iteraciones, en vez de calcular cada píxel, se queda sin estrellas. |
-| `singularidad_enigma.pdf` | 300 KB | Cada píxel cifra sus coordenadas con 100.000 rondas de una red de Feistel, con una clave distinta en cada ronda: (x, y) → (y, (x + y² + k) mod 4093). Solo enteros por debajo de 2^24: la respuesta es exacta incluso en float32. No hay ciclos que detectar, ni bloques repetidos que enrollar, ni parecido entre vecinos que interpolar. Hay que calcularlo todo. |
+| `singularidad_enigma.pdf` | 300 KB | Cada píxel cifra sus coordenadas con 100.000 rondas de una red de Feistel, con una clave distinta en cada ronda: (x, y) → (y, (x + y² + k) mod 4093). Solo enteros por debajo de 2^24: la respuesta es exacta incluso en float32. No hay ciclos que detectar, ni bloques repetidos que enrollar, ni parecido entre vecinos que interpolar. Hay que calcularlo todo. La segunda mitad de las rondas va en binario, con sumas y `xor`. |
 | `singularidad_guiones.pdf` | 23 KB | 999 líneas discontinuas con guiones de una millonésima de punto: 10^13 guiones. La proporción de guion y hueco cambia de una línea a otra y forma un dibujo; quien pinte la línea continua lo pierde. |
-| `singularidad_ovillo.pdf` | 8 MB | Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre sí: 333.334 agujas mucho más finas que un píxel. |
-| `singularidad_cebolla.pdf` | 13 MB | 100.000 recortes circulares seguidos, sin `q` ni `Q` entre ellos: el recorte es la intersección de todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo que queda. Quien guarde una máscara por recorte necesita terabytes; quien vuelva a intersecarlos todos en cada relleno, 10^10 pruebas. |
+| `singularidad_ovillo.pdf` | 8 MB | Un único path relleno con 1.000.002 aristas que cruzan la página de lado a lado y se cortan entre sí: 333.334 agujas mucho más finas que un píxel. Una de cada ocho está escrita seis veces: pintar lo mismo dos veces es pintarlo una. |
+| `singularidad_cebolla.pdf` | 13 MB | 100.000 recortes seguidos (la mitad círculos, la mitad estrellas), sin `q` ni `Q` entre ellos: el recorte es la intersección de todos los anteriores. Después de cada uno se pinta la página entera de otro color, que solo cae en lo que queda. Quien guarde una máscara por recorte necesita terabytes; quien vuelva a intersecarlos todos en cada relleno, 10^10 pruebas. |
 
 `babel`, `oraculo`, `firmamento`, `enigma`, `guiones`, `ovillo` y `cebolla` castigan la fuerza bruta, pero un lector listo puede con ellos: su respuesta correcta se calcula en `medir/referencia.py`, con numpy y sin ningún lector de PDF, en unos minutos los siete. No hay excusas.
 
@@ -155,6 +156,21 @@ python3 medir/conformidad.py tabla            # resumen en texto
 ```
 
 Los resultados se publican en [la web de la arena](https://pdf-arena.com/).
+
+## PDFs reales
+
+Los monstruos, la conformidad y los PDFs hostiles los escribimos nosotros, y un motor puede acabar sabiéndose nuestro examen de memoria. Así que hay un quinto examen que no hemos escrito: los PDFs de las pruebas de [pdf.js](https://github.com/mozilla/pdf.js), en su mayoría de informes de fallos de gente que solo quería abrir un documento. `medir/reales.py` se los baja (a `out/reales/`, fuera de git, de un commit fijo), dibuja la primera página de cada uno y mira si sale lo que tiene que salir.
+
+Aquí la respuesta no se puede calcular, así que hacen de jueces cuatro lectores maduros: MuPDF, PDFium, Poppler y PDFKit. Una página solo se juzga si al menos tres coinciden, y a cada juez, y a los motores hechos con su código, los juzgan los otros tres. El suavizado y las letras corridas un píxel no cuentan, y la velocidad tampoco.
+
+```sh
+python3 medir/reales.py consenso              # baja el corpus y lo dibuja con los cuatro jueces
+python3 medir/reales.py medir                 # se lo pasa a todos los lectores
+python3 medir/reales.py tabla                 # resumen en texto
+python3 medir/reales.py sospechas             # páginas en las que quizá se equivocan los jueces
+```
+
+¿Crees que en alguno tu lector acierta y los jueces no? Abre una incidencia.
 
 ## Mediciones de referencia
 
