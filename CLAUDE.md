@@ -21,6 +21,7 @@ Historia breve:
 - **Nunca rebajar la dificultad.** No crear variantes "para que al menos renderice algo". Por eso se borró `malla_1000`, una malla de 1000×1000 que Poppler sí dibujaba.
 - **Todo debe ser PDF válido** según la especificación. Nada de ficheros corruptos ni xref rotas: la tortura tiene que ser legal.
 - Cada monstruo ataca **un punto débil distinto** del visor.
+- **Si el PR de un lector no está fusionado, sus resultados no se suben** (decidido el 22-12-2026, tras ver GoodhartPDF en la web sin su PR fusionado): ni a la web, ni a los `*.jsonl` versionados, ni su `medir/contrincantes/<id>.json`. Se puede medir en una rama aparte para juzgarlo, pero sus líneas se quedan fuera de git y la rama se borra. Antes de regenerar la web o hacer commit de resultados, comprobar que cada lector con líneas nuevas tiene su PR fusionado.
 - **La arena solo mide PDFs con semilla** (decidido el 16-12-2026, tras el PR de El Puntillista, que reconocía la forma exacta en que escribía `generar.py`). Es el único modo: no hay tabla con los originales.
 - El usuario habla en español; el código y la documentación están en español.
 - **El dibujo depende de la semilla y el PDF no la lleva** (desde el 21-12-2026, tras GoodhartPDF): ninguna respuesta se puede precalcular ni sacar del fichero sin leerlo entero. La dificultad (el coste) sí tiene que ser la misma con cualquier semilla.
