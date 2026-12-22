@@ -24,7 +24,21 @@ final class Estado {
     public function __construct() { $this->fcs = $this->scs = EspacioColor::dev('Gray'); }
 }
 
+/** La página hay que pintarla $k veces más fina y promediar (ver Interp::afinar()). */
+final class MasFino extends Exception { public function __construct(public int $k) { parent::__construct('más fino'); } }
+
 final class Interp {
+    public static bool $afina = false;
+    /**
+     * Las figuras se componen una a una con su cobertura, como si lo que tapa cada una dentro de un píxel no tuviera que
+     * ver con lo que tapan las demás. Donde los bordes casan (teselas de un patrón, grupos, recortes metidos unos en
+     * otros, trazos pegados canto con canto) no es verdad y quedan costuras: esas páginas se pintan más finas y se promedian.
+     */
+    public static function afinar(int $k): void {
+        if (!self::$afina || $k < 2) return;
+        self::$usos = [];           // lo ya contado no se ha llegado a pintar
+        throw new MasFino($k);
+    }
     public Capa $L;
     public Estado $st;
     private array $pila = [];
@@ -97,6 +111,7 @@ final class Interp {
 
     // ------------------------------------------------------------------ página
     public function pagina(array $pg, array $her, Capa $L, array $ctm): void {
+        self::$directos = 0;
         $this->L = $L;
         $st = new Estado();
         $st->ctm = $ctm;
@@ -108,6 +123,7 @@ final class Interp {
         $c = $this->pdf->res($pg['Contents'] ?? null);
         if ($c !== null) $this->flujos($c instanceof Stm ? [$c] : array_map(fn($r) => $this->pdf->res($r), (array)$c));
         $this->anotaciones($pg, $ctm);
+        if (self::$afina && $L->nat !== null) self::afinar($L->nat->costuras());
     }
 
     /** Las apariencias (/AP /N) de las anotaciones visibles, encima de la página. */
@@ -147,9 +163,25 @@ final class Interp {
         }
     }
 
-    /** Los trozos de varios streams, uno detrás de otro (una palabra no puede pasar de uno a otro). */
+    /** Los trozos de varios streams, uno detrás de otro (una palabra no puede pasar de uno a otro). Uno enorme va entero, como [ruta, posición, largo, stream]. */
     private function seguidos(array $lista): Generator {
-        foreach ($lista as $s) if ($s instanceof Stm) { yield from $this->pdf->trozos($s); yield "\n"; }
+        foreach ($lista as $s) if ($s instanceof Stm) {
+            $d = self::$directos === 0 ? $this->pdf->directo($s) : null;
+            if ($d !== null) yield [...$d, $s]; else yield from $this->pdf->trozos($s);
+            yield "\n";
+        }
+    }
+    private static int $directos = 0;            // el núcleo solo adelanta un contenido a la vez
+
+    /** Lo que queda de un stream enorme a partir de una posición ya descomprimida, y lo que venga detrás. */
+    private function resto(Stm $s, int $salta, Generator $g): Generator {
+        foreach ($this->pdf->trozos($s) as $c) {
+            $n = strlen($c);
+            if ($salta >= $n) { $salta -= $n; continue; }
+            yield $salta ? substr($c, $salta) : $c;
+            $salta = 0;
+        }
+        for ($g->next(); $g->valid(); $g->next()) yield $g->current();
     }
 
     /**
@@ -164,37 +196,62 @@ final class Interp {
         $fin = false;
         while (!$fin) {
             // un trozo grande sale en cuanto está; el siguiente se descomprime mientras el núcleo trabaja
+            $dir = null;
             for ($ch = ''; !$falta && $g->valid();) {
-                $ch .= $g->current();
+                $c = $g->current();
+                if (is_array($c)) { if ($ch === '') $dir = $c; break; }
+                $ch .= $c;
                 if (strlen($ch) > 1 << 17) $falta = true; else { $g->next(); if (strlen($ch) > 1 << 16) break; }
             }
             $fin = !$falta && !$g->valid();
             // lo que sobró del trozo anterior; se pega al nuevo solo si hace falta mirarlo
             $antes = $pos >= strlen($antes) ? substr($buf, $pos - strlen($antes)) : substr($antes, $pos) . $buf;
             $buf = $ch; $pos = 0;
-            if ($hay) $f->contenido($ch, null, $fin, $base, $f->prof, true);
+            if ($dir !== null) {
+                if (!$hay && $antes !== '') $f->contenido($antes, $this->empaqueta($f), false, $base, $base, false);
+                if (!$hay && $antes !== '') { $f->respuesta(); $hay = true; }
+                $f->directo($dir[0], $dir[1], $dir[2], $hay ? null : $this->empaqueta($f), $base, $f->prof, $hay);
+                self::$directos++;
+            }
+            elseif ($hay) $f->contenido($ch, null, $fin, $base, $f->prof, true);
             else { $buf = $antes . $ch; $antes = ''; $f->contenido($buf, $this->empaqueta($f), $fin, $base, $base, false); }
             $f->dueno = $yo; $hay = true;
             unset($ch);
             if ($falta) { $g->next(); $falta = false; }
             for (;;) {
                 [$mot, $a, $b, $np, $ns, $prof, $p, $pend] = $f->respuesta();
-                if ($mot === Bloste::NADA) { $pos = $p; if ($fin) $this->desempaqueta($f); break; }
+                if ($mot === Bloste::NADA) {
+                    if ($dir !== null) { [$buf] = $f->texto($p, PHP_INT_MAX); $antes = ''; $p = 0; self::$directos--; $g->next(); $fin = !$g->valid(); }
+                    $pos = $p; if ($fin) $this->desempaqueta($f); break;
+                }
+                $cam = $np > 0 ? $f->camino($np, $ns) : [[], [], []];            // viene detrás de la respuesta: antes de pedir nada más
+                if ($dir !== null) {
+                    // en un contenido directo, el texto lo tiene el núcleo
+                    if ($mot === Bloste::FALLO || $mot === Bloste::SERIE) $a = $b = $p;
+                    [$buf] = $f->texto($a, $b); $b -= $a; $a = 0; $antes = '';
+                    if ($mot === Bloste::FALLO || $mot === Bloste::SERIE || substr($buf, -2) === 'BI') {
+                        // no se puede seguir así: lo que falta, trozo a trozo
+                        [$c, $abs] = $f->texto($p, PHP_INT_MAX);
+                        $f->para(); self::$directos--;
+                        $buf .= $c; $p = $b; $f->dueno = 0;
+                        $g = $this->resto($dir[3], $abs, $g); $dir = null; $fin = false;
+                    }
+                }
                 if ($antes !== '') { $buf = $antes . $buf; $antes = ''; }
                 $this->desempaqueta($f);
-                $this->P = $this->S = $this->Cl = [];
+                [$this->P, $this->S, $this->Cl] = $cam; unset($cam);
                 if ($np > 0) {
-                    [$this->P, $this->S, $this->Cl] = $f->camino($np, $ns);
                     $this->cx = $this->P[2 * $np - 2]; $this->cy = $this->P[2 * $np - 1];
                 }
                 $this->pendClip = [null, 'nz', 'eo'][$pend];
                 if ($mot === Bloste::FALLO) { $L->traer(); $p = $a; }
                 elseif ($mot === Bloste::GLIFO) $this->faltan($f, substr($buf, $a, $b - $a));
-                else {
+                elseif ($mot === Bloste::OPERADOR) {
                     if ($b - $a >= 2 && substr($buf, $b - 2, 2) === 'BI') {
                         // imagen en línea: hasta que esté entera
                         while (($p = $this->imagenEnLinea($buf, $b - 2, $fin)) === null) {
-                            for ($ch = ''; strlen($ch) < 1 << 16 && $g->valid(); $g->next()) $ch .= $g->current();
+                            for ($ch = ''; strlen($ch) < 1 << 16 && $g->valid() && is_string($g->current()); $g->next()) $ch .= $g->current();
+                            if ($ch === '' && $g->valid()) $g = $this->resto($g->current()[3], 0, $g);
                             $fin = !$g->valid(); $buf .= $ch; $f->dueno = 0;
                         }
                     } else {
@@ -207,13 +264,19 @@ final class Interp {
                 if ($L->nat === null) {          // hay que seguir en PHP
                     $this->est = $f->pila($base, $prof - $base, $this);
                     $this->pila = [];
+                    if ($dir !== null) {
+                        [$buf, $abs] = $f->texto($p, PHP_INT_MAX); $p = 0;
+                        $f->para(); self::$directos--;
+                        $g = $this->resto($dir[3], $abs, $g);
+                    }
                     $this->correr((function () use ($g, $buf, $p) {
                         yield substr($buf, $p);
-                        for (; $g->valid(); $g->next()) yield $g->current();
+                        for (; $g->valid(); $g->next()) if (is_string($c = $g->current())) yield $c; else yield from $this->pdf->trozos($c[3]);
                     })());
                     return;
                 }
-                if ($f->dueno === $yo) $f->sigue($this->empaqueta($f), $this->P, $this->S, $this->Cl, $base, $prof, $this->pendClip === null ? 0 : ($this->pendClip === 'nz' ? 1 : 2), $p);
+                if ($dir !== null) $f->sigue($this->empaqueta($f), $this->P, $this->S, $this->Cl, $base, $prof, $this->pendClip === null ? 0 : ($this->pendClip === 'nz' ? 1 : 2), $p, true);
+                elseif ($f->dueno === $yo) $f->sigue($this->empaqueta($f), $this->P, $this->S, $this->Cl, $base, $prof, $this->pendClip === null ? 0 : ($this->pendClip === 'nz' ? 1 : 2), $p);
                 else {
                     $buf = substr($buf, $p); $p = 0;
                     $f->contenido($buf, $this->empaqueta($f), $fin, $base, $prof, false);
@@ -1116,6 +1179,7 @@ final class Interp {
         $x0 = max($rc2->x0, $L0->x0); $y0 = max($rc2->y0, $L0->y0);
         $x1 = min($rc2->x1, $L0->x0 + $L0->w); $y1 = min($rc2->y1, $L0->y0 + $L0->h);
         if ($x1 <= $x0 || $y1 <= $y0) return null;
+        self::afinar(2);
         $w = $x1 - $x0; $h = $y1 - $y0;
         $capa = new Capa($x0, $y0, $w, $h);
         $capa->ko = $ko;
@@ -1338,6 +1402,12 @@ final class Interp {
         $ow = $ix1 - $ix0; $oh = $iy1 - $iy0;
         // Fila y columna de origen de cada píxel de salida (caja de origen del píxel), y muestras por caja
         $sx = $W / ($dx1 - $dx0); $sy = $H / ($dy1 - $dy0);
+        if ($sx >= 2 && $sy >= 2 && $this->L->nat !== null) {
+            // el núcleo nativo suma todos los píxeles, en el orden de la imagen; aquí se le da la vuelta si hace falta
+            $s = $this->L->nat->reducida($this->pdf->trozos($im), $W, $H, $nc, $ow, $oh, [
+                $flipX ? $W - ($ix1 - $dx0) * $sx : ($ix0 - $dx0) * $sx, $sx, $flipY ? $H - ($iy1 - $dy0) * $sy : ($iy0 - $dy0) * $sy, $sy]);
+            if ($s !== null) { $this->ponerReducida($s, $ix0, $iy0, $ow, $oh, $flipX, $flipY, $inv); return; }
+        }
         $mc = max(1, min(6, (int)floor($sx)));   // muestras por lado en cada caja
         $mf = max(1, min(6, (int)floor($sy)));
         // columnas de origen que se leen en cada píxel de salida
@@ -1420,6 +1490,20 @@ final class Interp {
             }
         }
         if ($L !== $this->L) $this->componer($this->L, $L, 1.0, 'Normal', $st->clip, null);
+    }
+
+    private function ponerReducida(array $s, int $x0, int $y0, int $w, int $h, bool $flipX, bool $flipY, bool $inv): void {
+        $o = new Capa($x0, $y0, $w, $h);
+        for ($y = 0, $i = 0; $y < $h; $y++) {
+            $f = ($flipY ? $h - 1 - $y : $y) * $w;
+            for ($x = 0; $x < $w; $x++, $i++) {
+                $j = 3 * ($f + ($flipX ? $w - 1 - $x : $x));
+                $r = $s[$j]; $g = $s[$j + 1]; $b = $s[$j + 2];
+                if ($inv) { $r = 1.0 - $r; $g = 1.0 - $g; $b = 1.0 - $b; }
+                $o->R[$i] = $r; $o->G[$i] = $g; $o->B[$i] = $b; $o->A[$i] = 1.0;
+            }
+        }
+        $this->componer($this->L, $o, $this->st->ca, $this->st->bm, $this->st->clip, $this->st->sm);
     }
 
     // ------------------------------------------------------------------ sombreados

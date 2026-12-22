@@ -6,7 +6,7 @@ declare(strict_types=1);
 final class BlosteRoto extends Exception {}
 
 final class Bloste {
-    public const NADA = 0, OPERADOR = 1, GLIFO = 2, FALLO = 3;
+    public const NADA = 0, OPERADOR = 1, GLIFO = 2, FALLO = 3, SERIE = 4;
     private const MAPA = 1 << 24;
     private const EST = 'd32a/q21b/d12c/qmn', LARGO = 528;
     private const FUSION = ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight', 'SoftLight', 'Difference', 'Exclusion', 'Hue', 'Saturation', 'Color', 'Luminosity'];
@@ -33,7 +33,7 @@ final class Bloste {
     private function __construct() {
         $f = @tmpfile() ?: null;
         if ($f !== null && !@ftruncate($f, self::MAPA)) $f = null;
-        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Bloste.masa'), 'entrada'), $f);
+        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Inflado.masa') . file_get_contents(__DIR__ . '/Bloste.masa'), 'entrada'), $f);
         stream_set_chunk_size($this->out, 1 << 20);
         $this->pide(0, 0, Paralelo::nucleos());
         if (unpack('q', $this->lee(8))[1] === 2) $this->mapa = $f;
@@ -62,6 +62,9 @@ final class Bloste {
         $this->w = $w; $this->h = $h; $this->prof = 0; $this->reg = []; $this->ids = [];
     }
     public function termina(): void { $this->pide(11, 0); $this->lee(8); }
+    /** Cuántas veces más fina conviene pintar la página para que no se noten las juntas de lo que lleva. */
+    public function costuras(): int { $this->pide(18, 0); return unpack('q', $this->lee(8))[1]; }
+    public function reduce(int $k): void { $this->pide(19, 0, $k); }
     public function ppm(string $ruta, int $w, int $h): void {
         $c = "P6\n$w $h\n255\n";
         $this->pide(13, strlen($ruta), strlen($c), datos: $ruta);
@@ -80,6 +83,37 @@ final class Bloste {
         return [$R, $G, $B];
     }
 
+    // ------------------------------------------------------------------ imágenes enormes
+    /**
+     * Una imagen de 8 bits de $W x $H y $nc componentes, reducida a $w x $h: la columna x sale de $q[1] columnas a partir
+     * de $q[0] + x * $q[1], y las filas, igual con $q[2] y $q[3]. Devuelve los $w * $h * 3 valores, o null si no puede.
+     */
+    public function reducida(iterable $trozos, int $W, int $H, int $nc, int $w, int $h, array $q): ?array {
+        $rb = $W * $nc; $mitad = self::MAPA >> 1;
+        if ($this->mapa === null || $rb > $mitad - 8) return null;
+        $this->pide(20, 0, $W, $H, $nc, $w, $h, datos: pack('d4', ...$q));
+        // dos mitades del fichero compartido: mientras el núcleo suma una, aquí se descomprime la otra
+        $cabe = intdiv($mitad - 8, $rb);          // las lecturas son de ocho en ocho bytes
+         $buf = ''; $fila = 0; $cual = 0; $debe = 0;
+        $echa = function (string $s, int $n) use (&$fila, &$cual, &$debe, $mitad): void {
+            if ($debe === 2) { $this->lee(8); $debe--; }
+            fseek($this->mapa, $cual * $mitad); fwrite($this->mapa, $s);
+            $this->pide(21, 0, $cual * $mitad, $n, $fila);
+            $fila += $n; $cual ^= 1; $debe++;
+        };
+        foreach ($trozos as $t) {
+            $buf = $buf === '' ? $t : $buf . $t;
+            $o = 0; $l = strlen($buf);
+            while ($fila < $H && ($n = min($cabe, $H - $fila, intdiv($l - $o, $rb))) > 0 && ($n * $rb >= 1 << 20 || $n === $H - $fila)) { $echa(substr($buf, $o, $n * $rb), $n); $o += $n * $rb; }
+            if ($o) $buf = substr($buf, $o);
+            if ($fila >= $H) break;
+        }
+        if ($fila < $H && ($n = min($cabe, $H - $fila, intdiv(strlen($buf), $rb))) > 0) $echa(substr($buf, 0, $n * $rb), $n);
+        for (; $debe > 0; $debe--) $this->lee(8);
+        $this->pide(22, 0);
+        return array_values(unpack('f*', $this->lee($w * $h * 12)));
+    }
+
     // ------------------------------------------------------------------ contenido
     public function contenido(string $s, ?string $est, bool $fin, int $base, int $prof, bool $sigue): void {
         $n = strlen($s);
@@ -88,10 +122,21 @@ final class Bloste {
         $this->pide(2, $n, $est !== null ? 1 : 0, $fin ? 1 : 0, $base, $sigue ? 1 : 0, $prof, $m ? 1 : 0, $est ?? '');
         if (!$m) $this->manda($s);
     }
-    public function sigue(string $est, array $P, array $S, array $Cl, int $base, int $prof, int $pend, int $pos): void {
+    /** Contenido que está tal cual en el fichero: lo descomprime y lo adelanta el núcleo, entre todos los procesadores. */
+    public function directo(string $ruta, int $off, int $largo, ?string $est, int $base, int $prof, bool $sigue): void {
+        $this->pide(16, strlen($ruta), $off, $largo, $base, $sigue ? 1 : 0, $prof, 0, $ruta . ($est ?? ''));
+    }
+    /** Lo que hay entre dos posiciones del contenido directo, y hasta dónde del flujo descomprimido ha llegado el núcleo. */
+    public function texto(int $a, int $b): array {
+        $this->pide(15, 0, $a, $b);
+        [$n, $abs] = array_values(unpack('q2', $this->lee(16)));
+        return [$n > 0 ? $this->lee($n) : '', $abs];
+    }
+    public function para(): void { $this->pide(17, 0); }
+    public function sigue(string $est, array $P, array $S, array $Cl, int $base, int $prof, int $pend, int $pos, bool $directo = false): void {
         $ns = count($S); $c = '';
         if ($ns) $c = pack('d*', ...$P) . pack('q*', ...array_map(fn($v) => $v >> 1, $S)) . pack('q*', ...array_map('intval', $Cl));
-        $this->pide(3, 0, count($P) >> 1, $ns, $base, $pend, $pos, $prof, $est . $c);
+        $this->pide(3, $directo ? 1 : 0, count($P) >> 1, $ns, $base, $pend, $pos, $prof, $est . $c);
     }
     /** @return array [motivo, desde, hasta, puntos, subcaminos, estados guardados, posición, recorte pendiente] */
     public function respuesta(): array {

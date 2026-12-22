@@ -26,6 +26,7 @@ require __DIR__ . '/Nucleo.php';
 require __DIR__ . '/Bloste.php';
 
 const CHURRO_VERSION = '2';
+const FINO_MAX = 2000000;           // píxeles; en un lienzo mayor las costuras ya se ven finas
 
 function evento(array $o): void {
     echo json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), "\n";
@@ -90,9 +91,10 @@ function main(array $argv): int {
     foreach ($paginas as $p) {
         if ($p < 1 || $p > $n) { evento(['paso' => 'pagina', 'n' => $p, 'error' => 'la página no existe']); $fallos++; continue; }
         $t = hrtime(true);
+        $fino = 1; $pg = null;
         otra:
         try {
-            [$pg, $her] = $pdf->pagina($p);
+            if ($pg === null) [$pg, $her] = $pdf->pagina($p);
             [$x0, $y0, $x1, $y1] = caja($pdf, $her);
             $uu = (float)$pdf->get($pg, 'UserUnit', 1.0);
             $rot = (((int)$pdf->res($her['Rotate'] ?? 0)) % 360 + 360) % 360;
@@ -101,10 +103,10 @@ function main(array $argv): int {
             $wp = ($girada ? $h : $w) * $uu; $hp = ($girada ? $w : $h) * $uu;
             if ($wp >= $hp) { $wpx = $lado; $hpx = (int)($lado * $hp / $wp + 0.5); }
             else { $hpx = $lado; $wpx = (int)($lado * $wp / $hp + 0.5); }
-            $wpx = max(1, $wpx); $hpx = max(1, $hpx);
+            $wpx = max(1, $wpx) * $fino; $hpx = max(1, $hpx) * $fino;
+            Interp::$afina = $fino === 1 && $wpx * $hpx <= FINO_MAX;
             // unidades de la página -> píxeles
-            if (!$girada) { $sx = $wpx / $w; $sy = $hpx / $h; }
-            else { $sx = $wpx / $h; $sy = $hpx / $w; }
+            $sx = $sy = $lado * $fino / max($w, $h);          // la misma en los dos ejes: el lado menor, redondeado, no estira el dibujo
             $ctm = match ($rot) {
                 0 => [$sx, 0.0, 0.0, -$sy, -$x0 * $sx, $y1 * $sy],
                 90 => [0.0, $sy, $sx, 0.0, -$y0 * $sx, -$x0 * $sy],
@@ -115,11 +117,15 @@ function main(array $argv): int {
             $in = new Interp($pdf);
             $in->pagina($pg, $her, $capa, $ctm);
             $capa->nat?->termina();
+            if ($fino > 1) { $capa->reduce($fino); $wpx = $capa->w; $hpx = $capa->h; }
             $s = (hrtime(true) - $t) / 1e9;
             escribirPpm($capa, "{$prefijo}_p{$p}.ppm");
             $ev = ['paso' => 'pagina', 'n' => $p, 's' => $s, 'pt' => [$wp, $hp], 'px' => [$wpx, $hpx]];
             if ($in->avisos) fwrite(STDERR, 'churro: ' . implode('; ', $in->avisos) . "\n");
             evento($ev);
+        } catch (MasFino $e) {
+            $fino = $e->k;          // lleva bordes que casan: otra vez, más fina
+            goto otra;
         } catch (BlosteRoto) {
             $nat = null;            // el núcleo nativo ha fallado: la página, otra vez y en PHP
             goto otra;

@@ -108,6 +108,7 @@ final class Patrones {
         }
         if (!$s instanceof Stm) return null;
         if ((int)$pdf->res($s->d['PatternType'] ?? 0) !== 1) return null;
+        Interp::afinar(2);
         $nums = fn($a, $def) => is_array($pdf->res($a)) ? array_map(fn($v) => (float)$pdf->res($v), $pdf->res($a)) : $def;
         $m = $nums($s->d['Matrix'] ?? null, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         $bb = $nums($s->d['BBox'] ?? null, [0.0, 0.0, 1.0, 1.0]);

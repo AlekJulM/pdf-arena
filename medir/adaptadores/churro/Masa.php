@@ -6,8 +6,10 @@
 // funciones, con `static inline` incrustadas de verdad. Restricciones: la asignación es una sentencia, no una
 // expresión, y como mucho 8 argumentos de cada clase.
 //
-// Generación directa desde el árbol: cada variable local vive en un registro (x9-x15 y x19-x27, v8-v31) mientras queden,
-// y si no, en la pila; las expresiones usan x0-x8 y v0-v7. Quien llama no guarda nada más que sus temporales vivos;
+// Generación directa desde el árbol, en dos pasadas por función. La primera, de ensayo, apunta cuándo vive cada variable
+// local y cuánto se usa (lo de dentro de un bucle pesa más); con eso se reparten los registros (x9-x15, x19-x27 y x29;
+// v8-v31): las que más pesan eligen antes, dos que no coinciden en el tiempo comparten registro y las que no caben van a
+// la pila. La segunda genera el código. Las expresiones usan x0-x8 y v0-v7. Quien llama no guarda nada más que sus temporales vivos;
 // quien es llamado guarda los registros que use. x16 y x17 son de usar y tirar; x28 apunta a las globales.
 declare(strict_types=1);
 
@@ -27,7 +29,6 @@ final class Masa {
     private array $usosLit = [];       // [índice, bytes]
     // estado de la función en curso
     private array $amb = [];           // ámbitos: nombre => local
-    private array $libX = [], $libV = [];
     private array $usaX = [], $usaV = [];
     private int $tX = 0, $tV = 0;      // temporales ocupados (bits)
     private array $etq = [];           // etiqueta => índice
@@ -38,6 +39,15 @@ final class Masa {
     private array $retorno = [];       // [etiqueta, destino o null, tipo]
     private string $fun = '';
     private int $prof = 0;
+    // reparto de registros
+    private bool $ensayo = false;
+    private int $suc = 0;              // reloj de sucesos del ensayo
+    private float $peso = 1.0;
+    private array $vars = [];          // [clase, desde, hasta, peso] de cada variable, en el orden en que se declaran
+    private array $tocadas = [];       // las que se han usado en la sentencia en curso
+    private array $bucles = [];        // [desde, hasta]
+    private array $reparto = [];       // variable => registro, o null
+    private int $nVar = 0;
     private array $enMem = [];         // variables de las que se toma la dirección: van a la pila
     private array $pendientes = [];
     private array $hechas = [];
@@ -661,6 +671,7 @@ final class Masa {
             case 'var':
                 $l = $this->local($n[1]);
                 if ($l !== null && $l[0] === 'reg') {
+                    $this->uso($l[1]);
                     if ($q !== null) { $this->mueve($q, $l[1], $l[2]); return [$q, $l[2], false]; }
                     return [$l[1], $l[2], false];
                 }
@@ -676,7 +687,7 @@ final class Masa {
             case 'post':
                 $l = $n[2][0] === 'var' ? $this->local($n[2][1]) : null;
                 if ($l === null || $l[0] !== 'reg') $this->error('x++ dentro de una expresión, solo con locales en registro');
-                $d = $this->destino($l[2], $q);
+                $d = $this->destino($l[2], $q); $this->uso($l[1]);
                 $this->movx($d[0], $l[1]);
                 $this->sumaImm($l[1], $l[1], ($n[1] === '+' ? 1 : -1) * (self::esPtr($l[2]) ? $this->tam(self::elem($l[2])) : 1));
                 return $d;
@@ -875,6 +886,12 @@ final class Masa {
                 if ($t !== 'u64' || $k <= 0 || ($k & ($k - 1))) return null;
                 return $this->conInmediato('>>', $na, (int)round(log($k, 2)), $t, $q);
             case '&': case '|': case '^':
+                if ($op === '&' && $k > 0 && !($k & ($k + 1)) && $na[0] === 'bin' && $na[1] === '>>' && $na[3][0] === 'k' && $na[3][1] > 0 && ($l = (int)log($k + 1, 2)) + $na[3][1] <= 64 && $l < 53) {
+                    $a = $this->valor($na[2]); $this->suelta($a);      // unos bits de en medio: una sola instrucción
+                    $d = $this->destino($t, $q);
+                    $this->e(0xD3400000 | $na[3][1] << 16 | ($na[3][1] + $l - 1) << 10 | $a[0] << 5 | $d[0]);
+                    return $d;
+                }
                 $m = self::mascara($k);
                 if ($m === null) return null;
                 $a = $this->valor($na); $this->suelta($a);
@@ -1232,7 +1249,7 @@ final class Masa {
             if (!isset($asig[$nom]) && self::clase($v[1]) === self::clase($tp)) { $amb[$nom] = ['reg', $v[0], $tp]; $sueltan[] = $v; }
             else {
                 $l = $this->nueva($tp);
-                if ($l[0] === 'reg') $this->mueve($l[1], $v[0], $tp); else $this->acceso(['i', 31, $l[1], $tp, []], $v[0], false);
+                if ($l[0] === 'reg') { $this->uso($l[1]); $this->mueve($l[1], $v[0], $tp); } else $this->acceso(['i', 31, $l[1], $tp, []], $v[0], false);
                 $this->suelta($v);
                 $amb[$nom] = $l;
             }
@@ -1253,18 +1270,61 @@ final class Masa {
             $this->pon($fin);
             if ($q !== null && $r[2]) { $this->mueve($q, $r[0], $rt); $this->suelta($r); $r = [$q, $rt, false]; }
         }
-        $this->cierraAmb();
+        array_pop($this->amb);
         foreach ($sueltan as $o) if (!($o[2] && $r[2] && $o[0] === $r[0] && (self::clase($o[1]) === 'x') === (self::clase($r[1]) === 'x'))) $this->suelta($o);
         $this->prof--;
         return $r;
     }
 
     // ------------------------------------------------------------------ sentencias
+    /** Se usa un registro: si es de una variable del ensayo, se apunta. */
+    private function uso(int $r): void {
+        if ($r < 1000) return;
+        $this->vars[$r - 1000][2] = ++$this->suc; $this->vars[$r - 1000][3] += $this->peso;
+        $this->tocadas[] = $r - 1000;
+    }
+    /** Fin de una sentencia: lo que se ha usado en ella vive hasta aquí. */
+    private function acaba(int $desde): void {
+        if (!$this->ensayo) return;
+        $this->suc++;
+        for ($i = $desde, $n = count($this->tocadas); $i < $n; $i++) $this->vars[$this->tocadas[$i]][2] = $this->suc;
+    }
+
+    /** Reparte los registros entre las variables del ensayo. */
+    private function repartir(): void {
+        foreach ($this->vars as &$v) {
+            // lo que viene de fuera de un bucle y se usa dentro vive hasta que el bucle acaba
+            do {
+                $otra = false;
+                foreach ($this->bucles as [$a, $b]) if ($v[1] < $a && $v[2] > $a && $v[2] < $b) { $v[2] = $b; $otra = true; }
+            } while ($otra);
+        }
+        unset($v);
+        $w = array_map(fn($v) => $v[3], $this->vars);
+        arsort($w);
+        $regs = ['x' => [9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29], 'v' => range(8, 31)];
+        $oc = ['x' => [], 'v' => []];
+        $this->reparto = [];
+        foreach ($w as $i => $_) {
+            [$c, $a, $b] = $this->vars[$i];
+            $this->reparto[$i] = null;
+            foreach ($regs[$c] as $r) {
+                foreach ($oc[$c][$r] ?? [] as [$x, $y]) if ($a <= $y && $x <= $b) continue 2;
+                $oc[$c][$r][] = [$a, $b];
+                $this->reparto[$i] = $r;
+                break;
+            }
+        }
+    }
+
     private function nueva(string $t, bool $mem = false): array {
         $t2 = in_array($t, ['i32', 'u32', 'u16', 'u8'], true) ? 'i64' : $t;
         if (!$mem && $t[-1] !== ']' && !isset($this->structs[$t])) {
-            if (self::clase($t2) === 'x') { if ($this->libX) { $r = array_shift($this->libX); $this->usaX[$r] = true; return ['reg', $r, $t2]; } }
-            elseif ($this->libV) { $r = array_shift($this->libV); $this->usaV[$r] = true; return ['reg', $r, $t2]; }
+            $c = self::clase($t2) === 'x' ? 'x' : 'v'; $k = $this->nVar++;
+            if ($this->ensayo) { $this->vars[$k] = [$c, ++$this->suc, $this->suc, 0.0]; $this->tocadas[] = $k; return ['reg', 1000 + $k, $t2]; }
+            if (($this->vars[$k][0] ?? '') !== $c) $this->error('las dos pasadas no coinciden');
+            $r = $this->reparto[$k];
+            if ($r !== null) { if ($r !== 29) { if ($c === 'x') $this->usaX[$r] = true; else $this->usaV[$r] = true; } return ['reg', $r, $t2]; }
             $t = $t2;
         }
         $o = $this->pila * 16;
@@ -1272,28 +1332,20 @@ final class Masa {
         return ['pila', $o, $t];
     }
 
-    private function cierraAmb(): void {
-        $sin = [];
-        foreach (array_reverse(array_pop($this->amb)) as $n => $l) {
-            if ($n === '#' || $l[0] !== 'reg') continue;
-            // (los parámetros incrustados que son registros de otro no se devuelven)
-            if (self::clase($l[2]) === 'x') { if ($l[1] >= 9 && !$this->ocupado($l[1], 'x')) array_unshift($this->libX, $l[1]); }
-            elseif ($l[1] >= 8 && !$this->ocupado($l[1], 'v')) array_unshift($this->libV, $l[1]);
-        }
-    }
-
-    private function ocupado(int $r, string $c): bool {
-        if (in_array($r, $c === 'x' ? $this->libX : $this->libV, true)) return true;
-        foreach ($this->amb as $a) foreach ($a as $n => $l) if ($n !== '#' && $l[0] === 'reg' && $l[1] === $r && (self::clase($l[2]) === 'x') === ($c === 'x')) return true;
-        return false;
-    }
-
     private function hacer(array $s): void {
+        $toc = count($this->tocadas);
+        $this->hacer1($s);
+        if (!in_array($s[0], ['bloque', 'varias', 'if', 'for'], true)) $this->acaba($toc);
+    }
+    /** Una condición suelta (de un if o un bucle). */
+    private function salto(array $c, int $l, bool $s): void { $toc = count($this->tocadas); $this->si($c, $l, $s); $this->acaba($toc); }
+
+    private function hacer1(array $s): void {
         switch ($s[0]) {
             case 'bloque':
                 $this->amb[] = [];
                 foreach ($s[1] as $x) $this->hacer($x);
-                $this->cierraAmb();
+                array_pop($this->amb);
                 return;
             case 'varias': foreach ($s[1] as $x) $this->hacer($x); return;
             case 'decl':
@@ -1315,7 +1367,8 @@ final class Masa {
             case 'expr': $this->suelta($this->valor($s[1])); return;
             case 'if':
                 $no = $this->etiqueta();
-                $this->si($s[1], $no, false);
+                $this->salto($s[1], $no, false);
+                $peso = $this->peso; $this->peso *= 0.5;
                 $this->hacer(['bloque', [$s[2]]]);
                 if ($s[3] !== null) {
                     $fin = $this->etiqueta();
@@ -1324,21 +1377,24 @@ final class Masa {
                     $this->hacer(['bloque', [$s[3]]]);
                     $this->pon($fin);
                 } else $this->pon($no);
+                $this->peso = $peso;
                 return;
             case 'for':
                 $this->amb[] = [];
                 if ($s[1] !== null) $this->hacer($s[1]);
                 $cu = $this->etiqueta(); $sig = $this->etiqueta(); $fin = $this->etiqueta();
-                if ($s[2] !== null) $this->si($s[2], $fin, false);
+                if ($s[2] !== null) $this->salto($s[2], $fin, false);
+                $peso = $this->peso; $this->peso *= 8; $ini = ++$this->suc;
                 $this->pon($cu);
                 $this->lazos[] = [$fin, $sig];
                 $this->hacer(['bloque', [$s[4]]]);
                 array_pop($this->lazos);
                 $this->pon($sig);
                 if ($s[3] !== null) $this->hacer($s[3]);
-                if ($s[2] !== null) $this->si($s[2], $cu, true); else $this->salta($cu);
+                if ($s[2] !== null) $this->salto($s[2], $cu, true); else $this->salta($cu);
                 $this->pon($fin);
-                $this->cierraAmb();
+                $this->peso = $peso; $this->bucles[] = [$ini, ++$this->suc];
+                array_pop($this->amb);
                 return;
             case 'break': $this->salta(end($this->lazos)[0]); return;
             case 'continue': $this->salta(end($this->lazos)[1]); return;
@@ -1363,6 +1419,7 @@ final class Masa {
     private function guarda(array $l, array $v): void {
         $t = $l[2];
         if ($l[0] === 'reg') {
+            $this->uso($l[1]);
             $tv = $this->tipoDe($v);
             if ($v[0] === 'k') { $this->carga(['k', $v[1], $t], $l[1]); return; }
             $o = $this->convierte($this->valor($v, self::clase($tv) === self::clase($t) ? $l[1] : null), $t, $l[1]);
@@ -1381,25 +1438,30 @@ final class Masa {
         $this->fun = $f;
         $antes = $this->c;
         $marca = [count($this->usosLit), count($this->llamadas)];
-        $this->c = []; $this->etq = []; $this->saltos = []; $this->nEtq = 0; $this->pila = 0; $this->tX = $this->tV = 0; $this->prof = 0;
-        $this->libX = [9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27];
-        $this->libV = range(8, 31);
-        $this->usaX = $this->usaV = [];
-        $this->amb = [[]]; $this->lazos = [];
-        $fin = $this->etiqueta();
-        $this->retorno = [$fin, [0, $rt, false], $rt];
-        $x = $v = 0;
-        foreach ($par as [$n, $t]) {
-            $l = $this->nueva($t);
-            $r = self::clase($t) === 'x' ? $x++ : $v++;
-            if ($l[0] === 'reg') $this->mueve($l[1], $r, $t); else $this->acceso(['i', 31, $l[1], $l[2], []], $r, false);
-            $this->amb[0][$n] = $l;
+        $this->vars = $this->bucles = $this->tocadas = []; $this->suc = 0;
+        foreach ([true, false] as $this->ensayo) {
+            $this->usosLit = array_slice($this->usosLit, 0, $marca[0]); $this->llamadas = array_slice($this->llamadas, 0, $marca[1]);
+            $this->c = []; $this->etq = []; $this->saltos = []; $this->nEtq = 0; $this->pila = 0; $this->tX = $this->tV = 0; $this->prof = 0;
+            $this->nVar = 0; $this->peso = 1.0;
+            $this->usaX = $this->usaV = [];
+            $this->amb = [[]]; $this->lazos = [];
+            $fin = $this->etiqueta();
+            $this->retorno = [$fin, [0, $rt, false], $rt];
+            $x = $v = 0;
+            foreach ($par as [$n, $t]) {
+                $l = $this->nueva($t);
+                $r = self::clase($t) === 'x' ? $x++ : $v++;
+                if ($l[0] === 'reg') { $this->uso($l[1]); $this->mueve($l[1], $r, $t); } else $this->acceso(['i', 31, $l[1], $l[2], []], $r, false);
+                $this->amb[0][$n] = $l;
+            }
+            $this->acaba(0);
+            foreach ($cu[1] as $s) {
+                $this->hacer($s);
+                if ($this->tX | $this->tV) $this->error('temporales sin soltar: ' . decbin($this->tX) . ' ' . decbin($this->tV));
+            }
+            $this->pon($fin);
+            if ($this->ensayo) $this->repartir();
         }
-        foreach ($cu[1] as $s) {
-            $this->hacer($s);
-            if ($this->tX | $this->tV) $this->error('temporales sin soltar: ' . decbin($this->tX) . ' ' . decbin($this->tV));
-        }
-        $this->pon($fin);
         // saltos dentro del cuerpo
         $cu = $this->c;
         foreach ($this->saltos as [$i, $l, $k]) {

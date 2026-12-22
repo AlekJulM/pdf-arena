@@ -28,6 +28,22 @@ final class Capa {
         }
     }
 
+    /** De una capa pintada k veces más grande, a su tamaño. */
+    public function reduce(int $k): void {
+        $w = intdiv($this->w, $k); $h = intdiv($this->h, $k);
+        if ($this->nat !== null) $this->nat->reduce($k);
+        else foreach (['R', 'G', 'B', 'A'] as $c) {
+            $a = $this->$c; $o = []; $q = 1.0 / ($k * $k);
+            for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) {
+                $s = 0.0;
+                for ($i = 0, $j = ($y * $this->w + $x) * $k; $i < $k; $i++, $j += $this->w) for ($z = 0; $z < $k; $z++) $s += $a[$j + $z];
+                $o[] = $s * $q;
+            }
+            $this->$c = $o;
+        }
+        $this->w = $w; $this->h = $h;
+    }
+
     /** Lo que hace falta ahora no lo sabe hacer el núcleo nativo: se trae lo pintado y se sigue en PHP. */
     public function traer(): void {
         if ($this->nat === null) return;

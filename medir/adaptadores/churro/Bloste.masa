@@ -19,7 +19,7 @@
 #define LARGA 4096
 #define TOPE 1073741824
 
-struct Com { i64 turno, hechos, W, H, nIt, nPt, sal; };
+struct Com { i64 turno, hechos, W, H, nIt, nPt, sal, cerrojo, nPol, nFQ, nTr, tr[8192]; };      // tr: tramos de la lista de pintura, [desde, hasta)
 struct Item { i32 tipo, clip, x0, y0, x1, y1; f32 r, g, b, a; i64 off, n, aux; };          // 64 bytes
 struct Nodo { i32 padre, solo, x0, y0, x1, y1, tipo, eo; i64 off, n; };                      // 48 bytes
 struct Glifo { i64 off, n; i32 lod[16]; };
@@ -44,14 +44,16 @@ typedef struct Com Com;
 struct Est E; struct Pet P0; struct Res Z;
 struct Com *C; u8 *img; struct Item *I; i32 *IY; struct Nodo *N; f32 *Q; u8 *fijo;
 struct Glifo *G; struct Poli *PO; f32 *FQ; struct Fue *F; struct Nom *NO; struct Est *PI;
-i64 nIt, nNo, nPt, nFQ, nPol, prof, base, W, H, hilos, hiloN;
+i64 nIt, nNo, nPt, prof, base, W, H, hilos, hiloN;
+i64 topeIt, topePt;                            // hasta dónde puede escribir este proceso
+i64 leido, escrito, *PE, cab, malo, corto, sucio, ini0, herF, herS;      // ver «leer por adelantado»
 f64 *PP; i64 *PS; i64 np, ns, cerr, pend; f64 cx, cy; i64 *PC;
 u8 *buf; i64 fin, pos, capBuf, finalB, quieto;
 f64 ov[4100]; i64 oa[4100], ob[4100]; u8 ot[4100]; i64 no, mucho;
 u8 cls[256]; f64 pot[24]; u8 *cad;
 i64 tub[128]; u8 *mapa;
-enum { FIGNZ, FIGEO, ARINZ, ARIEO, TRAZO, TEXTO, PUNTOS, RECT };
-enum { NADA, OPERADOR, GLIFO, FALLO };
+enum { FIGNZ, FIGEO, ARINZ, ARIEO, TRAZO, TEXTO, PUNTOS, RECT, SELLO };
+enum { NADA, OPERADOR, GLIFO, FALLO, SERIE };
 
 i64 leer(u8 *b, i64 n) { while (n > 0) { i64 k = llama(3, 0, b, mini(n, 1 << 20)); if (k <= 0) return 1; b += k; n -= k; } return 0; }
 i64 escribir(i64 fd, u8 *b, i64 n) { while (n > 0) { i64 k = llama(4, fd, b, mini(n, 1 << 20)); if (k <= 0) return 1; b += k; n -= k; } return 0; }
@@ -155,61 +157,88 @@ void punta(f32 x, f32 y, f32 u, f32 v) {
   if (T.conN) { f32 a = T.n0 * x + T.n2 * y, b = T.n1 * x + T.n3 * y, c = T.n0 * u + T.n2 * v, d = T.n1 * u + T.n3 * v; lado(a - fx, b - fy, c - fx, d - fy); }
   else lado(x - fx, y - fy, u - fx, v - fy);
 }
-void tri(f32 ax, f32 ay, f32 bx, f32 by, f32 cx, f32 cy) {
-  if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0.0f) { f32 t = bx; bx = cx; cx = t; t = by; by = cy; cy = t; }
-  punta(ax, ay, bx, by); punta(bx, by, cx, cy); punta(cx, cy, ax, ay);
-}
-f32 cose[52], sene[52]; i64 nCir;
-void circulo(f32 x, f32 y) {
+f32 cose[52], sene[52], girC, girS, girG; i64 nCir;
+void circulo(f32 x, f32 y) {         // en el mismo sentido que los contornos de trazo()
   i64 i; f32 px = x + th * cose[0], py = y;
-  for (i = 1; i <= nCir; i++) { f32 u = x + th * cose[i], v = y + th * sene[i]; punta(px, py, u, v); px = u; py = v; }
+  for (i = 1; i <= nCir; i++) { f32 u = x + th * cose[i], v = y + th * sene[i]; punta(u, v, px, py); px = u; py = v; }
 }
 static inline i64 lejos(f32 y0, f32 y1, f32 m) { return !T.conN && (minf(y0, y1) - m > fy + fbh || maxf(y0, y1) + m < fy); }
 
-void union_(f32 x, f32 y, f32 ax, f32 ay, f32 bx, f32 by) {
-  // a y b: normales (unitarias) de los dos segmentos que se juntan en x, y
-  f32 cruz = ax * by - ay * bx, pe = ax * bx + ay * by;
-  if (absf(cruz) < 1e-6f && pe > 0.0f) return;
-  if (lejos(y, y, T.join == 0 ? th * T.miter : th * 1.5f)) return;
-  if (T.join == 1 && redondo) { circulo(x, y); return; }
-  f32 s = cruz > 0.0f ? -th : th, p1x = x + s * ax, p1y = y + s * ay, p2x = x + s * bx, p2y = y + s * by;
-  if (T.join == 0 && pe > -0.999999f && 1.0f <= T.miter * raizf((1.0f + pe) * 0.5f)) {
-    f32 k = s / (1.0f + pe), tx = x + (ax + bx) * k, ty = y + (ay + by) * k;
-    tri(x, y, p1x, p1y, tx, ty); tri(x, y, tx, ty, p2x, p2y);
-  } else tri(x, y, p1x, p1y, p2x, p2y);
+// El arco de la pluma alrededor de x, y desde la normal a hasta la b, girando hacia sg.
+void arco(f32 x, f32 y, f32 ax, f32 ay, f32 bx, f32 by, f32 sg) {
+  f32 c = ax, d = ay, px = x + th * ax, py = y + th * ay, r = th * girG, sn = girS * sg; i64 i;
+  for (i = 0; i < nCir; i++) {
+    f32 e = c * girC - d * sn; d = c * sn + d * girC; c = e;
+    if ((c * by - d * bx) * sg <= 0.0f && c * bx + d * by > 0.0f) break;
+    f32 u = x + r * c, v = y + r * d; punta(px, py, u, v); px = u; py = v;
+  }
+  punta(px, py, x + th * bx, y + th * by);
 }
 
+// Cada trazo se rellena por su contorno: el lado izquierdo de ida (L) y el derecho de vuelta (R). En las esquinas, por
+// fuera, inglete, bisel o arco; por dentro, el cruce de los dos lados si cabe, y si no, pasando por el vértice.
 void trazo(f32 *p, i64 n) {
   f32 *e = p + n;
   while (p < e) {
-    i32 *c = (i32 *)p; i64 k = c[0], ce = c[1], i, hay = 0; f32 *f = p + 2, pnx = 0.0f, pny = 0.0f, qnx = 0.0f, qny = 0.0f, x0 = f[0], y0 = f[1], x = x0, y = y0;
+    i32 *c = (i32 *)p; i64 k = c[0], ce = c[1], i, hay = 0, pri = 1; f32 *f = p + 2, x0 = f[0], y0 = f[1], x = x0, y = y0;
+    f32 ax = 0.0f, ay = 0.0f, la = 0.0f, lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f, jlx = 0.0f, jly = 0.0f, jrx = 0.0f, jry = 0.0f;
     p = f + 2 * k;
     if (ce && k > 1 && f[2 * k - 2] == x0 && f[2 * k - 1] == y0) k--;
     i64 tope = ce ? k + 1 : k;
-    // el último segmento de verdad, para su remate
-    i64 ult = k - 1; while (ult > 0 && f[2 * ult] == f[2 * ult - 2] && f[2 * ult + 1] == f[2 * ult - 1]) ult--;
+    if (ce) {
+      // la dirección con la que se llega al principio
+      i = k - 1; while (i > 0 && f[2 * i] == x0 && f[2 * i + 1] == y0) i--;
+      if (i > 0) { f32 dx = x0 - f[2 * i], dy = y0 - f[2 * i + 1]; la = raizf(dx * dx + dy * dy); if (la > 0.0f) { ax = -dy / la; ay = dx / la; hay = 1; } }
+    }
     for (i = 1; i < tope; i++) {
       f32 u = i < k ? f[2 * i] : x0, v = i < k ? f[2 * i + 1] : y0, dx = u - x, dy = v - y, l = raizf(dx * dx + dy * dy);
-      if (l > 0.0f) {
-        dx = dx / l; dy = dy / l; f32 nx = -dy, ny = dx;
-        if (hay) union_(x, y, pnx, pny, nx, ny); else { qnx = nx; qny = ny; }
-        if (!lejos(y, v, th * 1.5f)) {
-          f32 ax = x, ay = y, bx = u, by = v, ox = nx * th, oy = ny * th;
-          if (!ce && T.cap > 0) {
-            if (T.cap == 1 && redondo) { if (!hay) circulo(x, y); if (i == ult) circulo(u, v); }
-            else { if (!hay) { ax -= dx * th; ay -= dy * th; } if (i == ult) { bx += dx * th; by += dy * th; } }
-          }
-          punta(ax + ox, ay + oy, bx + ox, by + oy); punta(bx + ox, by + oy, bx - ox, by - oy);
-          punta(bx - ox, by - oy, ax - ox, ay - oy); punta(ax - ox, ay - oy, ax + ox, ay + oy);
+      if (!(l > 0.0f)) continue;
+      f32 il = 1.0f / l, bx = -dy * il, by = dx * il, nx = bx * th, ny = by * th, lpx, lpy, rpx, rpy;
+      if (!hay) {
+        // principio de un trazo abierto
+        lpx = x + nx; lpy = y + ny; rpx = x - nx; rpy = y - ny;
+        if (T.cap == 1 && redondo) arco(x, y, -bx, -by, bx, by, -1.0f);
+        else {
+          if (T.cap > 0) { f32 g = T.cap == 1 ? 0.7853982f : 1.0f; lpx -= ny * g; lpy += nx * g; rpx -= ny * g; rpy += nx * g; }
+          punta(rpx, rpy, lpx, lpy);
         }
-        hay = 1; pnx = nx; pny = ny; x = u; y = v;
+        lx = lpx; ly = lpy; rx = rpx; ry = rpy;
+      } else {
+        f32 cr = ax * by - ay * bx, pe = ax * bx + ay * by, mx = ax * th, my = ay * th, lnx, lny, rnx, rny;
+        if (absf(cr) < 1e-6f && pe > 0.0f) { lpx = x + mx; lpy = y + my; rpx = x - mx; rpy = y - my; lnx = lpx; lny = lpy; rnx = rpx; rny = rpy; }
+        else {
+          f32 q = 1.0f / maxf(1.0f + pe, 1e-9f), sx = (mx + nx) * q, sy = (my + ny) * q; i64 iz = cr <= 0.0f;       // iz: por fuera queda la izquierda
+          i64 de = pe > -0.999f && absf(cr) * q * th <= 0.5f * minf(la, l);
+          i64 fu = T.join == 0 ? pe > -0.999999f && 1.0f <= T.miter * raizf((1.0f + pe) * 0.5f) : T.join == 1 && !redondo && pe > -0.2f;
+          if (iz ? fu : de) { lpx = x + sx; lpy = y + sy; lnx = lpx; lny = lpy; } else { lpx = x + mx; lpy = y + my; lnx = x + nx; lny = y + ny; }
+          if (iz ? de : fu) { rpx = x - sx; rpy = y - sy; rnx = rpx; rny = rpy; } else { rpx = x - mx; rpy = y - my; rnx = x - nx; rny = y - ny; }
+          if (!(fu && de) && !lejos(y, y, th * 1.1f)) {
+            if (!fu) {
+              if (T.join == 1 && redondo) { if (iz) arco(x, y, ax, ay, bx, by, -1.0f); else arco(x, y, -bx, -by, -ax, -ay, -1.0f); }
+              else if (iz) punta(lpx, lpy, lnx, lny); else punta(rnx, rny, rpx, rpy);
+            }
+            if (!de) { if (iz) { punta(rnx, rny, x, y); punta(x, y, rpx, rpy); } else { punta(lpx, lpy, x, y); punta(x, y, lnx, lny); } }
+          }
+        }
+        if (pri) { jlx = lpx; jly = lpy; jrx = rpx; jry = rpy; } else { punta(lx, ly, lpx, lpy); punta(rpx, rpy, rx, ry); }
+        lx = lnx; ly = lny; rx = rnx; ry = rny;
       }
+      hay = 1; pri = 0; ax = bx; ay = by; la = l; x = u; y = v;
     }
-    if (ce && hay) union_(x0, y0, pnx, pny, qnx, qny);
-    if (!hay && T.cap == 1 && (ce || c[0] > 1)) {
+    if (ce && !pri) { punta(lx, ly, jlx, jly); punta(jrx, jry, rx, ry); }
+    else if (!pri) {
+      // final de un trazo abierto
+      f32 mx = ax * th, my = ay * th, lpx = x + mx, lpy = y + my, rpx = x - mx, rpy = y - my;
+      if (T.cap == 1 && redondo) arco(x, y, ax, ay, -ax, -ay, -1.0f);
+      else {
+        if (T.cap > 0) { f32 g = T.cap == 1 ? 0.7853982f : 1.0f; lpx += my * g; lpy -= mx * g; rpx += my * g; rpy -= mx * g; }
+        punta(lpx, lpy, rpx, rpy);
+      }
+      punta(lx, ly, lpx, lpy); punta(rpx, rpy, rx, ry);
+    } else if (T.cap == 1 && (ce || c[0] > 1)) {
       // trazo de longitud cero: un punto, si el remate es redondo
       if (redondo) circulo(x0, y0);
-      else { f32 h = th * 0.8862269f; punta(x0 - h, y0 - h, x0 + h, y0 - h); punta(x0 + h, y0 - h, x0 + h, y0 + h); punta(x0 + h, y0 + h, x0 - h, y0 + h); punta(x0 - h, y0 + h, x0 - h, y0 - h); }
+      else { f32 h = th * 0.8862269f; punta(x0 - h, y0 - h, x0 - h, y0 + h); punta(x0 - h, y0 + h, x0 + h, y0 + h); punta(x0 + h, y0 + h, x0 + h, y0 - h); punta(x0 + h, y0 - h, x0 - h, y0 - h); }
     }
   }
 }
@@ -221,6 +250,7 @@ void prepara(i64 off) {
     f64 a = 6.283185307179586 / (f64)nCir, a2 = a * a;
     f64 g = raiz(a / (a * (1.0 - a2 / 6.0 * (1.0 - a2 / 20.0 * (1.0 - a2 / 42.0 * (1.0 - a2 / 72.0)))))), c = 1.0 - a2 / 2.0 * (1.0 - a2 / 12.0 * (1.0 - a2 / 30.0 * (1.0 - a2 / 56.0))), s = a * (1.0 - a2 / 6.0 * (1.0 - a2 / 20.0 * (1.0 - a2 / 42.0 * (1.0 - a2 / 72.0)))), u = 1.0, v = 0.0;
     for (i = 0; i <= nCir; i++) { cose[i] = (f32)(u * g); sene[i] = (f32)(v * g);   /* misma área que el círculo */ f64 w = u * c - v * s; v = u * s + v * c; u = w; }
+    girC = (f32)c; girS = (f32)s; girG = (f32)g;
   }
 }
 
@@ -382,6 +412,18 @@ void puntos(struct Item *o) {
 
 void item(struct Item *o) {
   struct Ran *r = 0; i64 y, x;
+  if (o->tipo == SELLO) {
+    // hasta 2x2 píxeles, con la cobertura ya calculada (ver estampa)
+    f32 *h = (f32 *)&o->off, al = o->a, cr = o->r, cg = o->g, cb = o->b; i64 x0 = o->x0, n = o->x1;
+    for (y = o->y0; y < o->y1; y++) {
+      if (y >= fy0 && y < fy1) {
+        f32 *R0 = SR + (y - fy0) * W, *G0 = SG + (y - fy0) * W, *B0 = SB + (y - fy0) * W;
+        for (x = x0; x < n; x++) { f32 k = h[x - x0] * al, u = R0[x], v = G0[x], w = B0[x]; R0[x] = u + (cr - u) * k; G0[x] = v + (cg - v) * k; B0[x] = w + (cb - w) * k; }
+      }
+      h += 2;
+    }
+    return;
+  }
   if (o->clip >= 0) r = mascara(o->clip);
   ventana(o->x0, o->y0, o->x1, o->y1);
   if (BH <= 0 || BW <= 0) return;
@@ -413,11 +455,11 @@ void item(struct Item *o) {
 }
 
 void franja(i64 k) {
-  i64 i, y, n = C->nIt; fy0 = k * ALTO; fy1 = mini(fy0 + ALTO, H); i64 t = (fy1 - fy0) * W; v4f uno = vdup(1.0f);
+  i64 i, y, n; fy0 = k * ALTO; fy1 = mini(fy0 + ALTO, H); i64 t = (fy1 - fy0) * W; v4f uno = vdup(1.0f);
   for (i = 0; i < t; i += 4) { vst(SR + i, uno); vst(SG + i, uno); vst(SB + i, uno); }
   for (i = 0; i < RANURAS; i++) { R[i].id = -1; R[i].uso = 0; }
   uso = 0;
-  for (i = 0; i < n; i++) if (IY[2 * i] < fy1 && IY[2 * i + 1] > fy0) item(I + i);
+  for (y = 0; y < C->nTr; y++) { n = C->tr[2 * y + 1]; for (i = C->tr[2 * y]; i < n; i++) if (IY[2 * i] < fy1 && IY[2 * i + 1] > fy0) item(I + i); }
   u8 *p = img + fy0 * W * 3;
   for (i = 0; i + 4 <= t; i += 4) {
     // 0..255 redondeado, tres planos a RGB
@@ -448,13 +490,14 @@ void trabaja() {
     i64 k = sumaat(&C->turno, 1), q = k >> 32; k = k & 0xffffffff;
     if (q != ronda) { ronda = q; W = C->W; H = C->H; espacio(); }
     if (k >= (H + ALTO - 1) / ALTO) return;
+    if (llama(39) == 1) llama(1, 9);            // PHP (o el proceso principal) ya no está: nadie espera el dibujo
     franja(k); sumaat(&C->hechos, 1);
   }
 }
-void ayudante(i64 fd) { u8 b[16]; while (llama(3, fd, b, 1) == 1) trabaja(); }
+void ayudante(i64 fd) { u8 b[16]; while (llama(3, fd, b, 1) == 1) if (b[0]) adelanta(); else trabaja(); }
 
 void pinta() {
-  i64 i, n = (H + ALTO - 1) / ALTO, a = mini(hilos - 1, n - 1); u8 b[16];
+  i64 i, n = (H + ALTO - 1) / ALTO, a = mini(hilos - 1, n - 1); u8 b[16]; b[0] = 0; tramo();
   C->W = W; C->H = H; C->nIt = nIt; C->hechos = 0; barrera(); C->turno = ((C->turno >> 32) + 1) << 32; barrera();
   for (i = 0; i < a; i++) llama(4, tub[2 * i + 1], b, 1);
   trabaja();
@@ -462,12 +505,23 @@ void pinta() {
 }
 
 // ------------------------------------------------------------------ la lista de lo que hay que pintar
+i64 iniTr;                                     // dónde empieza el tramo en curso
+void tramo() { if (nIt > iniTr) { C->tr[2 * C->nTr] = iniTr; C->tr[2 * C->nTr + 1] = nIt; C->nTr += 1; iniTr = nIt; } }
+
+// Leer por adelantado (ver más abajo) solo vale si se sabe de qué depende. El estado gráfico va en grupos: 1 matriz, 2 color
+// de relleno, 4 de trazo, 8 remates y uniones, 16 texto, 32 fuente, 64 matrices de texto, 128 grosor, 256 guiones. leido: los que se han usado sin haberlos
+// escrito antes; escrito: los que ya no son los del principio.
+static inline void lee(i64 g) { leido = leido | g & ~escrito; }
+static inline void pon(i64 g) { if (g & 2 && !(sucio & 2)) herF = mini(herF, nIt); if (g & 4 && !(sucio & 4)) herS = mini(herS, nIt); escrito = escrito | g; sucio = sucio | g; }
+// Lo que se apunta con el color del principio se puede corregir luego, si es lo primero del trozo; si no, cuenta como leído.
+static inline void hereda(i64 t) { if (t) { if (sucio & 4) leido = leido | 4; else herS = nIt + 1; } else { if (sucio & 2) leido = leido | 2; else herF = nIt + 1; } }
+
 f64 ex0, ey0, ex1, ey1;                        // caja de lo que se va a apuntar
 struct Item *nuevo(i64 tipo, f64 *col, f64 alfa, i64 clip, f64 bx0, f64 by0, f64 bx1, f64 by1) {
   // la caja (ex..), con la del recorte; nulo si no se ve
   if (ex0 > bx0) bx0 = piso(ex0); if (ey0 > by0) by0 = piso(ey0); if (ex1 < bx1) bx1 = techo(ex1); if (ey1 < by1) by1 = techo(ey1);
   if (bx0 < 0.0) bx0 = 0.0; if (by0 < 0.0) by0 = 0.0; if (bx1 > (f64)W) bx1 = (f64)W; if (by1 > (f64)H) by1 = (f64)H;
-  if (!(bx1 > bx0) || !(by1 > by0) || nIt >= GRAN >> 14) return 0;
+  if (!(bx1 > bx0) || !(by1 > by0) || nIt >= topeIt) return 0;
   struct Item *o = I + nIt;
   o->tipo = tipo; o->clip = clip; o->x0 = (i64)bx0; o->y0 = (i64)by0; o->x1 = (i64)bx1; o->y1 = (i64)by1;
   o->r = (f32)col[0]; o->g = (f32)col[1]; o->b = (f32)col[2]; o->a = (f32)alfa; o->aux = 0;
@@ -544,9 +598,43 @@ i64 formaCamino(i64 eo) {
   return FIGNZ + eo;
 }
 
+// Lo que cabe en 2x2 píxeles (los rótulos y las casas de un plano visto de lejos) no se guarda para pintarlo luego: se
+// calcula aquí la cobertura de esos píxeles, igual que al pintar, y se apunta solo eso.
+f32 SE[4]; i64 sx0, sy0;
+i64 menudo() {
+  if (E.clip >= 0) return 0;
+  f64 x = piso(ex0), y = piso(ey0), u = techo(ex1), v = techo(ey1);
+  if (!(u - x <= 2.0) || !(v - y <= 2.0) || x < 0.0 || y < 0.0 || x < (f64)E.bx0 || y < (f64)E.by0 || u > (f64)W || v > (f64)H || u > (f64)E.bx1 || v > (f64)E.by1 || nIt >= topeIt) return 0;
+  sx0 = (i64)x; sy0 = (i64)y; return 1;
+}
+void estampa(f64 *col, f64 alfa) {
+  i64 i; f32 m = 0.0f; for (i = 0; i < 4; i++) { f32 c = SE[i]; if (c < 0.0004f) c = 0.0f; if (c > 0.9996f) c = 1.0f; SE[i] = c; m = maxf(m, c); }
+  if (m == 0.0f) return;
+  struct Item *o = I + nIt; f32 *h = (f32 *)&o->off; i64 ox = SE[1] > 0.0f || SE[3] > 0.0f, oy = SE[2] > 0.0f || SE[3] > 0.0f;
+  o->tipo = SELLO; o->clip = -1; o->x0 = sx0; o->y0 = sy0; o->x1 = sx0 + 1 + ox; o->y1 = sy0 + 1 + oy; o->aux = 0;
+  o->r = (f32)col[0]; o->g = (f32)col[1]; o->b = (f32)col[2]; o->a = (f32)alfa; h[0] = SE[0]; h[1] = SE[1]; h[2] = SE[2]; h[3] = SE[3];
+  IY[2 * nIt] = sy0; IY[2 * nIt + 1] = sy0 + 1 + oy; nIt++;
+}
+void sellaCamino(i64 eo) {
+  i64 s, y, x; f64 ox = (f64)sx0, oy = (f64)sy0; BW = 2; BH = 2; paso = 8; fbw = 2.0f; fbh = 2.0f; rmin[0] = 0; rmin[1] = 0;
+  for (s = 0; s < ns; s++) {
+    f64 *p = PP + 2 * desde(s), *e = PP + 2 * hasta(s); if (e - p < 4) continue;
+    f32 a = (f32)(p[0] - ox), b = (f32)(p[1] - oy), u = a, v = b; p += 2;
+    while (p < e) { f32 c = (f32)(p[0] - ox), d = (f32)(p[1] - oy); lado(u, v, c, d); u = c; v = d; p += 2; }
+    lado(u, v, a, b);
+  }
+  for (y = 0; y < 2; y++) {
+    f32 *a = ac + 8 * y, t = 0.0f;
+    for (x = 0; x < 2; x++) { t += a[x]; f32 c = absf(t); if (eo) { c = c - 2.0f * pisof(c * 0.5f); if (c > 1.0f) c = 2.0f - c; } else c = minf(c, 1.0f); SE[2 * y + x] = c; }
+    a[0] = 0.0f; a[1] = 0.0f; a[2] = 0.0f; a[3] = 0.0f;
+  }
+}
+
 void rellena(i64 eo) {
+  lee(2); if (!(escrito & 2)) hereda(0);
   if (E.raro & 8 || E.ca <= 0.0) return;
   acota(PP, np);
+  if (np < 4096 && menudo()) { sellaCamino(eo); estampa(E.f, E.ca); return; }
   struct Item *o = deE(FIGNZ, E.f, E.ca); if (!o) return;
   i64 off = nPt; o->tipo = formaCamino(eo); o->off = off; o->n = nPt - off;
   if (o->tipo <= FIGEO) indexa(off);
@@ -577,9 +665,9 @@ void guiones(f64 *p, i64 k, i64 cer, f64 esc) {
   if (n & 1) { for (i = 0; i < n; i++) pat[n + i] = pat[i]; n = 2 * n; per = 2.0 * per; }
   fa = fa - piso(fa / per) * per;
   while (fa >= pat[m]) { fa -= pat[m]; m = m + 1 == n ? 0 : m + 1; if (fa <= 0.0 && pat[m] > 0.0) break; }
-  res = pat[m] - fa; on = !(m & 1); ini = nPt; nPt += 2;
+  res = pat[m] - fa; on = !(m & 1); ini = nPt;
   f64 x = p[0], y = p[1]; i64 tope = cer ? k + 1 : k;
-  if (on) { Q[nPt] = (f32)x; Q[nPt + 1] = (f32)y; nPt += 2; }
+  if (on) { nPt += 2; Q[nPt] = (f32)x; Q[nPt + 1] = (f32)y; nPt += 2; }
   for (i = 1; i < tope; i++) {
     f64 u = i < k ? p[2 * i] : p[0], v = i < k ? p[2 * i + 1] : p[1], dx = u - x, dy = v - y, l = raiz(dx * dx + dy * dy), t = 0.0;
     if (l == 0.0) continue;
@@ -598,6 +686,7 @@ void guiones(f64 *p, i64 k, i64 cer, f64 esc) {
 
 i64 traza(i64 solo) {
   // 0 si no sabe: que lo haga PHP; con solo, no pinta: dice si sabría
+  lee(393); if (!(escrito & 4)) hereda(1);
   f64 *c = E.m, es = raiz(absd(c[0] * c[3] - c[1] * c[2])), w = E.lw * es, al = E.CA, n0 = raiz(c[0] * c[0] + c[1] * c[1]), n1 = raiz(c[2] * c[2] + c[3] * c[3]); i64 s, i, off, usa = 0, conN = 0;
   if (E.raro & 8 || al <= 0.0) return 1;
   if (w < 1e-9 && E.lw == 0.0) w = 1.0;
@@ -661,7 +750,7 @@ void acaba() {
 static inline void pto(f64 x, f64 y) { PP[2 * np] = x; PP[2 * np + 1] = y; np++; cx = x; cy = y; }
 static inline f64 dx(f64 x, f64 y) { return E.m[0] * x + E.m[2] * y + E.m[4]; }
 static inline f64 dy(f64 x, f64 y) { return E.m[1] * x + E.m[3] * y + E.m[5]; }
-void mueveA(f64 x, f64 y) { PS[ns] = np; PC[ns] = 0; ns++; pto(dx(x, y), dy(x, y)); }
+void mueveA(f64 x, f64 y) { lee(1); PS[ns] = np; PC[ns] = 0; ns++; pto(dx(x, y), dy(x, y)); }
 void curva(f64 x1, f64 y1, f64 x2, f64 y2, f64 x3, f64 y3) {
   f64 x0 = cx, y0 = cy, d = maxd(absd(x0 - 2.0 * x1 + x2) + absd(y0 - 2.0 * y1 + y2), absd(x1 - 2.0 * x2 + x3) + absd(y1 - 2.0 * y2 + y3));
   if (d >= 0.1) {
@@ -676,10 +765,12 @@ void curva(f64 x1, f64 y1, f64 x2, f64 y2, f64 x3, f64 y3) {
 void cierra() { if (ns > 0) { PC[ns - 1] = 1; f64 *p = PP + 2 * PS[ns - 1]; cx = p[0]; cy = p[1]; } }
 
 // ------------------------------------------------------------------ texto
+void cierraLlave() { while (sumaat(&C->cerrojo, 1) != 0) { while (sumaat(&C->cerrojo, 0) != 0) {} } }
 i64 lod(i64 g, i64 k) {
   // el contorno del glifo aplanado para un cuerpo de 2^k píxeles
   struct Glifo *o = G + g; if (o->lod[k] >= 0) return o->lod[k];
-  struct Poli *r = PO + nPol; o->lod[k] = nPol; nPol++;
+  cierraLlave(); if (o->lod[k] >= 0) { C->cerrojo = 0; return o->lod[k]; }
+  i64 nPol = C->nPol, nFQ = C->nFQ; struct Poli *r = PO + nPol;
   r->off = nFQ; f32 *p = FQ + o->off, *e = p + o->n; f64 es = (f64)(1 << k), ie = 1.0 / es, sx = 0.0, sy = 0.0, ar = 0.0; i64 ini = -1, i;
   f64 vc = cx, vy = cy; i64 vn = np;
   while (p <= e) {
@@ -698,8 +789,8 @@ i64 lod(i64 g, i64 k) {
   f32 a = 1e30f, b = 1e30f, c = -1e30f, d = -1e30f; p = FQ + r->off; e = p + r->n;
   while (p < e) { i32 *q = (i32 *)p; f32 *h = p + 2 + 2 * q[0]; p += 2; while (p < h) { a = minf(a, p[0]); b = minf(b, p[1]); c = maxf(c, p[0]); d = maxf(d, p[1]); p += 2; } }
   if (r->n == 0) { a = 0.0f; b = 0.0f; c = 0.0f; d = 0.0f; }
-  r->x0 = a; r->y0 = b; r->x1 = c; r->y1 = d;
-  return o->lod[k];
+  r->x0 = a; r->y0 = b; r->x1 = c; r->y1 = d; C->nPol = nPol + 1; C->nFQ = nFQ; barrera(); o->lod[k] = nPol; barrera(); C->cerrojo = 0;
+  return nPol;
 }
 
 i64 hexa(i64 c) { if (c >= '0' && c <= '9') return c - '0'; c = c | 32; if (c >= 'a' && c <= 'f') return c - 87; return -1; }
@@ -727,7 +818,8 @@ i64 cadenaDe(i64 k) {
 
 // Tj y TJ: operandos de k0 a k1. 0: hecho; 1: que lo haga PHP; 2: faltan glifos.
 i64 escribe(i64 k0, i64 k1) {
-  if (E.fu < 0) return 0;
+  lee(32); if (E.fu < 0) return 0;
+  lee(113); if (!(escrito & 2)) hereda(0); escrito = escrito | 64;
   struct Fue *fu = F + E.fu; i64 tp = fu->tipo, k, i;
   if (tp == 0) return 1;
   struct Cod *tb = (struct Cod *)(fijo + fu->tabla); f64 *t = E.tm, *c = E.m, x = 0.0, fs = E.fs, tz = E.tz;
@@ -756,10 +848,19 @@ i64 escribe(i64 k0, i64 k1) {
   t[4] = t[4] + x * t[0]; t[5] = t[5] + x * t[1];
   if (nPt <= off + 4) { nPt = off; return 0; }
   // la caja, con las de los glifos (como mucho, unos cuerpos alrededor del origen)
-  ex0 = 1e30; ey0 = 1e30; ex1 = -1e30; ey1 = -1e30; f32 *q = Q + off + 4, *fi = Q + nPt;
+  ex0 = 1e30; ey0 = 1e30; ex1 = -1e30; ey1 = -1e30; f64 mas = 0.0; f32 *q = Q + off + 4, *fi = Q + nPt;
   while (q < fi) {
     i32 *g = (i32 *)q; struct Poli *o = PO + g[0]; f64 mx = 0.5 * ((f64)o->x0 + (f64)o->x1), my = 0.5 * ((f64)o->y0 + (f64)o->y1), hx = (f64)o->x1 - mx, hy = (f64)o->y1 - my, qx = (f64)q[1] + a * mx + d * my, qy = (f64)q[2] + b * mx + e * my, sx = maxd(absd(a) * hx + absd(d) * hy, 0.02), sy = maxd(absd(b) * hx + absd(e) * hy, 0.02);
-    ex0 = mind(ex0, qx - sx); ex1 = maxd(ex1, qx + sx); ey0 = mind(ey0, qy - sy); ey1 = maxd(ey1, qy + sy); q += 4;
+    ex0 = mind(ex0, qx - sx); ex1 = maxd(ex1, qx + sx); ey0 = mind(ey0, qy - sy); ey1 = maxd(ey1, qy + sy); mas = maxd(mas, maxd(sx, sy)); q += 4;
+  }
+  if (mas < 0.45 && menudo()) {
+    f64 de = absd(a * e - b * d), c0 = 0.0, c1 = 0.0, c2 = 0.0, c3 = 0.0; q = Q + off + 4;
+    while (q < fi) {
+      i32 *g = (i32 *)q; struct Poli *o = PO + g[0]; f64 mx = 0.5 * ((f64)o->x0 + (f64)o->x1), my = 0.5 * ((f64)o->y0 + (f64)o->y1), hx = (f64)o->x1 - mx, hy = (f64)o->y1 - my, qx = (f64)q[1] + a * mx + d * my, qy = (f64)q[2] + b * mx + e * my, sx = maxd(absd(a) * hx + absd(d) * hy, 0.02), sy = maxd(absd(b) * hx + absd(e) * hy, 0.02);
+      f64 k = mind(1.0, (f64)o->area * de / (4.0 * sx * sy)), u = mind(maxd((f64)(sx0 + 1) - qx + sx, 0.0), 2.0 * sx), v = mind(maxd((f64)(sy0 + 1) - qy + sy, 0.0), 2.0 * sy) * k, z = 2.0 * sy * k - v, w = 2.0 * sx - u;
+      c0 += u * v; c1 += w * v; c2 += u * z; c3 += w * z; q += 4;
+    }
+    SE[0] = (f32)mind(c0, 1.0); SE[1] = (f32)mind(c1, 1.0); SE[2] = (f32)mind(c2, 1.0); SE[3] = (f32)mind(c3, 1.0); nPt = off; estampa(E.f, E.ca); return 0;
   }
   struct Item *o = deE(TEXTO, E.f, E.ca); if (!o) { nPt = off; return 0; }
   o->off = off; o->n = nPt - off; nIt++;
@@ -788,7 +889,7 @@ i64 pinturas(i64 re, i64 tr) {
   if (ns == 0) { acaba(); return 0; }
   if (E.raro & 4 && !(E.raro & 8)) return 1;
   if ((re && E.raro & 1) || (tr && E.raro & 2)) return 1;
-  if (nPt > GRAN >> 5 || nIt >= (GRAN >> 14) - 2) { finalB = 2; return 0; }
+  if (nPt > topePt || nIt >= topeIt - 2) { finalB = 2; return 0; }
   if (tr) if (!traza(1)) return 1;
   if (re) rellena(re == 2);
   if (tr) traza(0);
@@ -799,6 +900,7 @@ i64 operador(u8 *p, i64 l, i64 nn) {
   // nn: operandos si todos son números, o -1
   i64 c = p[0], i; f64 *v = ov, x1, y1, x2, y2, x3, y3;
   if (l == 1) {
+    if (cab && ns == 0 && (c == 'l' || c == 'c' || c == 'v' || c == 'y' || c == 'h' || c == 's' || c == 'b')) { malo = 1; return 1; }
     if (c == 'l') { if (nn < 2) return 0; if (ns == 0) mueveA(v[0], v[1]); else pto(dx(v[0], v[1]), dy(v[0], v[1])); return 0; }
     if (c == 'm') { if (nn >= 2) mueveA(v[0], v[1]); return 0; }
     if (c == 'h') { cierra(); return 0; }
@@ -808,24 +910,26 @@ i64 operador(u8 *p, i64 l, i64 nn) {
     if (c == 'v') { if (nn < 4) return 0; if (ns == 0) mueveA(v[0], v[1]); x2 = dx(v[0], v[1]); y2 = dy(v[0], v[1]); x3 = dx(v[2], v[3]); y3 = dy(v[2], v[3]); curva(cx, cy, x2, y2, x3, y3); return 0; }
     if (c == 'y') { if (nn < 4) return 0; if (ns == 0) mueveA(v[0], v[1]); x1 = dx(v[0], v[1]); y1 = dy(v[0], v[1]); x3 = dx(v[2], v[3]); y3 = dy(v[2], v[3]); curva(x1, y1, x3, y3, x3, y3); return 0; }
     if (c == 'n') { acaba(); return 0; }
-    if (c == 'q') { if (prof >= 1 << 20) { finalB = 2; return 0; } copia((u8 *)(PI + prof), (u8 *)&E, GUARDA); prof++; return 0; }
-    if (c == 'Q') { if (prof > base) { i = E.raro & 56; prof--; copia((u8 *)&E, (u8 *)(PI + prof), GUARDA); E.raro = E.raro & 7 | i; } return 0; }
+    if (c == 'q') { if (prof >= 1 << 20 || (hiloN && prof >= 16)) { finalB = 2; return 0; } copia((u8 *)(PI + prof), (u8 *)&E, GUARDA); PE[prof] = escrito; prof++; return 0; }
+    if (c == 'Q') { if (prof > base) { i = E.raro & 56; prof--; copia((u8 *)&E, (u8 *)(PI + prof), GUARDA); E.raro = E.raro & 7 | i; escrito = escrito & 64 | PE[prof] & ~64; } else if (hiloN) return 1; return 0; }
+    if (hiloN && c == 'W') return 1;
     if (c == 'W') { pend = 1; return 0; }
     if (c == 's') { cierra(); return pinturas(0, 1); }
     if (c == 'B') return pinturas(1, 1);
     if (c == 'b') { cierra(); return pinturas(1, 1); }
-    if (c == 'w') { if (nn > 0) E.lw = v[0]; return 0; }
+    if (c == 'w') { if (nn > 0) { escrito = escrito | 128; E.lw = v[0]; } return 0; }
+    if (c == 'J' || c == 'j' || c == 'M') { lee(8); escrito = escrito | 8; }
     if (c == 'J') { if (nn > 0) E.cap = (i64)v[0]; return 0; }
     if (c == 'j') { if (nn > 0) E.join = (i64)v[0]; return 0; }
     if (c == 'M') { if (nn > 0) E.miter = v[0]; return 0; }
     if (c == 'i') return 0;
-    if (c == 'g' || c == 'k') { i = c == 'g' ? 1 : 4; if (nn < i) return nn < 0 ? 1 : 0; if (E.raro & 16) return 0; color(E.f, v, i); E.fcs = i; E.raro = E.raro & ~1; return 0; }
-    if (c == 'G' || c == 'K') { i = c == 'G' ? 1 : 4; if (nn < i) return nn < 0 ? 1 : 0; if (E.raro & 16) return 0; color(E.s, v, i); E.scs = i; E.raro = E.raro & ~2; return 0; }
+    if (c == 'g' || c == 'k') { i = c == 'g' ? 1 : 4; if (nn < i) return nn < 0 ? 1 : 0; if (E.raro & 16) return 0; pon(2); color(E.f, v, i); E.fcs = i; E.raro = E.raro & ~1; return 0; }
+    if (c == 'G' || c == 'K') { i = c == 'G' ? 1 : 4; if (nn < i) return nn < 0 ? 1 : 0; if (E.raro & 16) return 0; pon(4); color(E.s, v, i); E.scs = i; E.raro = E.raro & ~2; return 0; }
     if (c == 'd') {
       if (no < 2 || ot[0] != 4) return 1;
       for (i = 1; i < no; i++) if (ot[i] == 5) break; else if (ot[i] != 0) return 1;
       if (i != no - 2 || ot[no - 1] != 0 || i > 9) return 1;
-      E.nd = i - 1; E.fase = ov[no - 1]; for (i = 0; i < E.nd; i++) { if (ov[i + 1] < 0.0) return 1; E.dash[i] = ov[i + 1]; } return 0;
+      escrito = escrito | 256; E.nd = i - 1; E.fase = ov[no - 1]; for (i = 0; i < E.nd; i++) { if (ov[i + 1] < 0.0) return 1; E.dash[i] = ov[i + 1]; } return 0;
     }
     return 1;
   }
@@ -837,10 +941,11 @@ i64 operador(u8 *p, i64 l, i64 nn) {
     }
     if ((c == 'r' && d == 'g') || (c == 'R' && d == 'G')) {
       if (nn < 3) return nn < 0 ? 1 : 0; if (E.raro & 16) return 0;
+      pon(c == 'r' ? 2 : 4);
       if (c == 'r') { color(E.f, v, 3); E.fcs = 3; E.raro = E.raro & ~1; } else { color(E.s, v, 3); E.scs = 3; E.raro = E.raro & ~2; } return 0;
     }
     if (c == 'c' && d == 'm') {
-      if (nn < 6) return nn < 0 ? 1 : 0; f64 *m = E.m; v = v + (nn - 6); f64 r[6];
+      if (nn < 6) return nn < 0 ? 1 : 0; lee(1); escrito = escrito | 1; f64 *m = E.m; v = v + (nn - 6); f64 r[6];
       r[0] = v[0] * m[0] + v[1] * m[2]; r[1] = v[0] * m[1] + v[1] * m[3]; r[2] = v[2] * m[0] + v[3] * m[2]; r[3] = v[2] * m[1] + v[3] * m[3]; r[4] = v[4] * m[0] + v[5] * m[2] + m[4]; r[5] = v[4] * m[1] + v[5] * m[3] + m[5];
       for (i = 0; i < 6; i++) m[i] = r[i]; return 0;
     }
@@ -854,27 +959,31 @@ i64 operador(u8 *p, i64 l, i64 nn) {
         return escribe(1, no - 1);
       }
       if (d == 'f') {
-        if (no != 2 || ot[0] != 1 || ot[1] != 0) return 1; i = busca(0, 7); if (i < 0) return 1; E.fu = i - 1; E.fs = v[1]; return 0;
+        if (no != 2 || ot[0] != 1 || ot[1] != 0) return 1; i = busca(0, 7); if (i < 0) return 1; pon(32); E.fu = i - 1; E.fs = v[1]; return 0;
       }
-      if (d == 'd') { if (nn >= 2) traslada(v[0], v[1]); return 0; }
+      if (d == 'd') { lee(64); escrito = escrito | 64; if (nn >= 2) traslada(v[0], v[1]); return 0; }
+      if (d == 'D' || d == '*') { lee(80); escrito = escrito | 80; }
       if (d == 'D') { if (nn >= 2) { E.lead = -v[1]; traslada(v[0], v[1]); } return 0; }
-      if (d == 'm') { if (nn >= 6) { v = v + (nn - 6); for (i = 0; i < 6; i++) { E.tm[i] = v[i]; E.tlm[i] = v[i]; } } return 0; }
+      if (d == 'm') { if (nn >= 6) { pon(64); v = v + (nn - 6); for (i = 0; i < 6; i++) { E.tm[i] = v[i]; E.tlm[i] = v[i]; } } return 0; }
       if (d == '*') { traslada(0.0, -E.lead); return 0; }
       if (nn < 1) return nn < 0 ? 1 : 0;
+      lee(16); escrito = escrito | 16;
       if (d == 'c') { E.tc = v[0]; return 0; } if (d == 'w') { E.tw = v[0]; return 0; } if (d == 's') { E.sube = v[0]; return 0; }
       if (d == 'z') { E.tz = v[0] / 100.0; return 0; } if (d == 'L') { E.lead = v[0]; return 0; } if (d == 'r') { E.tr = (i64)v[0]; return 0; }
       return 1;
     }
-    if (c == 'B' && d == 'T') { if (E.raro & 32) return 1; for (i = 0; i < 6; i++) { f64 z = i == 0 || i == 3 ? 1.0 : 0.0; E.tm[i] = z; E.tlm[i] = z; } return 0; }
+    if (c == 'B' && d == 'T') { if (E.raro & 32) return 1; pon(64); for (i = 0; i < 6; i++) { f64 z = i == 0 || i == 3 ? 1.0 : 0.0; E.tm[i] = z; E.tlm[i] = z; } return 0; }
     if (c == 'E' && d == 'T') return E.raro & 32 ? 1 : 0;
     if ((c == 'c' && d == 's') || (c == 'C' && d == 'S')) {
       if (E.raro & 16) return 0; if (no < 1 || ot[no - 1] != 1) return 1; i = busca(no - 1, 3); if (i < 1) return 1;
       f64 z[4]; z[0] = 0.0; z[1] = 0.0; z[2] = 0.0; z[3] = 1.0;
+      pon(c == 'c' ? 2 : 4);
       if (c == 'c') { E.fcs = i; color(E.f, z, i); E.raro = E.raro & ~1; } else { E.scs = i; color(E.s, z, i); E.raro = E.raro & ~2; } return 0;
     }
-    if (c == 's' && d == 'c') { if (E.raro & 16) return 0; if (E.fcs < 1 || nn < E.fcs) return 1; color(E.f, v, E.fcs); return 0; }
-    if (c == 'S' && d == 'C') { if (E.raro & 16) return 0; if (E.scs < 1 || nn < E.scs) return 1; color(E.s, v, E.scs); return 0; }
+    if (c == 's' && d == 'c') { lee(2); if (E.raro & 16) return 0; if (E.fcs < 1 || nn < E.fcs) return 1; color(E.f, v, E.fcs); return 0; }
+    if (c == 'S' && d == 'C') { lee(4); if (E.raro & 16) return 0; if (E.scs < 1 || nn < E.scs) return 1; color(E.s, v, E.scs); return 0; }
     if (c == 'f' && d == '*') return pinturas(2, 0);
+    if (hiloN && c == 'W') return 1;
     if (c == 'W' && d == '*') { pend = 2; return 0; }
     if (c == 'B' && d == '*') return pinturas(2, 1);
     if (c == 'b' && d == '*') { cierra(); return pinturas(2, 1); }
@@ -883,8 +992,8 @@ i64 operador(u8 *p, i64 l, i64 nn) {
   }
   if (l == 3) {
     i64 e = p[2];
-    if (c == 's' && d == 'c' && e == 'n') { if (E.raro & 16) return 0; if (E.fcs < 1 || nn < E.fcs) return 1; color(E.f, v, E.fcs); return 0; }
-    if (c == 'S' && d == 'C' && e == 'N') { if (E.raro & 16) return 0; if (E.scs < 1 || nn < E.scs) return 1; color(E.s, v, E.scs); return 0; }
+    if (c == 's' && d == 'c' && e == 'n') { lee(2); if (E.raro & 16) return 0; if (E.fcs < 1 || nn < E.fcs) return 1; color(E.f, v, E.fcs); return 0; }
+    if (c == 'S' && d == 'C' && e == 'N') { lee(4); if (E.raro & 16) return 0; if (E.scs < 1 || nn < E.scs) return 1; color(E.s, v, E.scs); return 0; }
     if (c == 'B' && d == 'M' && e == 'C') { E.mn += 1; return 0; }
     if (c == 'B' && d == 'D' && e == 'C') { if (no > 0 && ot[0] == 1 && ob[0] - oa[0] == 2 && buf[oa[0]] == 'O' && buf[oa[0] + 1] == 'C') return 1; E.mn += 1; return 0; }
     if (c == 'E' && d == 'M' && e == 'C') { if (E.mn > 0) { E.mn -= 1; return 0; } return 1; }
@@ -900,6 +1009,13 @@ static inline i64 cuatro(u8 *p) {
   u32 *q = (u32 *)p; u64 v = q[0], r = v ^ 0x30303030; i64 s = -1;
   if (((r | r + 0x06060606) & 0xf0f0f0f0) == 0) { r = r * 10 + (r >> 8) & 0x00ff00ff; s = r * 100 + (r >> 16) & 0xffff; }
   return s;
+}
+i64 topeP;
+// ¿Acaba con el camino en curso? (f F S s B b n f* B* b*)
+i64 pinton(u8 *q, i64 l) {
+  i64 c = q[0]; if (l > 2 || (l == 2 && q[1] != '*')) return 0;
+  if (c == 'f' || c == 'B' || c == 'b') return 1;
+  return l == 1 && (c == 'S' || c == 'n' || c == 's' || c == 'F');
 }
 i64 ejecuta() {
   u8 *p = buf + pos, *e = buf + fin, *ini = p, *q; i64 nn = 0, r; no = 0; mucho = 0; *e = 0;
@@ -940,13 +1056,15 @@ i64 ejecuta() {
       // operador
       q = p; p++; while (cls[*p] == 0 || cls[*p] == 3) p++;
       if (p >= e && !finalB) break;
+      if (cab && !mucho && pinton(q, p - q)) { cabeza(q - buf, p - buf); no = 0; nn = 0; ini = p; continue; }
       r = mucho && !(p - q == 1 && (*q | 32) == 'q') ? 1 : operador(q, p - q, nn == no ? nn : -1);
       if (r) {
         Z.a = ini - buf; Z.b = p - buf;
         pos = p - buf; if (r == 2) pos = ini - buf;
         return r;
       }
-      if (finalB == 2) return FALLO;
+      if (finalB == 2) { pos = ini - buf; Z.a = pos; return FALLO; }
+      if (np > topeP) { pos = p - buf; Z.a = pos; return FALLO; }
       no = 0; nn = 0; ini = p; mucho = 0;
       continue;
     }
@@ -972,6 +1090,200 @@ i64 ejecuta() {
   return NADA;
 }
 
+// ------------------------------------------------------------------ leer por adelantado
+// Un contenido enorme que está tal cual en el fichero (solo Flate) no pasa por PHP: los ayudantes lo descomprimen por
+// trozos (Inflado.masa) y cada uno interpreta el suyo sin saber qué hay antes. Empieza detrás de algo que parece un
+// operador, supone que el estado gráfico es el del principio del contenido y apunta qué grupos del estado usa sin haberlos
+// escrito. El proceso principal va recorriendo los trozos en orden: lee él mismo lo que hay entre uno y otro y solo acepta
+// lo adelantado si al llegar allí está justo entre dos operadores y los grupos usados valen lo que se supuso. Si no, lo
+// interpreta él. Así el resultado es siempre el de leerlo todo seguido.
+#define MAXC 512
+struct Caj {
+  i64 lim, turno, bit, err, listo, nt;                              // descompresión: turno = 1 cuando el anterior ha acabado
+  i64 ini, fin, leido, escrito, herF, herS, it, itH, nIt, np0, ns0, np, ns, h1, h2, hesc, cab, prof, mn, toca, nada; f64 cx, cy, hcx, hcy;
+  struct Est E, H; i64 PE[16]; struct Est PI[16];
+};
+struct Dir { i64 ba, z, cab, finz, nC, sig, quedan, para, W, H; struct Est E; };
+struct Est EA;                                 // el estado con el que se entra en lo adelantado
+struct Caj *K; struct Dir *D; u8 *TX, *WV; f64 *XP; i64 *XS, *XC;
+#define CT 67108864
+i64 enDir, kD, fase, finD, posD, absFin, zMapa, zLargo; u8 *bufA, *bufD;
+
+void reservaDirecto() {
+  K = (struct Caj *)trozo(MAXC * sizeof(struct Caj), 1); D = (struct Dir *)trozo(16384, 1); TX = trozo(MAXC * CT, 1); WV = trozo((MAXC + 1) * VEN, 1);
+  XP = (f64 *)trozo(MAXC * 268435456, 1); XS = (i64 *)trozo(MAXC * 33554432, 1); XC = (i64 *)trozo(MAXC * 33554432, 1);
+}
+void siesta(i64 v) { if (v > 200000) llama(1, 9); if (v > 200) { i64 t[2]; t[0] = 0; t[1] = 20; llama(93, 0, 0, 0, 0, t); } }
+
+// El operador que pinta el camino de antes del trozo lo hará el proceso principal: aquí se apunta dónde está y se sigue.
+struct Caj *kj;
+void cabeza(i64 a, i64 b) {
+  struct Caj *k = kj; k->h1 = a; k->h2 = b; k->itH = nIt; k->np0 = np; k->ns0 = ns; k->hcx = cx; k->hcy = cy; k->hesc = escrito; copia((u8 *)&k->H, (u8 *)&E, sizeof(struct Est));
+  PP += 2 * np; PS += ns; PC += ns; np = 0; ns = 0; cab = 0;
+}
+
+// Interpreta el trozo c por su cuenta.
+void supone(i64 c) {
+  struct Caj *k = K + c; u8 *t = TX + c * CT; i64 n = mini(k->nt, 1 << 24), p = 1, i, r, vez = 0; kj = k; k->ini = -1;
+  buf = t; base = 0;
+  while (p < n && vez < 64) {
+    // detrás de un operador que suele cerrar algo, y de sus blancos
+    if (cls[t[p]] != 1) { p++; continue; }
+    i = p - 1; u8 *q = t + i; i64 u = q[0], ok = u == 'f' || u == 'S' || u == 'n' || u == 'h' || u == 'e' || u == 'T' || u == 'Q' || u == 'B' || u == '*';
+    if (!ok) { p++; continue; }
+    if (u == 'e' || u == 'T' || u == '*') { i--; if (i < 0 || (u == 'e' && t[i] != 'r') || (u == 'T' && t[i] != 'E') || (u == '*' && t[i] != 'f' && t[i] != 'B')) { p++; continue; } }
+    if (i > 0 && cls[t[i - 1]] != 1 && cls[t[i - 1]] != 2) { p++; continue; }
+    while (p < n && cls[t[p]] == 1) p++;
+    copia((u8 *)&E, (u8 *)&D->E, sizeof(struct Est)); E.mn = 0;
+    PP = XP + c * 33554432; PS = XS + c * 4194304; PC = XC + c * 4194304; topeP = 2000000; np = 0; ns = 0; pend = 0; prof = 0; ultPun = -1;
+    r = D->ba + c; nIt = (GRAN >> 12) + r * 524288; k->it = nIt; topeIt = nIt + 524288; nPt = (GRAN >> 5) + r * 67108864; topePt = nPt + 26000000;
+    leido = 0; escrito = 0; sucio = 0; herF = 0; herS = 0; cab = 1; malo = 0; k->h1 = -1; pos = p; fin = n; finalB = 0;
+    u = t[n]; r = ejecuta(); t[n] = u; vez++; if (r) pos = Z.a;
+    if (malo && pos < p + 4096) { p++; continue; }
+    k->ini = p; k->fin = pos; k->leido = leido; k->escrito = escrito; k->herF = maxi(herF, k->it); k->herS = maxi(herS, k->it); k->nIt = nIt; k->np = np; k->ns = ns; k->cx = cx; k->cy = cy;
+    k->cab = cab; k->prof = prof; k->mn = E.mn; copia((u8 *)&k->E, (u8 *)&E, sizeof(struct Est));
+    for (i = 0; i < prof; i++) { k->PE[i] = PE[i]; copia((u8 *)&k->PI[i], (u8 *)(PI + i), sizeof(struct Est)); }
+    return;
+  }
+}
+
+void adelanta() {
+  i64 c, r, b, v, a, n; u8 *z = (u8 *)zMapa;
+  if (!sal16) {
+    sal16 = (u16 *)trozo((CT + 65536) * 2, 0); for (c = 0; c < VEN; c++) sal16[c] = 0x8000 | c;
+    PI = (struct Est *)trozo(65536, 0); PE = (i64 *)trozo(16384, 0); cad = trozo(1 << 21, 0);
+  }
+  if (sumaat(&D->para, 0)) { sumaat(&D->quedan, -1); return; }
+  r = llama(5, WV + MAXC * VEN, 0, 0); z = (u8 *)llama(197, 0, D->z, 1, 1, r, 0); llama(6, r);
+  z += D->cab; W = D->W; H = D->H; espacio(); quieto = 0;
+  while (1) {
+    c = sumaat(&D->sig, 1); if (c >= D->nC || sumaat(&D->para, 0)) break;
+    struct Caj *k = K + c; r = 1; b = 16;
+    if (c) { a = K[c - 1].lim; b = principio(z, a, k->lim); while (b >= 0) { r = bloques(z, b, k->lim, D->finz, CT - 65536, 0); if (r != 1) break; b = principio(z, b + 1, k->lim); } }
+    else r = bloques(z, 16, k->lim, D->finz, CT - 65536, 1);
+    v = 0; while (!sumaat(&k->turno, 0)) { if (sumaat(&D->para, 0)) break; siesta(v); v++; }
+    if (sumaat(&D->para, 0)) break;
+    if (k->err) { nSal = 0; r = k->err; }
+    else if (k->bit != b || r) {
+      // no era el principio de verdad
+      if (k->bit < k->lim) r = bloques(z, k->bit, k->lim, D->finz, CT - 65536, c == 0); else { nSal = 0; bitFin = k->bit; finalF = 0; r = 0; }
+    }
+    if (finalF && !r) r = 9;                                       // se ha acabado el flujo: los que siguen, vacíos
+    n = nSal; u8 *w = WV + c * VEN, *t = TX + c * CT, *w2 = w + VEN;
+    copia(trad + 32768, w, VEN);
+    if (r != 2) {
+      if (n >= VEN) { aBytes(t + n - VEN, sal16 + n, VEN); copia(w2, t + n - VEN, VEN); }
+      else { copia(w2, w + n, VEN - n); aBytes(w2 + VEN - n, sal16 + VEN, n); }
+    } else n = 0;
+    if (c + 1 < D->nC) { k[1].bit = bitFin; k[1].err = r; barrera(); k[1].turno = 1; barrera(); }
+    aBytes(t, sal16 + VEN, n); t[n] = 0; k->nt = n; k->err = r;
+    supone(c);
+    barrera(); k->listo = 1; barrera();
+  }
+  llama(73, z - D->cab, D->z); sumaat(&D->quedan, -1);
+}
+
+// Que no quede ningún ayudante con lo de antes.
+void para() { if (D->quedan > 0) { i64 v = 0; D->para = 1; barrera(); while (sumaat(&D->quedan, 0) > 0) { siesta(v); v++; } } enDir = 0; }
+
+// Lo que apuntan los trozos tiene que durar hasta que se pinte: cada contenido de la página usa huecos nuevos.
+i64 nBa;
+void directo(u8 *ruta, i64 off, i64 n) {
+  i64 i, cor; u8 b[16];
+  para();                                      // puede quedar algún ayudante saliendo del contenido anterior
+  i = 0; while (ruta[i]) i++; copia(WV + MAXC * VEN, ruta, i + 1);
+  if (nBa >= MAXC) {
+    // ya no quedan huecos: en serie
+    D->nC = 1; K[0].nt = 0; K[0].err = 1; K[0].listo = 1; copia(bufD, buf + pos, fin - pos); fin = fin - pos; pos = 0; buf = bufD; enDir = 1; kD = 0; fase = 0; absFin = 0; finalB = 0; return;
+  }
+  // trozos de 128 KB a 1 MB, según lo que haya
+  D->ba = nBa; D->nC = mini(MAXC - nBa, maxi(1, n / maxi(mini(n >> 7, 1 << 20), 1 << 17))); cor = (n + D->nC - 1) / D->nC;
+  D->z = off + n + 64; D->cab = off; D->finz = n; D->sig = 0; D->para = 0; D->W = W; D->H = H;
+  copia((u8 *)&D->E, (u8 *)&E, sizeof(struct Est));
+  for (i = 0; i < D->nC; i++) { K[i].lim = mini(n, (i + 1) * cor) * 8; K[i].turno = 0; K[i].listo = 0; K[i].err = 0; }
+  nBa += D->nC; K[0].bit = 16; K[0].turno = 1; copia(bufD, buf + pos, fin - pos); fin = fin - pos; pos = 0; buf = bufD; enDir = 1; kD = 0; fase = 0; absFin = 0; finalB = 0;
+  D->quedan = hilos - 1; barrera(); b[0] = 1; for (i = 0; i < hilos - 1; i++) llama(4, tub[2 * i + 1], b, 1);
+}
+void deDirecto() { if (enDir != 1) return; finD = fin; posD = pos; buf = bufA; fin = 0; pos = 0; enDir = 2; }
+void aDirecto() { fin = finD; pos = posD; buf = bufD; finalB = 0; enDir = 1; }
+
+void junta(u8 *t, i64 a, i64 b) { copia(bufD, bufD + pos, fin - pos); fin = fin - pos; pos = 0; copia(bufD + fin, t + a, b - a); fin += b - a; absFin += b - a; }
+void une(f64 *p, i64 *s, i64 *q, i64 n, i64 m, f64 x, f64 y) {
+  // un trozo de camino detrás del que hay
+  i64 i; if (m == 0) return;
+  copia((u8 *)(PP + 2 * np), (u8 *)p, n * 16); for (i = 0; i < m; i++) { PS[ns + i] = s[i] + np; PC[ns + i] = q[i]; }
+  np += n; ns += m; cx = x; cy = y;
+}
+i64 iguales(f64 *a, f64 *b, i64 n) { i64 *p = (i64 *)a, *q = (i64 *)b, i; for (i = 0; i < n; i++) if (p[i] != q[i]) return 0; return 1; }
+i64 encaja(struct Est *a, struct Est *b, i64 g) {
+  // ¿valen lo mismo los grupos g (y lo que ningún trozo adelantado cambia)?
+  if (a->ca != b->ca || a->CA != b->CA || a->clip != b->clip || a->bx0 != b->bx0 || a->by0 != b->by0 || a->bx1 != b->bx1 || a->by1 != b->by1 || a->res != b->res || a->idsm != b->idsm || a->idbm != b->idbm || (a->raro ^ b->raro) & ~3) return 0;
+  if (g & 1 && !iguales(a->m, b->m, 6)) return 0;
+  if (g & 2 && ((a->raro ^ b->raro) & 1 || a->fcs != b->fcs || a->idf != b->idf || a->idfc != b->idfc || !iguales(a->f, b->f, 3))) return 0;
+  if (g & 4 && ((a->raro ^ b->raro) & 2 || a->scs != b->scs || a->ids != b->ids || a->idsc != b->idsc || !iguales(a->s, b->s, 3))) return 0;
+  if (g & 8 && (a->miter != b->miter || a->cap != b->cap || a->join != b->join)) return 0;
+  if (g & 128 && a->lw != b->lw) return 0;
+  if (g & 256 && (a->nd != b->nd || a->idd != b->idd || (a->nd != 0 && (a->fase != b->fase || !iguales(a->dash, b->dash, maxi(mini(a->nd, 9), 0)))))) return 0;
+  if (g & 16 && (a->tr != b->tr || !iguales(&a->tc, &b->tc, 5))) return 0;
+  if (g & 32 && (a->fu != b->fu || a->fs != b->fs)) return 0;
+  if (g & 64 && !iguales(a->tm, b->tm, 12)) return 0;
+  return 1;
+}
+void toma(struct Est *a, struct Est *b, i64 g) {
+  // a coge de b los grupos g
+  i64 i;
+  if (g & 1) for (i = 0; i < 6; i++) a->m[i] = b->m[i];
+  if (g & 2) { for (i = 0; i < 3; i++) a->f[i] = b->f[i]; a->fcs = b->fcs; a->idf = b->idf; a->idfc = b->idfc; a->raro = a->raro & ~1 | b->raro & 1; }
+  if (g & 4) { for (i = 0; i < 3; i++) a->s[i] = b->s[i]; a->scs = b->scs; a->ids = b->ids; a->idsc = b->idsc; a->raro = a->raro & ~2 | b->raro & 2; }
+  if (g & 8) { a->miter = b->miter; a->cap = b->cap; a->join = b->join; }
+  if (g & 128) a->lw = b->lw;
+  if (g & 256) { a->nd = b->nd; a->idd = b->idd; a->fase = b->fase; for (i = 0; i < 9; i++) a->dash[i] = b->dash[i]; }
+  if (g & 16) { a->tr = b->tr; a->tc = b->tc; a->tw = b->tw; a->sube = b->sube; a->tz = b->tz; a->lead = b->lead; }
+  if (g & 32) { a->fu = b->fu; a->fs = b->fs; }
+  if (g & 64) for (i = 0; i < 6; i++) { a->tm[i] = b->tm[i]; a->tlm[i] = b->tlm[i]; }
+}
+
+// Lo que un ayudante ha apuntado de a a b, detrás de lo que hay.
+void ajeno(i64 a, i64 b) { if (b > a) { C->tr[2 * C->nTr] = a; C->tr[2 * C->nTr + 1] = b; C->nTr += 1; } }
+
+i64 avanza() {
+  i64 r, i, v; struct Caj *k;
+  if (enDir != 1) return ejecuta();
+  while (1) {
+    if (fase != 2) { r = ejecuta(); if (r) return r; }
+    if (kD >= D->nC) { if (K[kD - 1].err != 9) return SERIE; enDir = 0; return NADA; }
+    k = K + kD; u8 *t = TX + kD * CT; f64 *p = XP + kD * 33554432; i64 *s = XS + kD * 4194304, *q = XC + kD * 4194304;
+    if (fase == 0) {
+      // lo que hay hasta donde empieza lo adelantado
+      v = 0; while (!sumaat(&k->listo, 0)) { siesta(v); v++; }
+      if (k->nt == 0 && k->err && k->err != 9) return SERIE;
+      if (k->ini < 0) { junta(t, 0, k->nt); kD++; continue; }
+      junta(t, 0, k->ini); fase = 1; continue;
+    }
+    if (fase == 1) {
+      if (pos != fin || pend || !encaja(&E, &D->E, k->leido) || (k->herF > k->it && (E.raro ^ D->E.raro) & 1) || (k->herS > k->it && (E.raro ^ D->E.raro) & 2) || C->nTr > 4000) { junta(t, k->ini, k->nt); fase = 0; kD++; continue; }
+      fase = 2;
+      copia((u8 *)&EA, (u8 *)&E, sizeof(struct Est));
+      if (k->herF > k->it && !iguales(EA.f, D->E.f, 3)) for (i = k->it; i < mini(k->herF, k->nIt); i++) if (I[i].tipo != TRAZO && I[i].tipo != PUNTOS) { I[i].r = (f32)EA.f[0]; I[i].g = (f32)EA.f[1]; I[i].b = (f32)EA.f[2]; }
+      if (k->herS > k->it && !iguales(EA.s, D->E.s, 3)) for (i = k->it; i < mini(k->herS, k->nIt); i++) if (I[i].tipo == TRAZO || I[i].tipo == PUNTOS) { I[i].r = (f32)EA.s[0]; I[i].g = (f32)EA.s[1]; I[i].b = (f32)EA.s[2]; }
+      if (k->h1 >= 0) {
+        tramo(); ajeno(k->it, k->itH); ultPun = -1;              // lo de delante de la cabeza (texto), antes que ella
+        une(p, s, q, k->np0, k->ns0, k->hcx, k->hcy); toma(&E, &k->H, k->hesc);
+        absFin += k->h1 - k->ini; junta(t, k->h1, k->h2 + 1); r = ejecuta(); if (r) return r; continue;
+      }
+      continue;
+    }
+    // fase 2: hecha la cabeza, lo demás ya está apuntado
+    if (k->h1 >= 0) { p += 2 * k->np0; s += k->ns0; q += k->ns0; absFin -= k->h2 + 1 - k->ini; }
+    tramo(); ultPun = -1;
+    ajeno(k->h1 >= 0 ? k->itH : k->it, k->nIt);
+    for (i = 0; i < k->prof; i++) { copia((u8 *)(PI + prof), (u8 *)&EA, sizeof(struct Est)); toma(PI + prof, &k->PI[i], k->PE[i] & ~64); prof++; }
+    v = E.mn; copia((u8 *)&E, (u8 *)&EA, sizeof(struct Est)); toma(&E, &k->E, k->escrito); E.mn = v + k->mn;
+    une(p, s, q, k->np, k->ns, k->cx, k->cy);
+    pos = fin; absFin += k->fin - k->ini; junta(t, k->fin, k->nt); fase = 0; kD++;
+  }
+}
+
 // ------------------------------------------------------------------ hablar con PHP
 void contesta(i64 m) {
   Z.motivo = m; Z.np = np; Z.ns = ns; Z.prof = prof; Z.x = pos; Z.y = pend;
@@ -990,22 +1302,122 @@ i64 figuraPhp(i64 n, i64 eo) {
 i64 inicio() {
   i64 i, n; u8 *t = trozo(16384, 1); C = (struct Com *)t;
   leer((u8 *)&P0, sizeof(struct Pet)); hilos = mini(P0.a, 60);
-  img = trozo(GRAN >> 7, 1); I = (struct Item *)trozo(GRAN >> 7, 1); IY = (i32 *)trozo(GRAN >> 9, 1); N = (struct Nodo *)trozo(GRAN >> 8, 1); Q = (f32 *)trozo(GRAN >> 2, 1);
+  img = trozo(GRAN >> 7, 1); I = (struct Item *)trozo(GRAN >> 5, 1); IY = (i32 *)trozo(GRAN >> 8, 1); N = (struct Nodo *)trozo(GRAN >> 8, 1); Q = (f32 *)trozo(GRAN >> 2, 1);
   FQ = (f32 *)trozo(GRAN >> 7, 1); PO = (struct Poli *)trozo(GRAN >> 10, 1);
   if ((i64)img < 0 || (i64)I < 0 || (i64)IY < 0 || (i64)N < 0 || (i64)Q < 0 || (i64)FQ < 0 || (i64)PO < 0) return 5;
+  G = (struct Glifo *)trozo(GRAN >> 10, 1); F = (struct Fue *)trozo(GRAN >> 14, 1); NO = (struct Nom *)trozo(1 << 20, 1); fijo = trozo(GRAN >> 6, 1);
+  reservaDirecto(); clases(); topeIt = GRAN >> 14; topePt = GRAN >> 5; topeP = GRAN >> 7;
   for (i = 1; i < hilos; i++) {
     n = tubos(); if (n < 0) return 6; tub[2 * i - 2] = n & 0xffffffff; tub[2 * i - 1] = n >> 32;
     if (bifurca() == 0) { hiloN = i; llama(6, 0); llama(6, 1); for (n = 0; n < i; n++) llama(6, tub[2 * n + 1]); ayudante(tub[2 * i - 2]); return 0; }
     llama(6, tub[2 * i - 2]);
   }
-  G = (struct Glifo *)trozo(GRAN >> 10, 0); F = (struct Fue *)trozo(GRAN >> 14, 0); NO = (struct Nom *)trozo(1 << 20, 0); PI = (struct Est *)trozo(GRAN >> 9, 0); fijo = trozo(GRAN >> 6, 0);
-  PP = (f64 *)trozo(GRAN >> 2, 0); PS = (i64 *)trozo(GRAN >> 5, 0); PC = (i64 *)trozo(GRAN >> 5, 0); cad = trozo(1 << 21, 0); buf = trozo(GRAN >> 6, 0);
+  PI = (struct Est *)trozo(GRAN >> 9, 0); PE = (i64 *)trozo(1 << 23, 0);
+  PP = (f64 *)trozo(GRAN >> 2, 0); PS = (i64 *)trozo(GRAN >> 5, 0); PC = (i64 *)trozo(GRAN >> 5, 0); cad = trozo(1 << 21, 0); bufA = trozo(GRAN >> 6, 0); bufD = trozo(GRAN >> 6, 0); buf = bufA;
+  nPt = 4;
+  return 0;
+}
+void clases() {
+  i64 i;
   for (i = 0; i < 256; i++) cls[i] = 0;
   cls[0] = 1; cls[9] = 1; cls[10] = 1; cls[12] = 1; cls[13] = 1; cls[32] = 1; cls['('] = 2; cls[')'] = 2; cls['<'] = 2; cls['>'] = 2; cls['['] = 2; cls[']'] = 2; cls['{'] = 2; cls['}'] = 2; cls['/'] = 2; cls['%'] = 2;
   for (i = '0'; i <= '9'; i++) cls[i] = 3; cls['+'] = 3; cls['-'] = 3; cls['.'] = 3;
   f64 v = 1.0; for (i = 0; i < 24; i++) { pot[i] = v; v = v * 10.0; }
-  nPt = 4;
-  return 0;
+  for (i = 0; i < 256; i++) trad[i] = i;
+  tablasFijas();
+}
+
+// ------------------------------------------------------------------ imágenes enormes
+// Reduce una imagen de 8 bits a su tamaño en la página promediando todos sus píxeles, cada uno con el área que le toca.
+// Llegan filas enteras, en orden; la fila de salida y se reparte según dónde caigan sus bordes.
+i64 rW, rH, rN, rA, rB, rTam; f64 rX, rSX, rY, rSY; i32 *rC; f32 *rF, *rS, *rT;
+void reductor(i64 w, i64 h, i64 nc, i64 a, i64 b, f64 *q) {
+  i64 x; rW = w; rH = h; rN = nc; rA = a; rB = b; rX = q[0]; rSX = q[1]; rY = q[2]; rSY = q[3];
+  rTam = (a * b * 12 + a * 32 + 65535) & ~65535; rS = (f32 *)trozo(rTam, 0); rT = rS + a * b * 3; rC = (i32 *)(rT + 3 * a); rF = (f32 *)(rC + 2 * a);
+  for (x = 0; x < a; x++) {
+    f64 e = maxd(rX + (f64)x * rSX, 0.0), f = mind(rX + (f64)(x + 1) * rSX, (f64)w); if (f < e) f = e;
+    i64 c = mini((i64)e, w - 1), d = (i64)f; rC[2 * x] = c; rC[2 * x + 1] = d;
+    if (d > c) { rF[2 * x] = (f32)((f64)(c + 1) - e); rF[2 * x + 1] = (f32)(f - (f64)d); } else { rF[2 * x] = (f32)(f - e); rF[2 * x + 1] = 0.0f; }
+  }
+}
+void reduceFila(u8 *p, i64 fila) {
+  f64 u = ((f64)fila - rY) / rSY, v = ((f64)(fila + 1) - rY) / rSY; i64 y = (i64)piso(u), z = (i64)techo(v), x, i;
+  if (z <= 0 || y >= rB) return;
+  for (x = 0; x < rA; x++) {
+    i64 c = rC[2 * x], d = rC[2 * x + 1], r = 0, g = 0, b = 0; f32 f0 = rF[2 * x], f1 = rF[2 * x + 1], *t = rT + 3 * x;
+    if (rN == 3) {
+      u8 *q = p + 3 * c + 3, *e = p + 3 * d, *o = p + 3 * d;
+      while (q + 6 <= e) {
+        // dos píxeles de cada lectura, con los bytes pares e impares en campos de 16 bits
+        i64 m = 0, n = 0; u8 *l = q + 1500 < e ? q + 1500 : e;
+        while (q + 6 <= l) { u64 w = *(u64 *)q; m += w & 0xff00ff00ff; n += w >> 8 & 0xff00ff00ff; q += 6; }
+        r += (m & 65535) + (n >> 16 & 65535); g += (m >> 32) + (n & 65535); b += (m >> 16 & 65535) + (n >> 32);
+      }
+      while (q < e) { r += q[0]; g += q[1]; b += q[2]; q += 3; }
+      q = p + 3 * c; t[0] = (f32)r + f0 * (f32)(i64)q[0]; t[1] = (f32)g + f0 * (f32)(i64)q[1]; t[2] = (f32)b + f0 * (f32)(i64)q[2];
+      if (f1 > 0.0f) { t[0] += f1 * (f32)(i64)o[0]; t[1] += f1 * (f32)(i64)o[1]; t[2] += f1 * (f32)(i64)o[2]; }
+    } else {
+      for (i = c + 1; i < d; i++) r += p[i];
+      f32 s = (f32)r + f0 * (f32)(i64)p[c]; if (f1 > 0.0f) s += f1 * (f32)(i64)p[d]; t[0] = s; t[1] = s; t[2] = s;
+    }
+  }
+  for (i = maxi(y, 0); i < mini(z, rB); i++) {
+    f32 k = (f32)((mind(v, (f64)(i + 1)) - maxd(u, (f64)i)) * rSY), *s = rS + i * rA * 3; if (!(k > 0.0f)) continue; v4f w = vdup(k); i64 n = 3 * rA;
+    x = 0; while (x + 4 <= n) { vst(s + x, vld(s + x) + vld(rT + x) * w); x += 4; } while (x < n) { s[x] += rT[x] * k; x++; }
+  }
+}
+void reducido() {
+  // lo sumado, entre el área que tocaba a cada píxel
+  i64 x, y; f32 *s = rS;
+  for (y = 0; y < rB; y++) {
+    f64 h = mind(rY + (f64)(y + 1) * rSY, (f64)rH) - maxd(rY + (f64)y * rSY, 0.0);
+    for (x = 0; x < rA; x++) {
+      f64 w = mind(rX + (f64)(x + 1) * rSX, (f64)rW) - maxd(rX + (f64)x * rSX, 0.0), a = w * h * 255.0; f32 k = a > 0.0 ? (f32)(1.0 / a) : 0.0f;
+      s[0] = s[0] * k; s[1] = s[1] * k; s[2] = s[2] * k; s += 3;
+    }
+  }
+  escribir(1, (u8 *)rS, rA * rB * 12); llama(73, rS, rTam);
+}
+
+// ------------------------------------------------------------------ bordes que casan
+// Componer figura a figura supone que lo que tapa cada una dentro de un píxel no tiene que ver con lo que tapan las
+// demás. Con franjas pegadas canto con canto o recortes metidos unos en otros no es verdad, y por la junta se cuela el
+// fondo. Dice cuántas veces más fina conviene pintar la página para que no se note.
+f32 jun[32768];                                 // cantos vistos: [posición, dirección], por dirección, posición y lado
+static inline i64 canto(i64 ux, i64 b, i64 lado) { return ((ux * 73856093 ^ b * 19349663) + lado & 16383) * 2; }
+i64 costuras() {
+  i64 i, j, y, h, n = 0, vistos = 0;
+  tramo();
+  for (i = nNo - 1; i >= 0; i -= 64) { h = 0; j = i; while (j >= 0 && h < 16) { j = N[j].padre; h++; } if (h >= 16) return 3; }
+  for (y = 0; y < C->nTr; y++) for (i = C->tr[2 * y]; i < C->tr[2 * y + 1]; i++) {
+    struct Item *o = I + i; if (o->tipo != TRAZO || o->n != 6) continue;
+    if (vistos == 20000) return 1;
+    if (vistos == 0) for (j = 0; j < 32768; j++) jun[j] = 1e30f;
+    vistos++;
+    f32 *p = Q + o->off + 2, dx = p[2] - p[0], dy = p[3] - p[1], l = raizf(dx * dx + dy * dy), w = 0.5f * ((struct Trazo *)(Q + o->aux))->w;
+    if (!(l > 8.0f * w)) continue;
+    if (dx < 0.0f || (dx == 0.0f && dy < 0.0f)) l = -l;
+    dx = dx / l; dy = dy / l; f32 d = p[1] * dx - p[0] * dy; i64 u = entero((f64)dx * 1024.0) + entero((f64)dy * 1024.0) * 4096;
+    // ¿hay otro trazo paralelo que acabe donde empieza este, o al revés?
+    for (h = 0; h < 2; h++) {
+      f32 e = h ? d + w : d - w; i64 b = entero((f64)e * 4.0), z;
+      for (z = b - 1; z <= b + 1; z++) { f32 *q = jun + canto(u, z, 1 - h); if (absf(q[0] - e) < 0.05f && absf(q[1] - dx) < 0.001f) { n++; break; } }
+      f32 *q = jun + canto(u, b, h); q[0] = e; q[1] = dx;
+    }
+    if (n >= 64) return 4;
+  }
+  return 1;
+}
+
+// La página, pintada k veces más grande, a su tamaño: el promedio de cada cuadro de k por k.
+void reduce(i64 k) {
+  i64 w = W / k, h = H / k, x, y, i, j, r, g, b, m = k * k, d = m / 2; u8 *q = img;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    u8 *f = img + (y * k * W + x * k) * 3; r = d - (x + y & 1 & ~k); g = r; b = r;       // los empates, unos arriba y otros abajo
+    for (i = 0; i < k; i++) { u8 *p = f; for (j = 0; j < k; j++) { r += p[0]; g += p[1]; b += p[2]; p += 3; } f += W * 3; }
+    q[0] = r / m; q[1] = g / m; q[2] = b / m; q += 3;
+  }
+  W = w; H = h;
 }
 
 i64 entrada() {
@@ -1016,26 +1428,28 @@ i64 entrada() {
   while (1) {
     if (leer((u8 *)&P0, sizeof(struct Pet))) return 0;
     i64 o = P0.orden; n = P0.largo;
-    if (o == 1) { W = P0.a; H = P0.b; nIt = 0; nNo = 0; nPt = 4; prof = 0; np = 0; ns = 0; pend = 0; ultPun = -1; quieto = 0; }
+    if (o == 1) { W = P0.a; H = P0.b; para(); nBa = 0; nIt = 0; nNo = 0; nPt = 4; C->nTr = 0; iniTr = 0; prof = 0; np = 0; ns = 0; pend = 0; ultPun = -1; quieto = 0; }
     else if (o == 2) {
       // contenido: a = estado nuevo, b = es el último trozo, c = pila base, d = sigue al anterior
+      if (!P0.d) deDirecto();
       if (P0.a) { leer((u8 *)&E, sizeof(struct Est)); np = 0; ns = 0; pend = 0; base = P0.c; prof = P0.e; }
       if (P0.d) { copia(buf, buf + pos, fin - pos); fin = fin - pos; } else fin = 0;
       if (P0.f) copia(buf + fin, mapa, n); else if (leer(buf + fin, n)) return 0; fin += n; pos = 0; finalB = P0.b; contesta(ejecuta());
     } else if (o == 3) {
+      if (P0.largo && enDir == 2) aDirecto();
       // sigue donde estaba: a = np, b = ns, c = pila base, d = pendiente de recortar, e = posición
       leer((u8 *)&E, sizeof(struct Est)); np = P0.a; ns = P0.b; base = P0.c; pend = P0.d; pos = P0.e; prof = P0.f;
       if (np > 0) { leer((u8 *)PP, np * 16); leer((u8 *)PS, ns * 8); leer((u8 *)PC, ns * 8); cx = PP[2 * np - 2]; cy = PP[2 * np - 1]; if (PC[ns - 1]) cierra(); }
-      contesta(ejecuta());
+      contesta(avanza());
     } else if (o == 4) {
       // fuente a, de tipo b, con c códigos
-      F[P0.a].tipo = P0.b; F[P0.a].tabla = fij; struct Cod *t = (struct Cod *)(fijo + fij); for (i = 0; i < P0.c; i++) t[i].g = -1; fij += P0.c * 12 + 15 & ~15;
+      F[P0.a].tabla = fij; struct Cod *t = (struct Cod *)(fijo + fij); for (i = 0; i < P0.c; i++) t[i].g = -1; fij += P0.c * 12 + 15 & ~15; barrera(); F[P0.a].tipo = P0.b;
     } else if (o == 5) {
       // n códigos de la fuente a: [código, glifo, espacio, ancho]
       f64 *t = (f64 *)(PP + 2 * np); leer((u8 *)t, n * 32); struct Cod *q = (struct Cod *)(fijo + F[P0.a].tabla);
-      for (i = 0; i < n; i++) { struct Cod *u = q + (i64)t[4 * i]; u->g = (i64)t[4 * i + 1]; u->esp = (i64)t[4 * i + 2]; u->w = (f32)t[4 * i + 3]; }
-    } else if (o == 6) { struct Glifo *g = G + P0.a; g->off = nFQ; g->n = n; for (i = 0; i < 16; i++) g->lod[i] = -1; leer((u8 *)(FQ + nFQ), n * 4); nFQ += n; }
-    else if (o == 7) { oa[0] = 0; ob[0] = n; E.res = P0.a; u8 *vb = buf; buf = cad; leer(cad, n); if (busca(0, P0.b) < 0) { i = (u64)Z.x & 65535; while (NO[i].clave != 0) i = i + 1 & 65535; NO[i].clave = Z.x; NO[i].valor = P0.c; } buf = vb; }
+      for (i = 0; i < n; i++) { struct Cod *u = q + (i64)t[4 * i]; u->esp = (i64)t[4 * i + 2]; u->w = (f32)t[4 * i + 3]; barrera(); u->g = (i64)t[4 * i + 1]; }
+    } else if (o == 6) { cierraLlave(); i64 nFQ = C->nFQ; struct Glifo *g = G + P0.a; g->off = nFQ; g->n = n; for (i = 0; i < 16; i++) g->lod[i] = -1; leer((u8 *)(FQ + nFQ), n * 4); C->nFQ = nFQ + n; barrera(); C->cerrojo = 0; }
+    else if (o == 7) { oa[0] = 0; ob[0] = n; E.res = P0.a; u8 *vb = buf; buf = cad; leer(cad, n); if (busca(0, P0.b) < 0) { i = (u64)Z.x & 65535; while (NO[i].clave != 0) i = i + 1 & 65535; NO[i].valor = P0.c; barrera(); NO[i].clave = Z.x; } buf = vb; }
     else if (o == 8) {
       // rellena: n números de aristas, a = par-impar, b = nodo de recorte, c = lleva textura
       f64 q[8]; leer((u8 *)q, 64); i64 off = figuraPhp(n, P0.a), t = 0;
@@ -1062,6 +1476,18 @@ i64 entrada() {
     else if (o == 12) escribir(1, img, W * H * 3);
     else if (o == 13) { leer(cad, n); cad[n] = 0; k = llama(5, cad, 1537, 420); i64 z = k < 0; if (!z) { leer(cad, P0.a); z = escribir(k, cad, P0.a); if (!z) z = escribir(k, img, W * H * 3); llama(6, k); } escribir(1, (u8 *)&z, 8); }
     else if (o == 14) escribir(1, (u8 *)(PI + P0.a), P0.b * sizeof(struct Est));
+    else if (o == 16) {
+      // contenido directo del fichero: n = largo de la ruta, a = dónde empieza, b = cuánto mide, c = pila base, d = sigue a lo anterior, e = pila
+      leer(cad, n); cad[n] = 0; if (!P0.d) { leer((u8 *)&E, sizeof(struct Est)); np = 0; ns = 0; pend = 0; base = P0.c; prof = P0.e; fin = 0; pos = 0; }
+      if (hilos < 3) { absFin = 0; contesta(SERIE); continue; }
+      para(); directo(cad, P0.a, P0.b); contesta(avanza());
+    } else if (o == 15) { i64 z[2]; z[0] = mini(P0.b, fin) - P0.a; z[1] = absFin; escribir(1, (u8 *)z, 16); escribir(1, buf + P0.a, z[0]); }
+    else if (o == 17) para();
+    else if (o == 18) { i64 z = costuras(); escribir(1, (u8 *)&z, 8); }
+    else if (o == 19) reduce(P0.a);
+    else if (o == 20) { f64 q[4]; leer((u8 *)q, 32); reductor(P0.a, P0.b, P0.c, P0.d, P0.e, q); }
+    else if (o == 21) { for (i = 0; i < P0.b; i++) reduceFila(mapa + P0.a + i * rW * rN, P0.c + i); escribir(1, (u8 *)&i, 8); }
+    else if (o == 22) reducido();
     else return 7;
   }
 }

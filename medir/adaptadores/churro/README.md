@@ -3,8 +3,8 @@
 > «milhouse llorón, libera tu motor»
 
 Lector de PDF escrito en **PHP**, por la única razón de que nadie lo esperaba. Todo el código es propio: analizador de
-PDF, intérprete de contenidos, rasterizador, fuentes, JPEG, CCITT, cifrado y un compilador. La única pieza ajena es
-`zlib`, que viene con PHP. No usa GD, Imagick, FFI ni ninguna librería de dibujo. Necesita PHP con `zlib`, y solo se ha probado con PHP 8.6.0; con `pcntl` reparte
+PDF, intérprete de contenidos, rasterizador, fuentes, JPEG, CCITT, cifrado, un Deflate en paralelo y un compilador. La
+única pieza ajena es `zlib`, que viene con PHP. No usa GD, Imagick, FFI ni ninguna librería de dibujo. Necesita PHP con `zlib`, y solo se ha probado con PHP 8.6.0; con `pcntl` reparte
 el trabajo entre los núcleos.
 
 Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar antes.
@@ -13,7 +13,7 @@ Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar ante
 
 Desde la versión 2, «con chocolate», lo pesado no lo hace PHP directamente, sino **Bloste**, su motor nativo. En un Mac con Apple Silicon, Churro:
 
-1. compila `Bloste.masa` (un C pequeño) y las funciones PostScript del PDF a **código ARM64**, con un compilador
+1. compila `Inflado.masa` y `Bloste.masa` (un C pequeño) y las funciones PostScript del PDF a **código ARM64**, con un compilador
    escrito en PHP (`Masa.php`);
 2. escribe con él un **ejecutable Mach-O temporal**, con su firma ad hoc hecha también en PHP (`Maquina.php`), en el
    directorio temporal del sistema;
@@ -42,6 +42,7 @@ la misma conformidad (56/56). Si el proceso nativo cae a mitad de una página, l
 | `Masa.php`, `Maquina.php` | El compilador a ARM64 y el paso de código a proceso |
 | `Nucleo.php` | Funciones PostScript a código nativo |
 | `Bloste.masa`, `Bloste.php` | Bloste, el motor nativo que interpreta contenidos y pinta por franjas, y su lado PHP |
+| `Inflado.masa` | Deflate repartido entre núcleos, para los contenidos enormes |
 | `Paralelo.php` | Reparto con `pcntl_fork` |
 
 ## Rutas rápidas, y cuándo no se usan
@@ -51,6 +52,19 @@ cumplen, se va por el camino normal.
 
 - **Bloste.** El motor nativo interpreta caminos, trazos, recortes, colores y texto. En cuanto llega a algo que no
   sabe (formularios, imágenes, sombreados, patrones, fuentes raras), para, lo hace PHP con ese mismo estado, y sigue.
+- **Contenidos enormes.** A partir de 512 KB comprimidos solo con Flate, se cortan en trozos y cada núcleo descomprime
+  e interpreta el suyo **por adelantado**, sin saber aún qué ventana ni qué estado gráfico le deja el anterior. Nada de
+  eso se da por bueno: al juntarlos, si un trozo no empieza justo donde acabó el anterior, o usó una parte del estado
+  que resultó ser otra, se repite. El dibujo es el mismo, byte a byte, que leyendo en serie (comprobado con contenidos
+  al azar, también corruptos).
+- **Figuras diminutas.** De lo que cabe en 2×2 píxeles se guarda la cobertura ya calculada en vez de sus aristas. Es la
+  misma cuenta que al pintar.
+- **Páginas con costuras.** La cobertura por área supone que los bordes de dos figuras no casan. Donde casan (teselas de
+  un patrón, grupos, recortes metidos unos en otros, trazos pegados canto con canto) se cuela el fondo por la junta. Esas
+  páginas se pintan al doble de resolución y se promedian, salvo si el lienzo pasa de dos millones de píxeles, donde las
+  juntas ya son finas. Lo deciden el contenido y el tamaño del lienzo; no se mira nada más.
+- **Imágenes enormes.** Si se reducen a la mitad o menos, cada píxel es la media exacta, por área, de todos los de
+  origen que cubre.
 - **Funciones PostScript.** Se ejecutan de forma simbólica y los pasos repetidos pasan a ser bucles, con sus constantes
   en una tabla. Un bucle se corta antes solo si su estado se repite **bit a bit**. Se evalúa en cada píxel: no hay
   rejilla gruesa ni relleno por bordes. Si el programa no encaja en ese esquema, lo ejecuta PHP.

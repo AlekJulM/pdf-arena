@@ -490,6 +490,16 @@ final class Pdf {
         return $o;
     }
 
+    /** Si un stream enorme está tal cual en el fichero, comprimido solo con Flate: [ruta, posición, largo]. */
+    public function directo(Stm $s): ?array {
+        if ($s->mem !== null || $s->len < 1 << 19 || $this->cifrado($s)) return null;
+        $fl = $this->filtros($s);
+        if (count($fl) !== 1 || !in_array($fl[0][0], ['FlateDecode', 'Fl'], true) || (int)$this->res($fl[0][1]['Predictor'] ?? 1) >= 2) return null;
+        $c = $this->leer($s->off, 2);
+        if (strlen($c) !== 2 || (ord($c[0]) & 15) !== 8 || ord($c[1]) & 32 || (ord($c[0]) << 8 | ord($c[1])) % 31 !== 0) return null;
+        return $s->off + $s->len + 64 <= $this->size && strlen($this->ruta) < 32000 ? [$this->ruta, $s->off, $s->len] : null;
+    }
+
     /** Datos decodificados en trozos: no guarda en memoria streams de varios GB. */
     public function trozos(Stm $s, int $paso = 1 << 18): Generator {
         $fl = $this->filtros($s);
