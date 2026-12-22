@@ -123,7 +123,7 @@ final class Funcion {
     }
 
     // ------------------------------------------------------------------ PostScript tipo 4
-    private static function leer(string $t): array {
+    public static function leer(string $t): array {
         preg_match_all('/[{}]|[^\s{}]+/', $t, $m);
         $pila = [[]];
         foreach ($m[0] as $x) {

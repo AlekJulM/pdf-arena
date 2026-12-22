@@ -1223,12 +1223,16 @@ final class Interp {
             if (!$sh instanceof Stm) return null;
             $p = Malla::pintor($this->pdf, $sh, $ctm, $x0, $y0, $w, $h, $cs);
         } elseif ($tipo >= 1 && $tipo <= 3) {
-            $f = Funcion::conjunto($this->pdf, $d['Function'] ?? null);
+            $dom = $tipo !== 1 ? null : (isset($d['Domain']) ? $this->nums($this->pdf->res($d['Domain'])) : [0.0, 1.0, 0.0, 1.0]);
             if ($tipo === 1) {
-                $dom = isset($d['Domain']) ? $this->nums($this->pdf->res($d['Domain'])) : [0.0, 1.0, 0.0, 1.0];
                 $mt = isset($d['Matrix']) ? $this->nums($this->pdf->res($d['Matrix'])) : [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
                 $im = self::inv(self::mul($mt, $ctm));
                 if ($im === null) return null;
+            }
+            $nat = $tipo === 1 && $w * $h > 4000 ? $this->sombraNativa($d['Function'] ?? null, $im, $dom, $v, $cs) : null;
+            $f = $nat === null ? Funcion::conjunto($this->pdf, $d['Function'] ?? null) : null;
+            if ($nat !== null) $p = $nat;
+            elseif ($tipo === 1) {
                 $p = new PintorFuncion($f[0], $im, $dom, $cs, $f[3]);
                 if ($p->coste > 3000 && $w * $h > 4000 && Paralelo::disponible()) {
                     // La función es cara (oraculo): cada núcleo calcula unas filas.
@@ -1253,11 +1257,41 @@ final class Interp {
         return count($bb) === 4 || $fondo !== null ? new PintorLimitado($p, $inv, count($bb) === 4 ? $bb : null, $fondo) : $p;
     }
 
+    /** Un sombreado por función con PostScript caro, calculado de una vez con código nativo (null: no se puede). */
+    private function sombraNativa(mixed $f, array $inv, array $dom, array $v, EspacioColor $cs): ?object {
+        $f = $this->pdf->res($f);
+        if (!$f instanceof Stm || (int)$this->pdf->res($f->d['FunctionType'] ?? 0) !== 4 || count($dom) !== 4) return null;
+        $texto = $this->pdf->decodificar($f);
+        if (strlen($texto) * $v[2] * $v[3] < 1e9) return null;
+        $ran = $this->nums($this->pdf->res($f->d['Range'] ?? null));
+        $s = Nucleo::pintar($texto, $this->nums($this->pdf->res($f->d['Domain'] ?? null)), $ran, $inv, $dom, $v, Paralelo::nucleos());
+        return $s === null ? null : new PintorMuestras($s, intdiv(count($ran), 2), $v, $cs);
+    }
+
     public function salvar(): array { return [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip]; }
     public function restaurar(array $s): void { [$this->st, $this->est, $this->res, $this->pila, $this->P, $this->S, $this->Cl, $this->L, $this->prof, $this->memoCs, $this->memoFu, $this->sinColor, $this->arr, $this->enArr, $this->pendClip] = $s; }
     public function ponerRecursos(array $r): void { $this->res = $r; $this->memoCs = []; $this->memoFu = []; }
     public function limpiar(): void { $this->est = []; $this->P = []; $this->S = []; $this->Cl = []; $this->pila = []; $this->arr = []; $this->enArr = 0; $this->pendClip = null; }
     public function correrForma(Stm $f, bool $sinColor = false): void { $this->sinColor = $sinColor; $this->flujos([$f]); }
+}
+
+/** Los valores de una función ya calculados en cada píxel de una ventana. */
+final class PintorMuestras {
+    private array $filas = [];
+    public function __construct(private string $s, private int $n, private array $v, private EspacioColor $cs) {}
+    public function at(int $x, int $y): array {
+        [$x0, $y0, $w, $h] = $this->v;
+        $x -= $x0; $y -= $y0; $n = $this->n;
+        if ($x < 0 || $y < 0 || $x >= $w || $y >= $h) return [0.0, 0.0, 0.0, 0.0];
+        $f = $this->filas[$y] ??= unpack('g' . $w * $n, $this->s, $y * $w * $n * 4);
+        $o = $x * $n + 1;
+        if ($f[$o] < -1e29) return [0.0, 0.0, 0.0, 0.0];
+        $c = [];
+        for ($i = 0; $i < $n; $i++) $c[] = $f[$o + $i];
+        $c = $this->cs->rgb($c);
+        $c[] = 1.0;
+        return $c;
+    }
 }
 
 final class PintorFuncion {

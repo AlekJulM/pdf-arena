@@ -20,6 +20,9 @@ require __DIR__ . '/Interp.php';
 require __DIR__ . '/Patrones.php';
 require __DIR__ . '/Paralelo.php';
 require __DIR__ . '/Malla.php';
+require __DIR__ . '/Masa.php';
+require __DIR__ . '/Maquina.php';
+require __DIR__ . '/Nucleo.php';
 
 const CHURRO_VERSION = '1';
 
