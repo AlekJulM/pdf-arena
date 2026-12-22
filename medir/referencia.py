@@ -178,21 +178,19 @@ def ref_firmamento(semilla=None):
 # ---------------------------------------------------------------- enigma
 
 def enigma_filas(args):
-    """Filas [a, b) de la imagen: cada píxel parte de sus coordenadas enteras (x a la derecha, y hacia arriba), las
-    del dominio del sombreado que le tocan según la orientación de la ronda."""
-    a, b, rondas, semilla = args
+    """Filas [a, b) de la imagen de `n` px de lado: cada píxel parte de las coordenadas enteras (x a la derecha, y hacia
+    arriba) de la celda del dominio en que cae su centro, según la orientación de la ronda. La página mide 1000 pt
+    (una celda por punto); a 992 o 1008 px ningún centro cae en el borde de una celda. `n` va en los argumentos: en
+    macOS los procesos del Pool vuelven a importar el módulo y no ven el N que puso main."""
+    a, b, rondas, semilla, n = args
     prm = g.enigma_params(semilla, rondas)
-    i = np.tile(np.arange(N, dtype=np.int64), b - a)
-    j = np.repeat(np.arange(a, b, dtype=np.int64), N)
-    if prm['giro'] or prm['espejo']:
-        # centro del píxel en la página (1000 x 1000) -> dominio, con la inversa del giro: siempre k + 0,5
-        D = g.dihedro(prm['giro'], prm['espejo'])
-        inv = np.round(np.linalg.inv(D)).astype(np.int64)
-        u, v = 2 * i + 1 - N, N - 1 - 2 * j  # el doble de (centro - 500)
-        x = (inv[0, 0] * u + inv[0, 1] * v + N - 1) // 2
-        y = (inv[1, 0] * u + inv[1, 1] * v + N - 1) // 2
-    else:
-        x, y = i, N - 1 - j
+    i = np.tile(np.arange(n, dtype=np.int64), b - a)
+    j = np.repeat(np.arange(a, b, dtype=np.int64), n)
+    # centro del píxel en la página menos el centro (500, 500), en unidades de 1000/(2n) pt: siempre impar
+    u, v = 2 * i + 1 - n, n - 1 - 2 * j
+    inv = np.round(np.linalg.inv(g.dihedro(prm['giro'], prm['espejo']))).astype(np.int64)
+    x = (1000 * (inv[0, 0] * u + inv[0, 1] * v) + 1000 * n) // (2 * n)
+    y = (1000 * (inv[1, 0] * u + inv[1, 1] * v) + 1000 * n) // (2 * n)
     x, y = x.astype(np.int32), y.astype(np.int32)
     P = prm['p']
     for k, c in zip(prm['claves'], prm['coefs']):
@@ -203,13 +201,13 @@ def enigma_filas(args):
         x, y = y, t
     m = P - 1
     vals = [x / m, y / m, 1 - x / m]
-    return np.stack([vals[c] for c in prm['canales']], 1).reshape(b - a, N, 3)
+    return np.stack([vals[c] for c in prm['canales']], 1).reshape(b - a, n, 3)
 
 
 def ref_enigma(rondas=g.ENIGMA_RONDAS, semilla=None):
     """Las mismas rondas que la función del PDF, con enteros: en cualquier lector correcto sale igual."""
     from multiprocessing import Pool
-    trozos = [(a, min(a + 50, N), rondas, semilla) for a in range(0, N, 50)]
+    trozos = [(a, min(a + 50, N), rondas, semilla, N) for a in range(0, N, 50)]
     with Pool() as pool:
         return np.concatenate(pool.map(enigma_filas, trozos))
 
@@ -229,7 +227,8 @@ def ref_cebolla(vueltas=g.CEBOLLA_VUELTAS, semilla=None, S=None):
     total = np.zeros((N * N, 3))
     for i in range(S):
         for j in range(S):
-            px, py = np.meshgrid((np.arange(N) + (i + 0.5) / S), N - (np.arange(N) + (j + 0.5) / S))
+            # la página mide 1000 pt: a 992 o 1008 px, un píxel no es un punto
+            px, py = np.meshgrid((np.arange(N) + (i + 0.5) / S) * 1000 / N, 1000 - (np.arange(N) + (j + 0.5) / S) * 1000 / N)
             px, py = px.ravel(), py.ravel()
             muere = np.full(px.size, vueltas * T)  # primer recorte que deja fuera la muestra
             vivos = np.arange(px.size)

@@ -555,6 +555,10 @@ def sesion(lector, pdf, nombre, paginas, limite):
         stderr = [limpiar(l.rstrip()) for l in f if l.strip()][-5:]
     motor = next((p for p in pasos if p.get('paso') == 'motor'), {})
     pasos = [p for p in pasos if p.get('paso') != 'motor']
+    hechas = {p.get('n') for p in pasos if p.get('paso') == 'pagina' and 's' in p}
+    for n in paginas:  # una página que no terminó (cortada por el límite) puede dejar el PPM a medio escribir
+        if n not in hechas and os.path.exists(f'{prefijo}_p{n}.ppm'):
+            os.remove(f'{prefijo}_p{n}.ppm')
     for p in pasos:
         if 'error' in p:
             p['error'] = limpiar(p['error'])
@@ -857,6 +861,17 @@ def _zona_lisa(a, dentro, fuera, e):
     return bool(m.any()) and float(a[m].std(axis=0).max()) < TESTIGO_LISO
 
 
+def _en_blanco_fuera(a, cajas, e):
+    """¿Es papel en blanco toda la página `a` fuera de los rectángulos `cajas` (en píxeles, con `e` de margen)? Es la
+    regla de las páginas en blanco (`uniforme`), que con un cuadro testigo bien dibujado en una esquina ya no salta
+    sola (le pasó a pdf.js en los guiones de la semilla 636937252)."""
+    N = a.shape[0]
+    m = np.ones(a.shape[:2], bool)
+    for x0, y0, x1, y1 in cajas:
+        m[max(0, round(y0) - e):round(y1) + e, max(0, round(x0) - e):round(x1) + e] = False
+    return bool(m.any()) and _zona_lisa(a, (0, 0, N, N), cajas, e) and float(a[m].mean()) > 250
+
+
 def testigo_babel(img, semilla=None):
     """El patrón (el cuadro menos el agujero, sin las piezas lisas) no sale de un solo color: lo pierde quien no
     dibuja el patrón y solo pinta las piezas."""
@@ -1015,6 +1030,12 @@ def testigo_ovillo(img, semilla=None):
     c = _rgb(prm['color'])
     px = g.W_ABISMO / N
     e = max(2, round(N * 0.004))
+    cajas = []
+    for esquina in prm['testigos']:
+        x0, y0, t = g.ovillo_testigo_caja(esquina, N)
+        cajas.append((x0 / px, N - (y0 + t) / px, (x0 + t) / px, N - y0 / px))
+    if _en_blanco_fuera(img, cajas, e):
+        return 'Página en blanco'
     cob = []
     for esquina in prm['testigos']:
         x0, y0, t = g.ovillo_testigo_caja(esquina, N)
@@ -1041,6 +1062,10 @@ def testigo_guiones(img, semilla=None):
     N = img.shape[0]
     if N != g.lado_ronda(semilla):  # los guiones están alineados con los píxeles del lado de la ronda
         return None
+    px = g.W_ABISMO / N
+    x0, y0, t = g.guiones_testigo_caja(prm['testigo']['esquina'], N)
+    if _en_blanco_fuera(img, [(x0 / px, N - (y0 + t) / px, (x0 + t) / px, N - y0 / px)], max(2, round(N * 0.004))):
+        return 'Página en blanco'
     col = _rgb(prm['testigo']['color'])
     peor = 1.0
     for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm, N):

@@ -161,7 +161,7 @@ Los resultados se publican en [la web de la arena](https://pdf-arena.com/).
 <!-- arena:inicio -->
 **Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
-Última ronda: 30 lectores en un Apple M1 Pro, 32 GB, con la semilla `186718383` (medidos aparte: kret-pdf-engine 0.1.0 (arena-5f0974a), 3943216, BoquitaPDF 3.0.0, 3943216, KriptaPDF 1.0.0, 3943216, Quijote 2 + MuPDF 1.28.7, 3943216, parrocha 0.1.8, 3943216, GoodhartPDF 1.0.0, 3943216). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1000 px; se corta a los 90 s o si pasa de 24 GB de memoria.
+Última ronda: 30 lectores en un Apple M1 Pro, 32 GB, con la semilla `636937252`. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 992 px; se corta a los 90 s o si pasa de 24 GB de memoria.
 
 Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`).
 
@@ -169,7 +169,7 @@ Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lec
 
 **Para repetir las mediciones:**
 
-1. `python3 generar.py todos --semilla 186718383` escribe los PDFs de esta ronda.
+1. `python3 generar.py todos --semilla 636937252` escribe los PDFs de esta ronda.
 2. `python3 medir/arena.py compilar` compila los adaptadores.
 3. `python3 medir/arena.py medir` mide (`--help` para elegir lectores y PDFs) y guarda los resultados en `medir/resultados.jsonl`.
 
