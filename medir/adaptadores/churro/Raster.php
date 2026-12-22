@@ -6,6 +6,11 @@ declare(strict_types=1);
 /** Capa RGBA con color premultiplicado, sobre una ventana de píxeles del dispositivo. */
 final class Capa {
     public array $R, $G, $B, $A;
+    public bool $ko = false;          // grupo knockout: cada elemento se compone con el fondo inicial, no con lo anterior
+    public bool $fusion = false;      // algún elemento ha usado un modo de fusión distinto de Normal
+    public ?array $S = null;          // alfa del grupo sin el fondo (grupos no aislados)
+    public ?array $H = null;          // forma (shape) acumulada, cuando un grupo knockout la necesita
+    public ?Capa $f0 = null;          // fondo inicial (grupos no aislados)
     public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false) {
         $n = $w * $h;
         if ($blanco) {
@@ -139,6 +144,9 @@ final class Raster {
         $st = $bw + 2;
         $solido = is_array($pintor);
         $simple = $solido && $bm === 'Normal' && $rc->m === null && $sm === null;
+        if ($bm !== 'Normal') $L->fusion = true;
+        $especial = $L->ko || $L->S !== null || $L->H !== null;
+        if ($especial) $simple = false;
         if ($solido) { [$cr, $cg, $cb] = $pintor; }
         $R = &$L->R; $G = &$L->G; $B = &$L->B; $A = &$L->A;
         for ($y = 0; $y < $bh; $y++) {
@@ -175,6 +183,18 @@ final class Raster {
                     continue;
                 }
                 $px = $ix0 + $x;
+                if ($especial) {
+                    $f = $rc->m !== null ? $c * $rc->m[($py - $rc->my0) * $rc->mw + $px - $rc->mx0] : $c;
+                    $o = $alpha;
+                    if ($sm !== null) {
+                        $sx = $px - $sm[0]; $sy = $py - $sm[1];
+                        $o *= ($sx >= 0 && $sy >= 0 && $sx < $sm[2] && $sy < $sm[3]) ? $sm[4][$sy * $sm[2] + $sx] : $sm[5];
+                    }
+                    if ($solido) $q = [$cr, $cg, $cb];
+                    else { $q = $pintor->at($px, $py); $f *= $q[3]; }
+                    if ($f >= 0.002) self::pixel($L, $i, $q[0], $q[1], $q[2], $f, $o, $bm);
+                    continue;
+                }
                 if ($rc->m !== null) {
                     $sa *= $rc->m[($py - $rc->my0) * $rc->mw + $px - $rc->mx0];
                 }
@@ -193,6 +213,30 @@ final class Raster {
                 self::mezclar($R, $G, $B, $A, $i, $r, $g, $b, $sa, $bm);
             }
         }
+    }
+
+    /** Compone un píxel de forma $f y opacidad $o en una capa con knockout, fondo o forma que seguir. */
+    public static function pixel(Capa $L, int $i, float $r, float $g, float $b, float $f, float $o, string $bm): void {
+        if (!$L->ko) {
+            $sa = $f * $o;
+            self::mezclar($L->R, $L->G, $L->B, $L->A, $i, $r, $g, $b, $sa, $bm);
+            if ($L->S !== null) $L->S[$i] += $sa * (1.0 - $L->S[$i]);
+        } else {
+            $R0 = $G0 = $B0 = $a0 = 0.0;
+            if ($L->f0 !== null) { $R0 = $L->f0->R[$i]; $G0 = $L->f0->G[$i]; $B0 = $L->f0->B[$i]; $a0 = $L->f0->A[$i]; }
+            if ($bm !== 'Normal' && $a0 > 0.0) {
+                $m = self::fusion($bm, [$R0 / $a0, $G0 / $a0, $B0 / $a0], [$r, $g, $b]);
+                $q = 1.0 - $a0;
+                $r = $q * $r + $a0 * $m[0]; $g = $q * $g + $a0 * $m[1]; $b = $q * $b + $a0 * $m[2];
+            }
+            $k = 1.0 - $o; $n = 1.0 - $f;
+            $L->R[$i] = $L->R[$i] * $n + $f * ($R0 * $k + $o * $r);
+            $L->G[$i] = $L->G[$i] * $n + $f * ($G0 * $k + $o * $g);
+            $L->B[$i] = $L->B[$i] * $n + $f * ($B0 * $k + $o * $b);
+            $L->A[$i] = $L->A[$i] * $n + $f * ($a0 * $k + $o);
+            if ($L->S !== null) $L->S[$i] = $L->S[$i] * $n + $f * $o;
+        }
+        if ($L->H !== null) $L->H[$i] += $f * (1.0 - $L->H[$i]);
     }
 
     /** Compone un píxel de origen (r,g,b) con alfa $sa sobre el píxel $i de la capa. */
@@ -246,6 +290,14 @@ final class Raster {
         return $o;
     }
 
+    private static function dura(float $b, float $s): float { return $s <= 0.5 ? 2 * $b * $s : $b + (2 * $s - 1) - $b * (2 * $s - 1); }
+
+    private static function suave(float $b, float $s): float {
+        if ($s <= 0.5) return $b - (1 - 2 * $s) * $b * (1 - $b);
+        $d = $b <= 0.25 ? ((16 * $b - 12) * $b + 4) * $b : sqrt($b);
+        return $b + (2 * $s - 1) * ($d - $b);
+    }
+
     public static function fusion(string $bm, array $cb, array $cs): array {
         switch ($bm) {
             case 'Multiply': return [$cb[0] * $cs[0], $cb[1] * $cs[1], $cb[2] * $cs[2]];
@@ -253,6 +305,18 @@ final class Raster {
             case 'Difference': return [abs($cb[0] - $cs[0]), abs($cb[1] - $cs[1]), abs($cb[2] - $cs[2])];
             case 'Darken': return [min($cb[0], $cs[0]), min($cb[1], $cs[1]), min($cb[2], $cs[2])];
             case 'Lighten': return [max($cb[0], $cs[0]), max($cb[1], $cs[1]), max($cb[2], $cs[2])];
+            case 'Exclusion': return [$cb[0] + $cs[0] - 2 * $cb[0] * $cs[0], $cb[1] + $cs[1] - 2 * $cb[1] * $cs[1], $cb[2] + $cs[2] - 2 * $cb[2] * $cs[2]];
+            case 'HardLight': return [self::dura($cb[0], $cs[0]), self::dura($cb[1], $cs[1]), self::dura($cb[2], $cs[2])];
+            case 'Overlay': return [self::dura($cs[0], $cb[0]), self::dura($cs[1], $cb[1]), self::dura($cs[2], $cb[2])];
+            case 'SoftLight': return [self::suave($cb[0], $cs[0]), self::suave($cb[1], $cs[1]), self::suave($cb[2], $cs[2])];
+            case 'ColorDodge': case 'ColorBurn':
+                $o = [];
+                for ($i = 0; $i < 3; $i++) {
+                    $b = $cb[$i]; $s = $cs[$i];
+                    if ($bm === 'ColorDodge') $o[] = $b <= 0.0 ? 0.0 : ($b >= 1.0 - $s ? 1.0 : $b / (1.0 - $s));
+                    else $o[] = $b >= 1.0 ? 1.0 : (1.0 - $b >= $s ? 0.0 : 1.0 - (1.0 - $b) / $s);
+                }
+                return $o;
             case 'Luminosity': return self::fijarLum($cb, self::lum($cs));
             case 'Color': return self::fijarLum($cs, self::lum($cb));
             case 'Hue': return self::fijarLum(self::fijarSat($cs, self::sat($cb)), self::lum($cb));

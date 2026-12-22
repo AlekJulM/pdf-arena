@@ -4,10 +4,18 @@
 //   php churro.php FICHERO.pdf LADO_PX PREFIJO PAGINA [PAGINA...]
 declare(strict_types=1);
 
+require __DIR__ . '/Filtros.php';
+require __DIR__ . '/Jpeg.php';
+require __DIR__ . '/Cifrado.php';
 require __DIR__ . '/Pdf.php';
 require __DIR__ . '/Raster.php';
 require __DIR__ . '/Bucle.php';
 require __DIR__ . '/Funcion.php';
+require __DIR__ . '/Color.php';
+require __DIR__ . '/Glifos.php';
+require __DIR__ . '/Fuente.php';
+require __DIR__ . '/Imagen.php';
+require __DIR__ . '/Capas.php';
 require __DIR__ . '/Interp.php';
 require __DIR__ . '/Patrones.php';
 require __DIR__ . '/Paralelo.php';
@@ -20,11 +28,19 @@ function evento(array $o): void {
     fflush(STDOUT);
 }
 
-/** @return array{0:float,1:float,2:float,3:float} MediaBox normalizada */
+/** @return array{0:float,1:float,2:float,3:float} la caja que se ve: la CropBox dentro de la MediaBox */
 function caja(Pdf $pdf, array $her): array {
-    $mb = $pdf->res($her['MediaBox'] ?? null);
-    $v = is_array($mb) && count($mb) >= 4 ? array_map(fn($x) => (float)$pdf->res($x), $mb) : [0.0, 0.0, 612.0, 792.0];
-    return [min($v[0], $v[2]), min($v[1], $v[3]), max($v[0], $v[2]), max($v[1], $v[3])];
+    $lee = function (string $k) use ($pdf, $her): ?array {
+        $v = $pdf->res($her[$k] ?? null);
+        if (!is_array($v) || count($v) < 4) return null;
+        $v = array_map(fn($x) => (float)$pdf->res($x), $v);
+        return [min($v[0], $v[2]), min($v[1], $v[3]), max($v[0], $v[2]), max($v[1], $v[3])];
+    };
+    $m = $lee('MediaBox') ?? [0.0, 0.0, 612.0, 792.0];
+    $c = $lee('CropBox');
+    if ($c === null) return $m;
+    $c = [max($m[0], $c[0]), max($m[1], $c[1]), min($m[2], $c[2]), min($m[3], $c[3])];
+    return $c[2] > $c[0] && $c[3] > $c[1] ? $c : $m;
 }
 
 function escribirPpm(Capa $c, string $ruta): void {
