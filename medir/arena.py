@@ -100,6 +100,8 @@ GOPDF_TAG = 'v0.1.2'
 READER_CORE_TAG = 'v0.1.1'
 # Etiqueta de Cota PDF que se compila (ver compilar), commit c65271e.
 COTAPDF_TAG = 'v0.1.9'
+# Etiqueta de Solstice que se compila (ver compilar), commit c4fb0eb.
+SOLSTICE_TAG = 'v0.1.0'
 
 
 def cargo_bin():
@@ -395,6 +397,14 @@ def compilar(_args):
             '--git', 'https://github.com/robexe7/cotapdf.git', '--tag', COTAPDF_TAG,
             '--locked', '--force', '--root', dir_cotapdf, '--example', 'cota_arena', 'motor']) + ' && ' +
             shlex.join(['cp', os.path.join(dir_cotapdf, 'bin', 'cota_arena'), os.path.join(BIN, 'cotapdf')])]))
+        # Solstice: motor propio en Rust sin dependencias; su binario `solstice` ya es el adaptador.
+        dir_solstice = os.path.join(LECT, 'solstice')
+        trabajos.append(('solstice', ['sh', '-c', shlex.join([
+            'env', f'CARGO_HOME={os.path.join(LECT, "rust", "cargo")}',
+            f'RUSTC={os.path.join(os.path.dirname(cargo), "rustc")}', cargo, 'install',
+            '--git', 'https://github.com/cavearr/solstice-pdf.git', '--tag', SOLSTICE_TAG,
+            '--locked', '--force', '--root', dir_solstice, '--bin', 'solstice', 'solstice-pdf']) + ' && ' +
+            shlex.join(['cp', os.path.join(dir_solstice, 'bin', 'solstice'), os.path.join(BIN, 'solstice')])]))
     go = go_bin()
     if go:
         # goPDF: motor en Go puro (sin cgo). Se clona en la etiqueta fijada y su orden cmd/gopdf ya es el
@@ -727,6 +737,7 @@ TEXTO_LECTORES = """\
 - **[reader-core](https://github.com/caviri/reader-core)** ([demo web](https://caviri.github.io/reader-core/)): motor en Rust puro (AGPL-3.0, `#![forbid(unsafe_code)]`) sobre Hayro y Vello CPU multihilo, sin MuPDF ni PDFium. Cargo lo descarga y compila desde su repositorio en la etiqueta fijada en `medir/arena.py`; su binario `reader-core` ya es el adaptador. Descomprime flujos e imágenes Flate grandes por franjas y evalúa patrones recursivos y sombreados con todos los núcleos.
 - **[Cota PDF](https://github.com/robexe7/cotapdf)** (de [@Robexe_](https://x.com/Robexe_)): lector y editor de PDF con motor propio en Rust (MIT), sin MuPDF ni PDFium (usa crates puros de Rust solo para códecs y cifrado). Cargo compila su ejemplo `cota_arena` desde la etiqueta fijada en `medir/arena.py`. Dibuja con todos los núcleos, descomprime flujos Deflate grandes en paralelo y compila a VM SIMD las funciones PostScript tipo 4.
 - **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: motor propio en C++23 (MIT), sin MuPDF ni PDFium y sin dependencias, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador; se compila con las opciones de cada arquitectura (AVX2 en x86-64, `-mcpu=apple-m1` en Apple Silicon). Descomprime, analiza y dibuja con todos los núcleos, con el mismo dibujo sea cual sea su número, y compila las funciones PostScript (tipo 4) a un programa de registros con aritmética entera vectorial donde el análisis de rangos lo permite.
+- **[Solstice](https://github.com/cavearr/solstice-pdf)** (de [@cavearr](https://x.com/cavearr)): motor propio en Rust (MIT o Apache-2.0), sin MuPDF ni PDFium y sin dependencias externas, que Cargo descarga y compila desde su repositorio en la etiqueta fijada en `medir/arena.py`; su binario `solstice` ya es el adaptador. Analizador, descompresor Deflate paralelo, motor de fuentes y rasterizador analítico propios; dibuja con todos los núcleos y, en macOS, acelera las funciones PostScript tipo 4 en GPU (Metal del sistema) con respaldo equivalente en CPU.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 

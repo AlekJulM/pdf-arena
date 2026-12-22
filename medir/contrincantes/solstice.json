@@ -1,0 +1,8 @@
+{
+  "id": "solstice",
+  "orden": 32,
+  "nota": "motor propio en Rust, sin dependencias",
+  "autor": "cavearr",
+  "repo": "https://github.com/cavearr/solstice-pdf",
+  "comando": "estandar"
+}
