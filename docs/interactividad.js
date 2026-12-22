@@ -217,7 +217,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "reader-core",
-   "nombre": "reader-core 0.1.1",
+   "nombre": "reader-core 0.2.0",
    "nota": "motor en Rust puro sobre Hayro y Vello CPU",
    "autor": "caviri",
    "emoji": null
@@ -880,31 +880,27 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "reader-core": {
-   "inter": 0.75,
+   "inter": 0.7244,
    "ms": {
-    "scroll": 1.56,
-    "salto": 2.37,
-    "zoom": 12.0,
-    "gigante": 8862.85
+    "scroll": 2.78,
+    "salto": 3.54,
+    "zoom": 13.88,
+    "gigante": 19511.67
    },
    "notas": {
-    "scroll": 1.0,
+    "scroll": 0.8977,
     "salto": 1.0,
     "zoom": 1.0,
     "gigante": 0.0
    },
-   "abrir": 51.26,
-   "zoom1000": 2.3,
+   "abrir": 66.91,
+   "zoom1000": 3.6,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
     "gigante": "ok"
    },
-   "dibujo": {
-    "gigante": {
-     "motivo": "El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja 21.0 de media): no usa la fuente del PDF"
-    }
-   }
+   "dibujo": {}
   },
   "cotapdf": {
    "inter": 0.805,
