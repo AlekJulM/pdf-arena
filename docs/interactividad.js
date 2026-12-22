@@ -834,21 +834,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "teseo": {
-   "inter": 0.7169,
+   "inter": 0.9385,
    "ms": {
-    "scroll": 3.83,
-    "salto": 4.3,
-    "zoom": 27.45,
-    "gigante": 5826.39
+    "scroll": 2.84,
+    "salto": 3.23,
+    "zoom": 12.89,
+    "gigante": 512.53
    },
    "notas": {
-    "scroll": 0.7982,
+    "scroll": 0.8911,
     "salto": 1.0,
-    "zoom": 0.8277,
-    "gigante": 0.2417
+    "zoom": 1.0,
+    "gigante": 0.8631
    },
-   "abrir": 2.31,
-   "zoom1000": 4.53,
+   "abrir": 2.49,
+   "zoom1000": 3.09,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

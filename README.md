@@ -161,7 +161,7 @@ Los resultados se publican en [la web de la arena](https://pdf-arena.com/).
 <!-- arena:inicio -->
 **Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
-Última ronda: 30 lectores en un Apple M1 Pro, 32 GB, con la semilla `636937252` (medidos aparte: MuPDF 1.28.7, 143375437, KriptaPDF 1.0.0, 143375437, PDFinitivo 0.1.5, 143375437, reader-core 0.2.0, 143375437). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 992 px; se corta a los 90 s o si pasa de 24 GB de memoria.
+Última ronda: 30 lectores en un Apple M1 Pro, 32 GB, con la semilla `636937252` (medidos aparte: MuPDF 1.28.7, 143375437, KriptaPDF 1.0.0, 143375437, PDFinitivo 0.1.5, 143375437, Teseo 0.1.0, 143375437, reader-core 0.2.0, 143375437). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 992 px; se corta a los 90 s o si pasa de 24 GB de memoria.
 
 Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`).
 
