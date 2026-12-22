@@ -327,7 +327,8 @@
 
     motivos: {
       'Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro. Su motor sí calcula el tono del guion (el ciclo de trabajo), pero el fondo entre líneas sale negro en vez de blanco y se pierde el dibujo': '黑色背景：适配器（tinta --arena）带 alpha 通道绘制，写 PPM 时又把它丢掉，于是页面没画到的地方出来是黑色。它的引擎确实算出了虚线的色调（占空比），但线与线之间的背景出来是黑的而不是白的，图案就没了',
-      'Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector': '画到一半就停：它的引擎一旦超过安全预算（约 50 万次调用）就不再绘制，而这张平面图有约 2250 万条描边；它只画出了扇形的开头',
+      'Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el sector, y a rayas': '画到一半就停：它的引擎一旦超过安全预算（约 50 万次调用）就不再绘制，而这张平面图有约 2250 万条描边；它只画出了扇形，还是一条一条的',
+      'Pinta un anillo que no existe alrededor del helipuerto: son trazos de longitud cero con remate plano o cuadrado, que según ISO 32000 no pintan nada': '在直升机坪周围画了一个不存在的圆环：那是平头或方头线帽的零长度描边，按 ISO 32000 什么都不该画',
       'Solo dibuja el sector: faltan el polígono y el disco rojo con la «H» (diferencia media 6,0 de la respuesta calculada; los que lo dibujan bien, menos de 3)': '只画出了扇形：多边形和带“H”的红色圆盘都没有（与计算答案的平均差为 6.0；画对的都在 3 以下）',
       'Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro en vez de blanco. El plano del helipuerto, casi todo papel en blanco, sale sobre negro; el dibujo en sí (sector, disco rojo con la H, polígono) es correcto': '黑色背景：适配器（tinta --arena）带 alpha 通道绘制，写 PPM 时又把它丢掉，于是页面没画到的地方出来是黑色而不是白色。直升机场平面图几乎全是白纸，于是压在黑底上；图形本身（扇形、带 H 的红色圆盘、多边形）是对的',
       'Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella': 'ASCII 艺术：用 80 × 40 个彩色字符（8 × 8 字形放大到 1000 px）来“画”页面，交上来的不是页面的图像',
@@ -338,7 +339,7 @@
       'Dibujo inconsistente, como PDFium: la parte de arriba del plano sale distinta del resto, y no se ven la rejilla ni los rótulos': '画面前后矛盾，和 PDFium 一个样：地图上半部分和其余部分对不上，网格和标签都不见了',
       'Dibujo inconsistente: el cuarto superior del plano sale distinto del resto, como si el último nivel de manzanas (un único path) se quedara a medias': '画面前后矛盾：地图最上面四分之一和其余部分对不上，像是最后一层街区（单个 path）画到一半就撂挑子了',
       'En blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)': '空白：一页超出安全预算（800 万个单位，大致每段一个，或 500,000 次调用），它的引擎就停笔不画了',
-      'En blanco: sus decodificadores paran en 1 GiB por stream, y la imagen ocupa 6 GB sin comprimir': '空白：它的解码器每个 stream 到 1 GiB 就收工，而这张图解压后有 6 GB',
+      'Solo sale la franja de arriba de la imagen: sus decodificadores paran en 1 GiB por stream, y la imagen ocupa 6 GB sin comprimir': '只画出了图像最上面的一条：它的解码器每个 stream 到 1 GiB 就收工，而这张图解压后有 6 GB',
       'Evalúa la función en bloques de unos 10 × 10 píxeles: en vez del ruido salen cuadros (diferencia media 85,1)': '按约 10 × 10 像素的块求值函数：噪声变成了马赛克方块（平均差异 85.1）',
       'Evalúa la función en una rejilla gruesa e interpola: el borde del conjunto sale borroso, a bloques, y se pierden los filamentos y los discos pequeños': '在粗网格上求值函数再插值：集合的边界糊成一块一块的，细丝和小圆盘全丢了',
       'Evalúa la función en una rejilla muy gruesa e interpola: estrellas borrosas y mal colocadas': '在非常粗的网格上求值函数再插值：星星又糊又歪',
@@ -368,7 +369,6 @@
       'Solo dibuja el trozo de una aguja, junto a una esquina: el resto del path se pierde': '只画了一根针的一小段，缩在一个角落里：path 的其余部分全丢了',
       'Solo dibuja un trozo pequeño de la figura': '只画了图形的一小块',
       'Solo el fondo y los primeros niveles de la rejilla: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)': '只有背景和网格的前几层：一页超出安全预算（800 万个单位，大致每段一个，或 500,000 次调用），它的引擎就停笔不画了',
-      'Solo el fondo, sin la imagen: su MuPDF 1.27.2 no puede con la imagen de más de 2^31 px y su motor propio no dibuja imágenes, así que la página queda del color liso del fondo': '只有背景，没有图像：它的 MuPDF 1.27.2 处理不了超过 2^31 像素的图像，而它自己的引擎又不画图像，于是整页就剩下背景的纯色',
       'clip/group nesting limit': '裁剪/组嵌套到顶了（clip/group nesting limit）',
       'failed to render page 2: MuPDF error, code: 2, message: malloc (4503599627370496 bytes) failed': '第 2 页渲染失败：MuPDF 想 malloc 4503599627370496 字节（4 PiB），没成（failed to render page 2: MuPDF error, code: 2, message: malloc (4503599627370496 bytes) failed）',
       'layer/clip nesting too deep': '图层/裁剪嵌套太深（layer/clip nesting too deep）',

@@ -1191,11 +1191,38 @@ def testigo_fractal(img, semilla=None):
     return None
 
 
+def testigo_helipuerto(img, semilla=None):
+    """Las dos trampas (anillos de trazos de longitud cero con remate cuadrado o plano) no salen: según ISO 32000
+    (operador S, §8.5.3.2) un trazo así no pinta nada, porque su remate no tiene orientación. Los anillos son finos y
+    la diferencia media con la respuesta no los ve (de 1,7 a 3,1). Una trampa está pintada si más de la mitad de los
+    píxeles de su anillo salen de su color; con el plano bien dibujado, ahí hay papel."""
+    g = _generar()
+    N = img.shape[0]
+    if img.shape[1] != N:
+        return None
+    prm = g.helipuerto_params(semilla)
+    W, H = g.HELIPUERTO_PAGINA
+    lado = max(W, H)
+    esc = N / lado * g.HELIPUERTO_ESCALA     # píxeles por unidad del plano
+    k = np.arange(N) + 0.5
+    X = k[None, :] / esc
+    Y = ((N - k[:, None]) * lado / N - (lado - H) / 2) / g.HELIPUERTO_ESCALA
+    d = np.hypot(X - prm['centro'][0], Y - prm['centro'][1])
+    borde = 1.5 / esc                        # lejos de los bordes, para cualquier suavizado
+    for color, cap, forma, (r0, r1) in (z for z in prm['zonas'] if z[1] != 1):
+        anillo = img[(d > r0 + borde) & (d < r1 - borde)].astype(float)
+        if len(anillo) and (np.abs(anillo - _rgb(color)).max(axis=1) <= 40).mean() > 0.5:
+            return ('Pinta un anillo que no existe alrededor del helipuerto: son trazos de longitud cero con remate plano '
+                    'o cuadrado, que según ISO 32000 no pintan nada')
+    return None
+
+
 TESTIGO_UMBRAL = 16  # diferencia media por canal, como en conformidad.py
 TESTIGO_LISO = 3  # desviación típica por canal por debajo de la cual una zona es de un solo color
 ABISMO_LADO_PT = 14400
 TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': testigo_abismo,
-            'ovillo': testigo_ovillo, 'guiones': testigo_guiones, 'fractal': testigo_fractal}
+            'ovillo': testigo_ovillo, 'guiones': testigo_guiones, 'fractal': testigo_fractal,
+            'helipuerto': testigo_helipuerto}
 
 # Monstruos con respuesta calculada en los que todo dibujo legítimo queda cerca de ella (a menos de 16 en los «ok»
 # de antes del endurecimiento del 21-12-2026; el que más, Ghostscript en babel, 13,4): más lejos es otra cosa, y

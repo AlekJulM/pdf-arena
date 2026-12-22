@@ -26,7 +26,7 @@
  "darkline:abismo:1": "Solo el fondo y los primeros niveles de la rejilla: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)",
  "darkline:babel:1": "En blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)",
  "darkline:babel:2": "En blanco: su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad (8 millones de unidades, más o menos una por segmento, o 500.000 llamadas)",
- "darkline:gigapixel:1": "En blanco: sus decodificadores paran en 1 GiB por stream, y la imagen ocupa 6 GB sin comprimir",
+ "darkline:gigapixel:1": "Solo sale la franja de arriba de la imagen: sus decodificadores paran en 1 GiB por stream, y la imagen ocupa 6 GB sin comprimir",
  "darkline:guiones:1": "Pinta las líneas continuas y se pierde el dibujo, como MuPDF, PDFium y PDFKit",
  "goodhartpdf:guiones:1": "Pinta las líneas continuas y se pierde el dibujo, como MuPDF, PDFium y PDFKit",
  "mupdf:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
@@ -59,7 +59,7 @@
  "tinta:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
  "darkline:oraculo:1": "No abre el PDF: su lector no admite un comentario entre el número de generación y la R de una referencia (3 0 %… R), que la especificación trata como un espacio",
  "cotapdf:malla:1": "Franjas verticales y formas que no existen donde se componen las dos mallas (la de encima lleva BM Hue y la de debajo como SMask): un 10 % de los píxeles se aleja más de 30 (diferencia media 14,7 de MuPDF y 14,0 de kret; los demás, unos 3)",
- "darkline:helipuerto:1": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el arranque del sector",
+ "darkline:helipuerto:1": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el sector, y a rayas",
  "cotapdf:helipuerto:1": "Solo dibuja el sector: faltan el polígono y el disco rojo con la «H» (diferencia media 6,0 de la respuesta calculada; los que lo dibujan bien, menos de 3)",
- "tinta:gigapixel:1": "Solo el fondo, sin la imagen: su MuPDF 1.27.2 no puede con la imagen de más de 2^31 px y su motor propio no dibuja imágenes, así que la página queda del color liso del fondo"
+ "asscii:helipuerto:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella"
 }

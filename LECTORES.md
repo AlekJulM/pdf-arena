@@ -46,6 +46,14 @@ El usuario preguntó si los cinco primeros hacían trampas o estaban sobreajusta
 
 ## Historial de mediciones por lector
 
+- **Ronda del 22-12-2026, semilla 524751867 (1008 px), con los gemelos.** Pruebas bien dibujadas, de 16, y lo que pierde cada uno (el resumen, en CLAUDE.md):
+  - ZigZagPdf y PDFinitivo, 16. PDFinitivo tarda 61 s en el Enigma, 29 en el gigapixel y 28 en el firmamento; ZigZagPdf, 49 s en la cebolla, y su ovillo está a 23,3.
+  - LaminaPDF, 15: pinta el anillo trampa del helipuerto. goPDF, 15: ovillo, por el testigo (cobertura 0,63). Parrocha, 14: gigapixel (no sale la imagen) y ovillo (0,63).
+  - KriptaPDF, 13: oráculo (48,0), y firmamento y helipuerto al límite. Quijote, 13: cebolla («layer/clip nesting too deep»), y firmamento y Enigma al límite. Cota PDF, 13: malla, helipuerto y Enigma (página lisa).
+  - Teseo, 11: gigapixel («imagen demasiado grande»), babel ×2 («la escena expandida supera 50 millones de operaciones»), cebolla (franjas, 36,0) y Enigma al límite; el abismo le cuesta 48 s (52 en la Interactividad). kret, 11: oráculo (48,0), abismo (glifo grande), y Enigma, cebolla y helipuerto al límite.
+  - Anacleto, 10: fractal y ovillo por los testigos, cebolla de cuadrados (55,8), y oráculo, firmamento y Enigma al límite. Galgo, 10: gigapixel, abismo e infinito ×3 con error, y Enigma al límite. BoquitaPDF, 9: cuatro testigos (gigapixel, abismo, ovillo y zoom de babel), y firmamento, Enigma y cebolla al límite.
+  - Centollo, 8: «Presupuesto agotado» en gigapixel, abismo, ovillo, helipuerto y zoom de babel; oráculo, firmamento y Enigma al límite. reader-core, 8: gigapixel (su tope de tamaño), guiones (24 GB), y fractal, babel ×2, oráculo, firmamento y Enigma al límite. Churro, 7. GoodhartPDF, 1 (la malla): «Error de renderizado» en 12.
+  - Los maduros: MuPDF, El Puntillista y Ghostscript, 6; PDFKit (cebolla en 70 s), SumatraPDF, Darkline y Tinta, 5; Poppler y Sioyek, 4; Xpdf, 3; PDFium y ONLYOFFICE, 2; pdf.js, 1. PDFium y PDFKit pierden el helipuerto por el testigo nuevo.
 - **Ronda del 22-12-2026 (semilla 636937252, 992 px, límite de 90 s)**, la primera ronda pública con el endurecimiento anti-Goodhart (resumen en `CLAUDE.md`). Por lector, lo que cambia frente a la de la semilla 186718383:
   - **LaminaPDF** (16 «ok») y **PDFinitivo** (16): todo bien; el Enigma exacto en 41,6 s y 6,2 s; cebolla 3,1 y 0,27.
   - **KriptaPDF** (15) y **Parrocha** (15): Enigma exacto en 4,6 s y 11,5 s; Parrocha suspende el testigo del ovillo, como en la ronda privada.
