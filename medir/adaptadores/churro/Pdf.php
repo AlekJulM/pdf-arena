@@ -1,5 +1,5 @@
 <?php
-// Churro: lector de PDF en PHP puro. Parser: xref (tabla y stream), object streams, filtros y árbol de páginas.
+// Churro: lector de PDF en PHP. Parser: xref (tabla y stream), object streams, filtros y árbol de páginas.
 // Sin librerías: solo zlib, que viene con PHP.
 declare(strict_types=1);
 
@@ -497,12 +497,15 @@ final class Pdf {
             $ctx = inflate_init(ZLIB_ENCODING_DEFLATE);
             $falta = $s->len;
             $off = $s->off;
+            $n = 1 << 14;
             while ($falta > 0) {
-                $n = min($paso, $falta);
+                $n = min($paso, $falta, $n);
                 $in = $this->leer($off, $n);
                 $off += $n;
                 $falta -= $n;
                 $o = @inflate_add($ctx, $in, $falta > 0 ? ZLIB_NO_FLUSH : ZLIB_FINISH);
+                // que cada trozo descomprimido ande por los 2 MB, comprima lo que comprima
+                $n = max(1024, min($paso, intdiv($n << 21, max(1, strlen((string)$o)))));
                 if ($o !== false && $o !== '') yield $o;
             }
             return;

@@ -1,43 +1,75 @@
 # Churro
 
-Lector de PDF en **PHP puro**, escrito para la arena por la única razón de que nadie lo esperaba.
-Todo el código es propio: analizador de PDF, rasterizador, intérprete de contenidos y
-compilador de funciones. La única pieza ajena es `zlib`, que viene con PHP (`gzuncompress`, `inflate_add`).
-No usa GD, Imagick, FFI ni ninguna librería de dibujo. Necesita PHP con `zlib`, y solo se ha probado con PHP 8.6.0; con `pcntl`
-reparte el trabajo entre los núcleos, y sin ella lo hace en un solo proceso.
+Lector de PDF escrito en **PHP**, por la única razón de que nadie lo esperaba. Todo el código es propio: analizador de
+PDF, intérprete de contenidos, rasterizador, fuentes, JPEG, CCITT, cifrado y un compilador. La única pieza ajena es
+`zlib`, que viene con PHP. No usa GD, Imagick, FFI ni ninguna librería de dibujo. Necesita PHP con `zlib`, y solo se ha probado con PHP 8.6.0; con `pcntl` reparte
+el trabajo entre los núcleos.
 
-Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar.
+Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar antes.
 
-## Qué hace
+## Aviso: genera y ejecuta código máquina
+
+Desde la versión con freidora, lo pesado no lo hace PHP directamente. En un Mac con Apple Silicon, Churro:
+
+1. compila `Freidora.masa` (un C pequeño) y las funciones PostScript del PDF a **código ARM64**, con un compilador
+   escrito en PHP (`Masa.php`);
+2. escribe con él un **ejecutable Mach-O temporal**, con su firma ad hoc hecha también en PHP (`Maquina.php`), en el
+   directorio temporal del sistema;
+3. lo lanza con `proc_open`, habla con él por tuberías y borra el fichero en cuanto contesta o termina.
+
+No se descarga nada ni se usa ningún compilador, ensamblador ni `codesign`. El fuente de todo lo que se ejecuta está
+en esta carpeta, salvo el de las funciones PostScript, que sale del PDF (`CHURRO_FUENTE=fichero` lo guarda para verlo).
+De la función solo pasan números y operadores conocidos, nunca texto del PDF.
+
+Fuera de macOS en ARM64, o con `CHURRO_PURO=1`, no se genera código máquina y se hace todo en PHP: más lento, pero con
+la misma conformidad (56/56). Si el proceso nativo cae a mitad de una página, la página se repite en PHP.
+
+## Ficheros
 
 | Fichero | Qué resuelve |
 |---|---|
-| `Pdf.php` | Xref clásica y por streams, object streams, Flate en streaming, árbol de páginas recorrido sin recursión (atributos heredados, `Rotate`, `UserUnit`) |
-| `Raster.php` | Cobertura exacta por área con signo; trazos con uniones y remates; guiones más finos que un píxel como tono medio; estimador de cobertura para miles de formas finísimas superpuestas |
-| `Interp.php` | Estado gráfico, capas con grupos de transparencia aislados, modos de mezcla, máscaras de luminancia, recortes, formularios, imágenes y sombreados tipo 1, 2 y 3 |
-| `Funcion.php`, `Bucle.php` | Funciones tipo 0, 2, 3 y 4. Las de tipo 4 se compilan a PHP; los bloques repetidos (el Mandelbrot desenrollado) se reconocen de forma simbólica y se convierten en un bucle |
-| `Patrones.php` | Patrones de mosaico: se dibuja una celda a la resolución del dispositivo y se muestrea; si la celda es menor que un píxel se usa su color medio. Si la celda mide más de ~1000 px y la ventana solo toca unas pocas teselas, su contenido se dibuja directamente sobre la capa, recortado por el relleno (no hay límite de tamaño: la celda de babel ×10^20 mide 10^22 px) |
-| `Malla.php` | Sombreado tipo 5 (malla de Gouraud en retícula) en streaming: cada proceso descomprime el flujo, salta las filas que no son suyas y pinta su banda de triángulos, en el orden del flujo, con 2×2 muestras por píxel y color interpolado; después las bandas se superponen por orden (la última que toca una muestra gana) |
-| `Paralelo.php` | `pcntl_fork` y sockets para repartir los sombreados caros |
 | `churro.php` | El adaptador, con el protocolo de `comun.h` |
+| `Pdf.php` | Xref clásica y por streams, object streams, Flate en streaming, árbol de páginas sin recursión y con control de ciclos |
+| `Filtros.php`, `Jpeg.php`, `Cifrado.php` | LZW, ASCII85, ASCIIHex, RunLength, CCITT G3 y G4; JPEG secuencial y progresivo; RC4 y AES-128 con la contraseña vacía |
+| `Interp.php` | Estado gráfico, grupos (aislados o no, knockout), fusiones, máscaras, recortes, formularios, anotaciones, sombreados |
+| `Raster.php` | Rasterizador en PHP: cobertura por área con signo, trazos, uniones, remates y guiones |
+| `Color.php`, `Imagen.php`, `Capas.php` | Espacios de color, imágenes y contenido opcional |
+| `Glifos.php`, `Fuente.php` | TrueType, CFF, Type 1, Type 3 y Type 0, con sus codificaciones y CMaps |
+| `Patrones.php`, `Malla.php` | Patrones de mosaico y mallas (tipos 4 a 7) |
+| `Funcion.php`, `Bucle.php` | Funciones 0, 2, 3 y 4 en PHP |
+| `Masa.php`, `Maquina.php` | El compilador a ARM64 y el paso de código a proceso |
+| `Nucleo.php` | Funciones PostScript a código nativo |
+| `Freidora.masa`, `Freidora.php` | El núcleo nativo que interpreta contenidos y pinta por franjas, y su lado PHP |
+| `Paralelo.php` | Reparto con `pcntl_fork` |
 
-## Qué no hace (y lo dice)
+## Rutas rápidas, y cuándo no se usan
 
-- **Mallas:** solo el tipo 5, sin `/Function`, con coordenadas de 8, 16, 24 o 32 bits y componentes de 8 o 16 (se usan los 8 bits altos). Los tipos 4, 6 y 7 dan error en la página en vez de dibujar algo falso.
-- **Patrones de celda enorme:** solo se dibujan si el relleno es opaco, en modo Normal y sin soft mask, y la ventana toca como mucho 64 teselas; si no, aviso por stderr y no se dibujan.
-- **Texto:** no tiene fuentes. Cada rótulo es una caja con la tinta media que le corresponde; sirve para el tono, no para leer.
-- **Imágenes:** solo ejes alineados, 8 bits, gris o RGB. Las del gigapixel se leen en streaming y se muestrean sin cargar la imagen.
-- **Fractal:** no lo termina. A profundidad 11 se corta por tiempo.
-- Filtros: solo Flate (con predictores) y ASCIIHex. Sin cifrado, JPEG, JBIG2, LZW ni ASCII85.
+Ninguna mira el nombre, la semilla ni la forma de un PDF concreto. Cada una comprueba sus condiciones y, si no se
+cumplen, se va por el camino normal.
 
-## Trampas del generador que ya resuelve
+- **Freidora.** El núcleo nativo interpreta caminos, trazos, recortes, colores y texto. En cuanto llega a algo que no
+  sabe (formularios, imágenes, sombreados, patrones, fuentes raras), para, lo hace PHP con ese mismo estado, y sigue.
+- **Funciones PostScript.** Se ejecutan de forma simbólica y los pasos repetidos pasan a ser bucles, con sus constantes
+  en una tabla. Un bucle se corta antes solo si su estado se repite **bit a bit**. Se evalúa en cada píxel: no hay
+  rejilla gruesa ni relleno por bordes. Si el programa no encaja en ese esquema, lo ejecuta PHP.
+- **Grupos repetidos.** Un grupo aislado, sin knockout y de 128 px de lado como mucho se dibuja de verdad la primera
+  vez; si vuelve a salir con el mismo tamaño y estado, se compone una vez a 4× y se muestrea con una pirámide. **Es una
+  aproximación** (remuestrea), y es lo que hace que terminen el fractal y las páginas del infinito.
+- **Patrones.** La celda se dibuja en una textura y cada píxel promedia varias muestras. Las celdas grandes se dibujan
+  directamente, sin textura.
+- **Caminos larguísimos.** Llevan un índice de qué trozos tocan cada franja; el resultado es el mismo que sin él.
 
-Es lo que encontró con los PDFs de semilla; ninguna depende de una semilla concreta: comentarios dentro de una
-referencia indirecta (`8 %…\n0 R`), contenidos partidos en varios streams con operandos o arrays cortados entre
-ellos, `cm` partidas, `re` escrita como vértices, objetos en object streams.
+En el ovillo, la cobertura sale del número de vueltas en líneas de muestreo, no de un modelo de agujas que se solapan
+al azar. Por eso se separa de `referencia.py` (de 5,5 a 6,5 de media, según la semilla) más que quien usa ese modelo.
 
-## Es una aproximación, no un atajo
+## Qué no hace
 
-No reconoce ningún PDF por su forma ni por su semilla: lee lo que dice el fichero. Las simplificaciones
-(color medio de lo que mide menos de un píxel, texturas con 4× de sobremuestreo) están documentadas arriba y son
-políticas de dibujo, no atajos para esta prueba.
+- JBIG2, JPEG 2000 y JPEG aritmético o sin pérdida. Tampoco cifrado AES-256 ni contraseñas.
+- Gestión de color: los perfiles ICC se tratan según su número de componentes.
+- Las fuentes sin incrustar se sustituyen por una del sistema que se les parezca o, si no hay, por la Noto Sans de
+  `fuentes/`. No ejecuta el hinting de TrueType.
+
+## Para depurar
+
+`Freidora.masa` también lo entiende clang con una cabecera que traduzca los tipos vectoriales; clang solo sirve para
+comprobar el compilador, y Churro no lo usa nunca.

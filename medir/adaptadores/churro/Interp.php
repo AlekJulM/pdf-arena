@@ -160,21 +160,27 @@ final class Interp {
         $L = $this->L; $f = $L->nat;
         $base = $f->prof; $yo = ++$f->turno;
         $this->est = [];
-        $buf = ''; $pos = 0; $hay = false;       // $hay: el núcleo tiene lo que queda de $buf desde $pos
+        $buf = $antes = ''; $falta = false; $pos = 0; $hay = false;       // $hay: el núcleo tiene lo que queda de $buf desde $pos
         $fin = false;
         while (!$fin) {
-            for ($ch = ''; strlen($ch) < 1 << 16 && $g->valid(); $g->next()) $ch .= $g->current();
-            $fin = !$g->valid();
-            $buf = substr($buf, $pos) . $ch; $pos = 0;
+            // un trozo grande sale en cuanto está; el siguiente se descomprime mientras el núcleo trabaja
+            for ($ch = ''; !$falta && $g->valid();) {
+                $ch .= $g->current();
+                if (strlen($ch) > 1 << 17) $falta = true; else { $g->next(); if (strlen($ch) > 1 << 16) break; }
+            }
+            $fin = !$falta && !$g->valid();
+            // lo que sobró del trozo anterior; se pega al nuevo solo si hace falta mirarlo
+            $antes = $pos >= strlen($antes) ? substr($buf, $pos - strlen($antes)) : substr($antes, $pos) . $buf;
+            $buf = $ch; $pos = 0;
             if ($hay) $f->contenido($ch, null, $fin, $base, $f->prof, true);
-            else $f->contenido($buf, $this->empaqueta($f), $fin, $base, $base, false);
+            else { $buf = $antes . $ch; $antes = ''; $f->contenido($buf, $this->empaqueta($f), $fin, $base, $base, false); }
             $f->dueno = $yo; $hay = true;
             unset($ch);
-            // mientras el núcleo trabaja, PHP ya descomprime lo que viene
-            if (!$fin && strlen($buf) > 1 << 17) $g->current();
+            if ($falta) { $g->next(); $falta = false; }
             for (;;) {
                 [$mot, $a, $b, $np, $ns, $prof, $p, $pend] = $f->respuesta();
                 if ($mot === Freidora::NADA) { $pos = $p; if ($fin) $this->desempaqueta($f); break; }
+                if ($antes !== '') { $buf = $antes . $buf; $antes = ''; }
                 $this->desempaqueta($f);
                 $this->P = $this->S = $this->Cl = [];
                 if ($np > 0) {

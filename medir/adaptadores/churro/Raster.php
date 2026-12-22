@@ -1,6 +1,6 @@
 <?php
 // Churro: rasterizador. Cobertura exacta por acumulación de áreas con signo (como font-rs/stb_truetype),
-// así que una arista menor que un píxel cuesta O(1) y las agujas del ovillo no se engordan.
+// así que una arista menor que un píxel cuesta O(1) y lo finísimo no se engorda.
 declare(strict_types=1);
 
 /** Capa RGBA con color premultiplicado, sobre una ventana de píxeles del dispositivo. */

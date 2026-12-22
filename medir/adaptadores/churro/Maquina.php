@@ -57,12 +57,12 @@ final class Maquina {
         return $f . str_pad(pack('N5', 0xfade0cc0, 20 + $cdl, 1, 0, 20) . $cd, $sigl, "\0");
     }
 
-    /** @return array{0:resource,1:resource,2:resource} [proceso, entrada, salida] */
-    public static function lanzar(string $bin): array {
+    /** Con $mapa, un fichero abierto, el proceso lo recibe como descriptor 3. @return array{0:resource,1:resource,2:resource} [proceso, entrada, salida] */
+    public static function lanzar(string $bin, mixed $mapa = null): array {
         $f = tempnam(sys_get_temp_dir(), 'churro');
         file_put_contents($f, $bin);
         chmod($f, 0700);
-        $p = proc_open([$f], [['pipe', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $t);
+        $p = proc_open([$f], [['pipe', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w'], ...($mapa === null ? [] : [$mapa])], $t);
         if (!is_resource($p)) { @unlink($f); throw new RuntimeException('no se puede lanzar el núcleo nativo'); }
         self::$fich[] = $f;
         return [$p, $t[0], $t[1]];

@@ -1,7 +1,7 @@
 {
   "id": "churro",
   "orden": 17,
-  "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
+  "nota": "PHP sin extensiones de dibujo: se escribe su propio código máquina",
   "autor": "williamgds",
   "repo": "medir/adaptadores/churro",
   "comando": "churro"

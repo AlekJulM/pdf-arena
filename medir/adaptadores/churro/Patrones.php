@@ -1,7 +1,7 @@
 <?php
 // Churro: patrones de mosaico. Cada patrón se dibuja una vez en una textura de la resolución que pide el
-// dispositivo (con memoria por patrón y resolución) y se repite muestreándola. Cuando la celda mide menos de un
-// píxel la textura es de 1x1 y sale el color medio: así los patrones dentro de patrones terminan solos.
+// dispositivo (con memoria por patrón y resolución) y se repite muestreándola. Las celdas
+// diminutas se dibujan más grandes y se reducen promediando, y cada píxel promedia varias muestras de la textura.
 declare(strict_types=1);
 
 final class PintorPatron {

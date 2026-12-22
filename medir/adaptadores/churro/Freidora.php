@@ -7,11 +7,13 @@ final class FreidoraRota extends Exception {}
 
 final class Freidora {
     public const NADA = 0, OPERADOR = 1, GLIFO = 2, FALLO = 3;
+    private const MAPA = 1 << 24;
     private const EST = 'd32a/q21b/d12c/qmn', LARGO = 528;
     private const FUSION = ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight', 'SoftLight', 'Difference', 'Exclusion', 'Hue', 'Saturation', 'Color', 'Luminosity'];
     private const DISP = ['Gray' => 1, 'RGB' => 3, 'CMYK' => 4];
     public int $prof = 0;             // cuántos estados guarda (q) el núcleo
     public int $turno = 0, $dueno = 0;
+    private $mapa = null;             // fichero que el núcleo tiene proyectado en memoria: por él van los trozos grandes
     private $proc; private $in; private $out;
     private string $e = '';           // el último estado recibido
     private array $reg = [];          // objetos que viajan como un número: patrones, espacios de color, máscaras, guiones
@@ -29,10 +31,12 @@ final class Freidora {
     }
 
     private function __construct() {
-        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Freidora.masa'), 'entrada'));
+        $f = @tmpfile() ?: null;
+        if ($f !== null && !@ftruncate($f, self::MAPA)) $f = null;
+        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Freidora.masa'), 'entrada'), $f);
         stream_set_chunk_size($this->out, 1 << 20);
         $this->pide(0, 0, Paralelo::nucleos());
-        $this->lee(8);
+        if (unpack('q', $this->lee(8))[1] === 2) $this->mapa = $f;
         Maquina::limpiar();
     }
 
@@ -78,8 +82,11 @@ final class Freidora {
 
     // ------------------------------------------------------------------ contenido
     public function contenido(string $s, ?string $est, bool $fin, int $base, int $prof, bool $sigue): void {
-        $this->pide(2, strlen($s), $est !== null ? 1 : 0, $fin ? 1 : 0, $base, $sigue ? 1 : 0, $prof, 0, $est ?? '');
-        $this->manda($s);
+        $n = strlen($s);
+        // una tubería parte un trozo grande en cientos de viajes; por el fichero va de una vez
+        $m = $this->mapa !== null && $n > 1 << 15 && $n <= self::MAPA && fseek($this->mapa, 0) === 0 && @fwrite($this->mapa, $s) === $n;
+        $this->pide(2, $n, $est !== null ? 1 : 0, $fin ? 1 : 0, $base, $sigue ? 1 : 0, $prof, $m ? 1 : 0, $est ?? '');
+        if (!$m) $this->manda($s);
     }
     public function sigue(string $est, array $P, array $S, array $Cl, int $base, int $prof, int $pend, int $pos): void {
         $ns = count($S); $c = '';

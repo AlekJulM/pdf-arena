@@ -1,5 +1,5 @@
 <?php
-// Churro 1: lector de PDF en PHP puro. Adaptador de la arena; protocolo: ver ../comun.h.
+// Churro 1: lector de PDF en PHP. Adaptador de la arena; protocolo: ver ../comun.h.
 //
 //   php churro.php FICHERO.pdf LADO_PX PREFIJO PAGINA [PAGINA...]
 declare(strict_types=1);
