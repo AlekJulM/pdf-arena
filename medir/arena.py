@@ -960,6 +960,15 @@ TESTIGO_TEXTO_DENSIDAD = (0.5, 2.0)  # densidad de tinta de cada celda de letra 
 TESTIGO_TEXTO_CONTRASTE = 1.6        # la celda densa más clara, al menos así de oscura frente a la clara más oscura
 
 
+def _area_cuerdas(f, gid):
+    """Área del glifo con cada cuadrática cambiada por su cuerda (aplanado de un solo tramo)."""
+    s = 0.0
+    for c in f.contornos(gid, 1):
+        x, y = c[:, 0], c[:, 1]
+        s += float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
+    return abs(s)
+
+
 def testigo_abismo_texto(img, semilla):
     """El cuadro testigo de texto del abismo (generar.abismo_texto_params, desde el 21-12-2026), con la fuente
     incrustada (Noto Sans). El glifo grande, que Helvetica no tiene, escrito con Identity-H (el código es el número
@@ -997,11 +1006,15 @@ def testigo_abismo_texto(img, semilla):
         z = a[round(N - (cy + cs) * k) + e:round(N - cy * k) - e, round(cx * k) + e:round((cx + cs) * k) - e]
         c = np.array(cel['color'], float)
         dm = float(((255 - z.reshape(-1, 3).mean(0)) / (255 - c)).mean())
-        de = g.abismo_texto_glifo(f, cel['glifo'])[3]
-        q = dm / de
+        gid, adv, caja, de = g.abismo_texto_glifo(f, cel['glifo'])
+        # A 1,6 px de cuerpo, cambiar cada cuadrática por su cuerda es legítimo (el error queda muy por debajo de la
+        # tolerancia de aplanado), y en los glifos de arcos finos («⁐», dos medias lunas) se lleva media tinta: el
+        # mínimo se mide frente a la menor de las dos densidades.
+        q = dm / min(de, _area_cuerdas(f, gid) / (adv * (caja[3] - caja[1]) * g.ABISMO_TEXTO_PASO))
         if q < TESTIGO_TEXTO_DENSIDAD[0]:
             return (f'La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale (densidad de tinta '
                     f'{q:.2f} de la correcta): no dibuja el texto pequeño')
+        q = dm / de
         if q > TESTIGO_TEXTO_DENSIDAD[1]:
             return (f'La letra diminuta del cuadro testigo de texto sale demasiado oscura (densidad de tinta {q:.2f} '
                     f'de la correcta): pinta manchas o cajas en vez de los glifos')

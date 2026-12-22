@@ -393,6 +393,8 @@
       type3_anidado: "Type3-Text in 12 verschachtelten Form-XObjects (verschobener Frame-Stack; Anacleto).",
       contenidos_miles: "/Contents mit 300.000 winzigen Streams (ein Thread pro Stream, ohne Deckel; Cota).",
       nombre_hex: "`/Im#31 Do` (Im1, ein Bild) neben einem Form unter dem Schlüssel /Im#2331 (Im#31): Namen bleiben undekodiert (KriptaPDF).",
+      motas_colores: "Eine Million Punkte (Striche der Länge null mit runden Enden), die die Farbe wechseln (ein Stapel pro Farbwechsel; PDFinitivo).",
+      punto_guion: "Ein Punkt, eine Linie mit Strichen weit feiner als ein Pixel und noch ein Punkt (Maske freigegeben, ohne sie zu vergessen; Anacleto).",
     },
 
     notasEst: {

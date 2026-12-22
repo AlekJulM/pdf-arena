@@ -400,6 +400,8 @@
       type3_anidado: '嵌在 12 层 Form XObject 里的 Type3 文本（帧栈被重新分配；Anacleto）。',
       contenidos_miles: '/Contents 里塞了 30 万个小流（每个流一个线程，没有上限；Cota）。',
       nombre_hex: '`/Im#31 Do`（Im1，一张图像）旁边放一个键为 /Im#2331（Im#31）的 Form：名字没解码（KriptaPDF）。',
+      motas_colores: '一百万个点（圆头的零长度描边），颜色交替变化（每换一次颜色就是一批；PDFinitivo）。',
+      punto_guion: '一个点、一条由远比像素细的短划构成的线，再一个点（遮罩释放了却没把它忘掉；Anacleto）。',
     },
 
     notasEst: {

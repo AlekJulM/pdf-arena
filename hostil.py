@@ -50,6 +50,7 @@ def tamanos(semilla):
         "guion_q": {"n_guion": mas(100000), "n_q": mas(40000)},
         "type3_anidado": {"niveles": rnd.randrange(12, 17)},
         "contenidos_miles": {"n": mas(300000)},
+        "motas_colores": {"n": mas(1000000)},
     }
 
 # --------------------------------------------------------------------------------------------- utilidades
@@ -517,6 +518,39 @@ def nombre_hex():
     return ensamblar(o, 1)
 
 
+def motas_colores(n=1000000):
+    """PDF válido: un millón de puntos (trazos de longitud cero `x y m x y l S` con remate redondo, como los del
+    helipuerto), cada uno de un color distinto del anterior (dos grises alternos), en una rejilla. Quien abre un
+    lote nuevo de puntos por cada cambio de color y le reserva una franja de página entera se queda sin memoria
+    (PDFinitivo 0.1.5, lista.rs: cada `Motas` reserva w × 32 × 2 bytes, unos 64 KB a 1000 px, así que con unos
+    400.000 puntos pasa de 24 GB). Lo correcto: una rejilla gris de puntos, en unos segundos."""
+    lado = int(n ** 0.5) + 1
+    paso = 480.0 / lado
+    partes = [b"1 J 0.2 w\n"]
+    for k in range(n):
+        x, y = 10 + paso * (k % lado), 10 + paso * (k // lado)
+        partes.append(b"%s G %.3f %.3f m %.3f %.3f l S\n" % (b"0" if k % 2 else b"0.5", x, y, x, y))
+    datos = zlib.compress(b"".join(partes), 6)
+    o = pagina_simple(b"")
+    o[4] = flujo(datos, b"/Filter /FlateDecode ")
+    return ensamblar(o, 1)
+
+
+def punto_guion():
+    """PDF válido: un punto (trazo de longitud cero con remate redondo), luego una línea con guiones mucho más
+    finos que el píxel y luego otro punto, varias veces. Anacleto 0.3.0 (dispositivo.c, `trazar_guion_micro`)
+    libera la máscara de los puntos al reservar el acumulador de los guiones sin olvidar el puntero: el punto
+    siguiente escribe en memoria liberada y al cerrar se libera dos veces. Lo correcto: dos discos negros y una
+    línea gris."""
+    c = [b"0 G"]
+    for k in range(4):
+        y = 100 + 80 * k
+        c.append(b"[] 0 d 1 J 4 w 100 %d m 100 %d l S" % (y, y))
+        c.append(b"0 J 2 w [0.0002 0.0002] 0 d 150 %d m 450 %d l S" % (y, y))
+        c.append(b"[] 0 d 1 J 4 w 400 %d m 400 %d l S" % (y + 40, y + 40))
+    return ensamblar(pagina_simple(b"\n".join(c)), 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -544,6 +578,8 @@ CASOS = {
     "type3_anidado":      ("fuente",       "Texto Type3 dentro de 12 Form XObjects anidados (pila de marcos reubicada; Anacleto).", type3_anidado),
     "contenidos_miles":   ("interprete",   "/Contents con 300.000 streams pequeños (un hilo por stream, sin tope; Cota).", contenidos_miles),
     "nombre_hex":         ("interprete",   "`/Im#31 Do` (Im1, una imagen) junto a un Form con la clave /Im#2331 (Im#31): nombres sin decodificar (KriptaPDF).", nombre_hex),
+    "motas_colores":      ("interprete",   "Un millón de puntos (trazos nulos de remate redondo) que alternan de color (un lote por cambio de color; PDFinitivo).", motas_colores),
+    "punto_guion":        ("interprete",   "Un punto, una línea de guiones mucho más finos que el píxel y otro punto (máscara liberada sin olvidarla; Anacleto).", punto_guion),
 }
 
 

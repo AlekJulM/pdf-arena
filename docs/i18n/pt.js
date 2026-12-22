@@ -393,6 +393,8 @@
       type3_anidado: "Texto Type3 dentro de 12 Form XObjects aninhados (pilha de frames realocada; Anacleto).",
       contenidos_miles: "/Contents com 300 000 streams minúsculos (uma thread por stream, sem limite; Cota).",
       nombre_hex: "`/Im#31 Do` (Im1, uma imagem) ao lado de um Form sob a chave /Im#2331 (Im#31): nomes deixados por descodificar (KriptaPDF).",
+      motas_colores: "Um milhão de pontos (traços nulos de remate redondo) que alternam de cor (um lote por mudança de cor; PDFinitivo).",
+      punto_guion: "Um ponto, uma linha de tracejado muito mais fino que o píxel e outro ponto (máscara libertada sem a esquecer; Anacleto).",
     },
 
     notasEst: {

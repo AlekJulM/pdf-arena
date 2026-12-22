@@ -393,6 +393,8 @@
       type3_anidado: "Type3 text inside 12 nested Form XObjects (relocated frame stack; Anacleto).",
       contenidos_miles: "/Contents with 300,000 tiny streams (one thread per stream, no cap; Cota).",
       nombre_hex: "`/Im#31 Do` (Im1, an image) next to a Form under the key /Im#2331 (Im#31): names left undecoded (KriptaPDF).",
+      motas_colores: "A million dots (zero-length strokes with round caps) that alternate colour (one batch per colour change; PDFinitivo).",
+      punto_guion: "A dot, a line of dashes much finer than a pixel and another dot (a mask freed without forgetting it; Anacleto).",
     },
 
     notasEst: {
