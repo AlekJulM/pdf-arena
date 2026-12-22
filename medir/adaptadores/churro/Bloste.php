@@ -1,11 +1,11 @@
 <?php
-// Churro: el lado PHP de la freidora (Freidora.masa), el núcleo nativo que interpreta contenidos y los pinta. Aquí están
+// Churro: el lado PHP de Bloste (Bloste.masa), el motor nativo que interpreta contenidos y los pinta. Aquí están
 // el lanzamiento, el protocolo y la traducción del estado gráfico entre los dos mundos.
 declare(strict_types=1);
 
-final class FreidoraRota extends Exception {}
+final class BlosteRoto extends Exception {}
 
-final class Freidora {
+final class Bloste {
     public const NADA = 0, OPERADOR = 1, GLIFO = 2, FALLO = 3;
     private const MAPA = 1 << 24;
     private const EST = 'd32a/q21b/d12c/qmn', LARGO = 528;
@@ -33,7 +33,7 @@ final class Freidora {
     private function __construct() {
         $f = @tmpfile() ?: null;
         if ($f !== null && !@ftruncate($f, self::MAPA)) $f = null;
-        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Freidora.masa'), 'entrada'), $f);
+        [$this->proc, $this->in, $this->out] = Maquina::lanzar(Maquina::compilar(file_get_contents(__DIR__ . '/Bloste.masa'), 'entrada'), $f);
         stream_set_chunk_size($this->out, 1 << 20);
         $this->pide(0, 0, Paralelo::nucleos());
         if (unpack('q', $this->lee(8))[1] === 2) $this->mapa = $f;
@@ -44,7 +44,7 @@ final class Freidora {
     private function manda(string $s): void {
         for ($o = 0, $n = strlen($s); $o < $n; $o += $k) {
             $k = @fwrite($this->in, $o ? substr($s, $o) : $s);
-            if (!$k) throw new FreidoraRota('el núcleo nativo no escucha');
+            if (!$k) throw new BlosteRoto('el núcleo nativo no escucha');
         }
     }
     private function pide(int $orden, int $largo, int $a = 0, int $b = 0, int $c = 0, int $d = 0, int $e = 0, int $f = 0, string $datos = ''): void {
@@ -52,7 +52,7 @@ final class Freidora {
     }
     private function lee(int $n): string {
         $s = stream_get_contents($this->out, $n);
-        if ($s === false || strlen($s) !== $n) throw new FreidoraRota('el núcleo nativo ha caído');
+        if ($s === false || strlen($s) !== $n) throw new BlosteRoto('el núcleo nativo ha caído');
         return $s;
     }
 

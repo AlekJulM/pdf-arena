@@ -1,4 +1,6 @@
-# Churro
+# Churro (con chocolate)
+
+> «milhouse llorón, libera tu motor»
 
 Lector de PDF escrito en **PHP**, por la única razón de que nadie lo esperaba. Todo el código es propio: analizador de
 PDF, intérprete de contenidos, rasterizador, fuentes, JPEG, CCITT, cifrado y un compilador. La única pieza ajena es
@@ -9,9 +11,9 @@ Se registra en `arena.py` si hay `php` en el PATH; no hay nada que compilar ante
 
 ## Aviso: genera y ejecuta código máquina
 
-Desde la versión con freidora, lo pesado no lo hace PHP directamente. En un Mac con Apple Silicon, Churro:
+Desde la versión 2, «con chocolate», lo pesado no lo hace PHP directamente, sino **Bloste**, su motor nativo. En un Mac con Apple Silicon, Churro:
 
-1. compila `Freidora.masa` (un C pequeño) y las funciones PostScript del PDF a **código ARM64**, con un compilador
+1. compila `Bloste.masa` (un C pequeño) y las funciones PostScript del PDF a **código ARM64**, con un compilador
    escrito en PHP (`Masa.php`);
 2. escribe con él un **ejecutable Mach-O temporal**, con su firma ad hoc hecha también en PHP (`Maquina.php`), en el
    directorio temporal del sistema;
@@ -39,7 +41,7 @@ la misma conformidad (56/56). Si el proceso nativo cae a mitad de una página, l
 | `Funcion.php`, `Bucle.php` | Funciones 0, 2, 3 y 4 en PHP |
 | `Masa.php`, `Maquina.php` | El compilador a ARM64 y el paso de código a proceso |
 | `Nucleo.php` | Funciones PostScript a código nativo |
-| `Freidora.masa`, `Freidora.php` | El núcleo nativo que interpreta contenidos y pinta por franjas, y su lado PHP |
+| `Bloste.masa`, `Bloste.php` | Bloste, el motor nativo que interpreta contenidos y pinta por franjas, y su lado PHP |
 | `Paralelo.php` | Reparto con `pcntl_fork` |
 
 ## Rutas rápidas, y cuándo no se usan
@@ -47,7 +49,7 @@ la misma conformidad (56/56). Si el proceso nativo cae a mitad de una página, l
 Ninguna mira el nombre, la semilla ni la forma de un PDF concreto. Cada una comprueba sus condiciones y, si no se
 cumplen, se va por el camino normal.
 
-- **Freidora.** El núcleo nativo interpreta caminos, trazos, recortes, colores y texto. En cuanto llega a algo que no
+- **Bloste.** El motor nativo interpreta caminos, trazos, recortes, colores y texto. En cuanto llega a algo que no
   sabe (formularios, imágenes, sombreados, patrones, fuentes raras), para, lo hace PHP con ese mismo estado, y sigue.
 - **Funciones PostScript.** Se ejecutan de forma simbólica y los pasos repetidos pasan a ser bucles, con sus constantes
   en una tabla. Un bucle se corta antes solo si su estado se repite **bit a bit**. Se evalúa en cada píxel: no hay
@@ -71,5 +73,5 @@ al azar. Por eso se separa de `referencia.py` (de 5,5 a 6,5 de media, según la 
 
 ## Para depurar
 
-`Freidora.masa` también lo entiende clang con una cabecera que traduzca los tipos vectoriales; clang solo sirve para
+`Bloste.masa` también lo entiende clang con una cabecera que traduzca los tipos vectoriales; clang solo sirve para
 comprobar el compilador, y Churro no lo usa nunca.

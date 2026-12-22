@@ -179,7 +179,7 @@ final class Interp {
             if ($falta) { $g->next(); $falta = false; }
             for (;;) {
                 [$mot, $a, $b, $np, $ns, $prof, $p, $pend] = $f->respuesta();
-                if ($mot === Freidora::NADA) { $pos = $p; if ($fin) $this->desempaqueta($f); break; }
+                if ($mot === Bloste::NADA) { $pos = $p; if ($fin) $this->desempaqueta($f); break; }
                 if ($antes !== '') { $buf = $antes . $buf; $antes = ''; }
                 $this->desempaqueta($f);
                 $this->P = $this->S = $this->Cl = [];
@@ -188,8 +188,8 @@ final class Interp {
                     $this->cx = $this->P[2 * $np - 2]; $this->cy = $this->P[2 * $np - 1];
                 }
                 $this->pendClip = [null, 'nz', 'eo'][$pend];
-                if ($mot === Freidora::FALLO) { $L->traer(); $p = $a; }
-                elseif ($mot === Freidora::GLIFO) $this->faltan($f, substr($buf, $a, $b - $a));
+                if ($mot === Bloste::FALLO) { $L->traer(); $p = $a; }
+                elseif ($mot === Bloste::GLIFO) $this->faltan($f, substr($buf, $a, $b - $a));
                 else {
                     if ($b - $a >= 2 && substr($buf, $b - 2, 2) === 'BI') {
                         // imagen en línea: hasta que esté entera
@@ -225,7 +225,7 @@ final class Interp {
         $this->P = $this->S = $this->Cl = [];
     }
 
-    private function empaqueta(Freidora $f): string {
+    private function empaqueta(Bloste $f): string {
         $st = $this->st;
         $raro = (is_object($st->fill) ? 1 : 0) | (is_object($st->stroke) ? 2 : 0) | ($st->bm !== 'Normal' || $st->sm !== null ? 4 : 0)
             | ($this->oculto ? 8 : 0) | ($this->sinColor ? 16 : 0) | ($this->hayTextoRecorte ? 32 : 0);
@@ -233,22 +233,22 @@ final class Interp {
         return $f->empaqueta($st, $raro, $this->idRes, $this->tm, $this->tlm);
     }
 
-    private function desempaqueta(Freidora $f): void {
+    private function desempaqueta(Bloste $f): void {
         $this->st = $f->estado($this->tm, $this->tlm, $mn);
         for (; $mn > 0; $mn--) $this->marcas[] = false;
     }
 
     /** Lo que se acaba de ejecutar, si es una fuente o un espacio de color con nombre, el núcleo ya puede recordarlo. */
-    private function registra(Freidora $f, string $t): void {
+    private function registra(Bloste $f, string $t): void {
         if (!preg_match('/\/([^\s()<>\[\]{}\/%]*)[^\/]*?(cs|CS|Tf)$/', $t, $m)) return;
         $this->idRes ??= $f->recursos($this->res);
         if ($m[2] === 'Tf') { $f->nombre($this->idRes, 7, $m[1], $f->fuente($this->st->fuente) + 1); return; }
-        $n = Freidora::componentes($m[2] === 'cs' ? $this->st->fcs : $this->st->scs);
+        $n = Bloste::componentes($m[2] === 'cs' ? $this->st->fcs : $this->st->scs);
         if ($n > 0) $f->nombre($this->idRes, 3, $m[1], $n);
     }
 
     /** Al núcleo le faltan glifos de estas cadenas. */
-    private function faltan(Freidora $f, string $t): void {
+    private function faltan(Bloste $f, string $t): void {
         $this->captura = [];
         $this->pila = []; $this->arr = []; $this->enArr = 0;
         $this->ejecutar($t);

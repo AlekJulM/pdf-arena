@@ -1,10 +1,12 @@
-// Churro: la freidora, el núcleo nativo que interpreta contenidos y los pinta por franjas. Escrito en Masa (el C pequeño
+// Churro (con chocolate): Bloste, el motor nativo que interpreta contenidos y los pinta por franjas. Escrito en Masa (el C pequeño
 // de Masa.php): Churro lo compila a ARM64 al abrir el PDF. Habla con PHP por la entrada y la salida estándar.
 //
 // El proceso principal lee el contenido y apunta lo que hay que pintar en una lista (Item); al terminar la página, los
 // ayudantes (procesos con fork y memoria compartida) se reparten las franjas y cada uno dibuja la suya entera, en orden.
 // Lo que no entiende (formularios, imágenes, sombreados, patrones, fuentes raras...) no lo adivina: se para, le dice a
 // PHP dónde y con qué estado, y sigue cuando PHP lo ha hecho.
+//
+// «milhouse llorón, libera tu motor»
 #ifdef __clang__
 #include "masa.h"
 #endif

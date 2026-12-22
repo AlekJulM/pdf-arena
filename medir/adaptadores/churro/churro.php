@@ -1,5 +1,5 @@
 <?php
-// Churro 1: lector de PDF en PHP. Adaptador de la arena; protocolo: ver ../comun.h.
+// Churro 2 (con chocolate): lector de PDF en PHP. Adaptador de la arena; protocolo: ver ../comun.h.
 //
 //   php churro.php FICHERO.pdf LADO_PX PREFIJO PAGINA [PAGINA...]
 declare(strict_types=1);
@@ -23,9 +23,9 @@ require __DIR__ . '/Malla.php';
 require __DIR__ . '/Masa.php';
 require __DIR__ . '/Maquina.php';
 require __DIR__ . '/Nucleo.php';
-require __DIR__ . '/Freidora.php';
+require __DIR__ . '/Bloste.php';
 
-const CHURRO_VERSION = '1';
+const CHURRO_VERSION = '2';
 
 function evento(array $o): void {
     echo json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), "\n";
@@ -73,13 +73,13 @@ function main(array $argv): int {
     [, $fichero, $lado, $prefijo] = $argv;
     $lado = (int)$lado;
     $paginas = array_map('intval', array_slice($argv, 4));
-    evento(['paso' => 'motor', 'nombre' => 'Churro', 'version' => CHURRO_VERSION . ' (PHP ' . PHP_VERSION . ')']);
+    evento(['paso' => 'motor', 'nombre' => 'Churro (con chocolate)', 'version' => CHURRO_VERSION . ' (PHP ' . PHP_VERSION . ')']);
 
     $t0 = hrtime(true);
     try {
         $pdf = new Pdf($fichero);
         $n = $pdf->numPaginas();
-        $nat = Freidora::nueva();
+        $nat = Bloste::nueva();
     } catch (Throwable $e) {
         evento(['paso' => 'abrir', 'error' => $e->getMessage()]);
         return 1;
@@ -120,7 +120,7 @@ function main(array $argv): int {
             $ev = ['paso' => 'pagina', 'n' => $p, 's' => $s, 'pt' => [$wp, $hp], 'px' => [$wpx, $hpx]];
             if ($in->avisos) fwrite(STDERR, 'churro: ' . implode('; ', $in->avisos) . "\n");
             evento($ev);
-        } catch (FreidoraRota) {
+        } catch (BlosteRoto) {
             $nat = null;            // el núcleo nativo ha fallado: la página, otra vez y en PHP
             goto otra;
         } catch (Throwable $e) {

@@ -11,8 +11,8 @@ final class Capa {
     public ?array $S = null;          // alfa del grupo sin el fondo (grupos no aislados)
     public ?array $H = null;          // forma (shape) acumulada, cuando un grupo knockout la necesita
     public ?Capa $f0 = null;          // fondo inicial (grupos no aislados)
-    public ?Freidora $nat = null;     // la página la está pintando el núcleo nativo: aquí no hay píxeles hasta traer()
-    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false, ?Freidora $nat = null) {
+    public ?Bloste $nat = null;     // la página la está pintando el núcleo nativo: aquí no hay píxeles hasta traer()
+    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false, ?Bloste $nat = null) {
         $n = $w * $h;
         if ($nat !== null) { $this->nat = $nat; $nat->pagina($w, $h); return; }
         if ($blanco) {
@@ -42,7 +42,7 @@ final class Recorte {
     public function __construct(
         public int $x0, public int $y0, public int $x1, public int $y1,
         public ?array $m = null, public int $mx0 = 0, public int $my0 = 0, public int $mw = 0,
-        public int $nat = -1, public ?Freidora $f = null,       // la máscara, como nodo del núcleo nativo
+        public int $nat = -1, public ?Bloste $f = null,       // la máscara, como nodo del núcleo nativo
     ) {}
     /** La misma máscara, con otra caja. */
     public function con(int $x0, int $y0, int $x1, int $y1): self { return new self($x0, $y0, $x1, $y1, $this->m, $this->mx0, $this->my0, $this->mw, $this->nat, $this->f); }
