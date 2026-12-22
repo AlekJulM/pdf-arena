@@ -91,7 +91,7 @@ DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
 # Centollo PDF incluye su propio adaptador de la arena.
 CENTOLLO_COMMIT = 'd673edfc3b9372a8e49f0c57dc62d1b9d3f14b66'
 # Commit de Teseo que se compila (ver compilar); su binario `teseo` ya es el adaptador.
-TESEO_COMMIT = '5c33a95de3d83189ee3aaddc0790616d2f3944e4'
+TESEO_COMMIT = 'fcff923b901d208f83e981a389638a7a22225b33'
 # Etiqueta de tinta que se compila (ver compilar).
 TINTA_TAG = 'v0.3.1'
 # Etiqueta de goPDF que se compila (ver compilar), commit e27490a.
