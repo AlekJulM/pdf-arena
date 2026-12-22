@@ -188,7 +188,10 @@
     interIntro1: 'La razón de ser del proyecto: abrir PDFs gigantes y <strong>moverse por ellos con fluidez</strong>. Correr rápido una vez no basta; lo que se siente es la latencia al <strong>pasar páginas</strong>, <strong>saltar</strong> a otra zona, <strong>ampliar</strong> y abrir un <strong>documento gigante</strong>. Cada subprueba es una latencia que se convierte en una nota de 0 a 100 (presupuesto en escala logarítmica); la Interactividad es la media de las cuatro.',
     interIntro2: 'Las tres primeras se miden sobre el <strong>pergamino</strong> (un PDF sano de 1000 páginas normales pero densas, con una cenefa compartida que castiga a quien no cachea los recursos); la cuarta, sobre el <strong>abismo</strong> (una página de 381 km). Aquí los motores de 20 años no destacan: desplazar o ampliar un documento gigante no es lo suyo.',
     leyInter1: 'Cada celda es la latencia medida; <span class="it-bien">verde</span> fluido, <span class="it-medio">ámbar</span> regular, <span class="it-mal">rojo</span> lento (la nota, en el título)',
-    leyInter2: '<strong>scroll</strong> mediana por página · <strong>salto</strong> primera página fría · <strong>zoom</strong> pergamino a 4000 px · <strong>gigante</strong> abismo a 1000 px',
+    leyInter2: '<strong>scroll</strong> mediana por página · <strong>salto</strong> primera página fría · <strong>zoom</strong> pergamino a ≈4000 px · <strong>gigante</strong> abismo a ≈1000 px',
     leyInter3: 'no dibujó, se colgó, se quedó sin memoria o se cayó',
+    interDibujoPagina: (p, d, u) => `Vale 0: dibuja otra cosa (la página ${p} del pergamino se aleja ${d} de media de la respuesta calculada; más de ${u})`,
+    interDibujoTestigo: m => `Vale 0: dibuja otra cosa (${m})`,
+    leyInter4: 'rápido, pero dibuja otra cosa: la subprueba vale 0 (las páginas del pergamino se comparan con su respuesta calculada y el abismo pasa por sus testigos)',
   },
 };

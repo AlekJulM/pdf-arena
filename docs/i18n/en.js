@@ -186,8 +186,11 @@
     interIntro1: 'The reason this project exists: opening giant PDFs and <strong>gliding around them</strong>. Being fast once is not enough; what you actually feel is the latency when you <strong>flip pages</strong>, <strong>jump</strong> somewhere else, <strong>zoom in</strong> and open a <strong>giant document</strong>. Each subtest is a latency turned into a score from 0 to 100 (log-scale budget); Interactivity is the average of the four.',
     interIntro2: 'The first three run on the <strong>parchment</strong> (a perfectly healthy PDF of 1000 normal but dense pages, with a shared border that punishes anyone who doesn\'t cache resources); the fourth, on the <strong>abyss</strong> (a 381 km page). The 20-year-old engines don\'t shine here: scrolling or zooming through a giant document is just not their thing.',
     leyInter1: 'Each cell is the measured latency; <span class="it-bien">green</span> smooth, <span class="it-medio">amber</span> so-so, <span class="it-mal">red</span> sluggish (the score is in the tooltip)',
-    leyInter2: '<strong>scroll</strong> median per page · <strong>jump</strong> first cold page · <strong>zoom</strong> parchment at 4000 px · <strong>giant</strong> abyss at 1000 px',
+    leyInter2: '<strong>scroll</strong> median per page · <strong>jump</strong> first cold page · <strong>zoom</strong> parchment at ≈4000 px · <strong>giant</strong> abyss at ≈1000 px',
     leyInter3: `didn't draw, hung, ran out of memory or crashed`,
+    interDibujoPagina: (p, d, u) => `Worth 0: it draws something else (page ${p} of the parchment is ${d} away on average from the computed answer; more than ${u})`,
+    interDibujoTestigo: m => `Worth 0: it draws something else (${m})`,
+    leyInter4: 'fast, but draws something else: the subtest is worth 0 (the parchment pages are compared with their computed answer and the abyss goes through its witnesses)',
   },
 
   datos: {
@@ -267,6 +270,7 @@
         + "3. `python3 medir/arena.py medir` measures (`--help` to pick readers and PDFs) and saves the results to `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` runs a full round with a new seed. `python3 medir/arena.py web` regenerates the website data (in `docs/`) and `python3 medir/arena.py tabla`, the README summary.\n\n"
         + "**What's allowed.** Any technique, as long as the drawing comes out right: threads, SIMD, JIT (even though the App Store won't allow it on iOS: here we measure on macOS) and GPU, provided the adapter hands back the pixels and the time includes reading them back. That a GPU doesn't give the same result byte for byte on another machine doesn't matter: everyone is measured on the same one, and Fidelity and the witnesses already allow for antialiasing differences. Fast paths are fine if they check their conditions and fall back to the normal path when those don't hold.\n\n"
+        + "**The seed.** Each round has a seed that is only published afterwards. It changes the drawing of every monster (and its answer), the colours and parameters of the conformance tests, the sizes of the stability cases and the side everything is drawn at: 992 or 1008 px, never 1000, close enough that the cost doesn't change. Nothing can be precomputed or recognised by its fingerprint.\n\n"
         + "**How each reader is measured.** Each one has an adapter in `medir/adaptadores/` that calls its library directly. The readers live in `lectores/`, outside git.\n\n"
         + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: homegrown engine in C11 (no MuPDF or PDFium), which we build from its source. The name nods to Goodhart's law: it is born to pass this benchmark. It has a fast path for each monster that reads the geometry and colours from the PDF itself, checks its shape and, if it doesn't fit, falls back to a general interpreter. Several of those paths copied the model `referencia.py` uses to compute the answer (the tangle's coverage, the dashes' tone, the 4×4 sampling of the onion, the heliport and babel) or recognised the PostScript templates of the oracle, the firmament and the Enigma; since the hardening of 21-12-2026 (a picture that depends on the seed, a hidden seed, witnesses and finer references) they no longer fit, and its general interpreter doesn't draw those monsters. It approximates curves, non-embedded glyphs and sub-pixel coverage. It draws with every core.\n"
         + "- **PDFium and Xpdf**: official binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf has no library: every step is a fresh process (`pdfinfo` to open and `pdftoppm` for each page), which opens the document all over again.\n"
@@ -423,7 +427,7 @@
       color_separation: "/Separation space with a DeviceRGB alternate.",
       color_devicen: "/DeviceN space (2 components) with a DeviceRGB alternate.",
       color_indexed: "/Indexed space over DeviceRGB (palette).",
-      color_lab: "/Lab (CIE) space, neutral gray L*=60.",
+      color_lab: "/Lab (CIE) space, neutral gray (a*=b*=0).",
       sombra_axial: "Type 2 shading (axial).",
       sombra_radial: "Type 3 shading (radial).",
       patron_sombreado: "Shading pattern (PatternType 2).",

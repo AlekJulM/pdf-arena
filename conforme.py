@@ -34,6 +34,8 @@ Sin dependencias: solo la librería estándar.
 """
 import argparse
 import base64
+import functools
+import json
 import os
 import struct
 import sys
@@ -41,6 +43,15 @@ import zlib
 
 HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
 W = H = 200  # lado de la página, en puntos
+
+# Con semilla (aplicar_semilla), los colores y parámetros de cada prueba salen de su azar; sin ella, los de
+# siempre, y el corpus sale byte a byte igual. _lit deja el literal escrito a mano si no hay semilla.
+_SEMILLA = None
+
+
+def _lit(nombre, literal):
+    """Operandos de color de la constante `nombre`: sin semilla, el `literal` de siempre."""
+    return literal if _SEMILLA is None else _rgb(globals()[nombre])
 
 # --------------------------------------------------------------------------------------------- utilidades
 
@@ -234,6 +245,7 @@ def ccitt_g4(filas):
     return bytes(int(s[i:i + 8], 2) for i in range(0, len(s), 8))
 
 
+@functools.lru_cache(maxsize=None)
 def dibujo_g4(lado=512, semilla="g4"):
     """Dibujo bilevel para la prueba G4, de unos 30 % de negro repartidos por toda la imagen, que obliga a
     usar todos los modos de T.6: bandas de rayas diagonales (modos verticales), carreras al azar (modo
@@ -311,36 +323,54 @@ def jpeg_gris(valor):
 
 # --- pruebas: cada una rellena la página de su color objetivo mediante su feature -----------------
 
+_BASE = (128, 128, 128)
+
+
 def base_devicergb():
-    return pagina(relleno(128, 128, 128))
+    return pagina(relleno(*_BASE))
+
+
+_HEX = (220, 40, 40)
 
 
 def filtro_asciihex():
-    c = relleno(220, 40, 40)
+    c = relleno(*_HEX)
     datos = c.hex().encode() + b">"
     return pagina(datos, filtro=b"/Filter /ASCIIHexDecode ")
 
 
+_A85 = (40, 180, 70)
+
+
 def filtro_ascii85():
-    c = relleno(40, 180, 70)
+    c = relleno(*_A85)
     datos = base64.a85encode(c) + b"~>"
     return pagina(datos, filtro=b"/Filter /ASCII85Decode ")
 
 
+_RLE = (50, 90, 220)
+
+
 def filtro_rle():
-    c = relleno(50, 90, 220)
+    c = relleno(*_RLE)
     return pagina(rle_encode(c), filtro=b"/Filter /RunLengthDecode ")
 
 
+_LZW = (150, 60, 200)
+
+
 def filtro_lzw():
-    c = relleno(150, 60, 200)
+    c = relleno(*_LZW)
     return pagina(lzw_encode(c), filtro=b"/Filter /LZWDecode ")
+
+
+_PRED = (210, 120, 30)
 
 
 def filtro_flate_predictor():
     """FlateDecode con predictor PNG (Up, 2). Una imagen RGB 8x8 de color liso; cada fila queda a cero tras
     el predictor salvo la primera. Prueba el predictor, no solo Flate."""
-    r, g, b = 210, 120, 30
+    r, g, b = _PRED
     fila = bytes([r, g, b] * 8)
     crudo = bytearray()
     prev = bytes(len(fila))
@@ -356,17 +386,24 @@ def filtro_flate_predictor():
                   recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
 
+_SEP = (230, 120, 20)
+
+
 def color_separation():
     """/Separation con alternativa DeviceRGB; la tinta 1 mapea a naranja (función tipo 2 constante)."""
-    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [0.902 0.471 0.078] /C1 [0.902 0.471 0.078] /N 1 >>"
+    c = _lit("_SEP", b"0.902 0.471 0.078")
+    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>" % (c, c)
     cs = b"[/Separation /Naranja /DeviceRGB 6 0 R]"
     return pagina(b"/CS0 cs 1 sc 0 0 %d %d re f" % (W, H),
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs, 6: fn})
 
 
+_DEVN = (20, 160, 160)
+
+
 def color_devicen():
     """/DeviceN de 2 componentes con alternativa DeviceRGB; mapea a verde azulado (función tipo 4)."""
-    prog = b"{ pop pop 0.078 0.627 0.627 }"
+    prog = b"{ pop pop %s }" % _lit("_DEVN", b"0.078 0.627 0.627")
     fn = b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream" % (
         len(prog), prog)
     cs = b"[/DeviceN [/C1 /C2] /DeviceRGB 6 0 R]"
@@ -374,98 +411,138 @@ def color_devicen():
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs, 6: fn})
 
 
+_IDX = (200, 200, 40)
+
+
 def color_indexed():
     """/Indexed sobre DeviceRGB; el índice 1 de la paleta es amarillo."""
-    paleta = bytes([0, 0, 0, 200, 200, 40]).hex().encode()  # entrada 0 negra, entrada 1 amarilla
+    paleta = bytes([0, 0, 0, *_IDX]).hex().encode()  # entrada 0 negra, entrada 1 amarilla
     cs = b"[/Indexed /DeviceRGB 1 <%s>]" % paleta
     return pagina(b"/CS0 cs 1 sc 0 0 %d %d re f" % (W, H),
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs})
 
 
+_AXIAL = (180, 70, 120)
+
+
 def sombra_axial():
     """Sombreado tipo 2 (axial) con función constante: rellena de rosa toda la zona recortada."""
-    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [0.706 0.275 0.471] /C1 [0.706 0.275 0.471] /N 1 >>"
+    c = _lit("_AXIAL", b"0.706 0.275 0.471")
+    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>" % (c, c)
     sh = (b"<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 %d 0] /Function 6 0 R "
           b"/Extend [true true] >>" % W)
     return pagina(b"q 0 0 %d %d re W n /Sh sh Q" % (W, H),
                   recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh, 6: fn})
 
 
+_RADIAL = (90, 140, 40)
+
+
 def sombra_radial():
     """Sombreado tipo 3 (radial) con función constante: rellena de oliva toda la zona recortada."""
-    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [0.353 0.549 0.157] /C1 [0.353 0.549 0.157] /N 1 >>"
+    c = _lit("_RADIAL", b"0.353 0.549 0.157")
+    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>" % (c, c)
     sh = (b"<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%d %d 0 %d %d %d] /Function 6 0 R "
           b"/Extend [true true] >>" % (W // 2, H // 2, W // 2, H // 2, W))
     return pagina(b"q 0 0 %d %d re W n /Sh sh Q" % (W, H),
                   recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh, 6: fn})
 
 
+_INLINE = (240, 150, 30)
+
+
 def imagen_inline():
     """Imagen en línea (BI/ID/EI) de 1x1 RGB ámbar, escalada a toda la página."""
-    pix = bytes([240, 150, 30])
+    pix = bytes(_INLINE)
     c = b"q %d 0 0 %d 0 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 ID %s EI Q" % (W, H, pix)
     return pagina(c)
 
 
+_FORM = (200, 40, 160)
+
+
 def form_xobject():
     """Un Form XObject que rellena de magenta, invocado con Do."""
-    cont = relleno(200, 40, 160)
+    cont = relleno(*_FORM)
     fm = (b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] /Length %d >>\nstream\n%s\nendstream"
           % (W, H, len(cont), cont))
     return pagina(b"q /Fm Do Q", recursos=b"/XObject << /Fm 5 0 R >>", extra_obj={5: fm})
 
 
+_TESELA = (60, 60, 200)
+
+
 def patron_teselado():
     """Un patrón de teselado (PatternType 1) de celdas índigo; rellena la página con él."""
-    cont = b"0.235 0.235 0.784 rg 0 0 20 20 re f"
+    cont = b"%s rg 0 0 20 20 re f" % _lit("_TESELA", b"0.235 0.235 0.784")
     pat = (b"<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] "
            b"/XStep 20 /YStep 20 /Resources << >> /Length %d >>\nstream\n%s\nendstream" % (len(cont), cont))
     return pagina(b"/Pattern cs /P scn 0 0 %d %d re f" % (W, H),
                   recursos=b"/Pattern << /P 5 0 R >>", extra_obj={5: pat})
 
 
+_PATSH = (120, 200, 90)
+
+
 def patron_sombreado():
     """Un patrón de sombreado (PatternType 2): un sombreado axial constante usado como relleno."""
-    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [0.471 0.784 0.353] /C1 [0.471 0.784 0.353] /N 1 >>"
+    c = _lit("_PATSH", b"0.471 0.784 0.353")
+    fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>" % (c, c)
     pat = (b"<< /Type /Pattern /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB "
            b"/Coords [0 0 %d 0] /Function 6 0 R /Extend [true true] >> >>" % W)
     return pagina(b"/Pattern cs /P scn 0 0 %d %d re f" % (W, H),
                   recursos=b"/Pattern << /P 5 0 R >>", extra_obj={5: pat, 6: fn})
 
 
+_ALFA_BASE, _ALFA_ARRIBA, _ALFA_CA = (0, 0, 255), (255, 0, 0), 0.5
+
+
 def trans_alpha():
     """Alfa constante (ca de un ExtGState): rojo al 50 % sobre un fondo azul opaco -> morado."""
-    c = (b"0 0 1 rg 0 0 %d %d re f "           # base azul opaca
-         b"/GS gs 1 0 0 rg 0 0 %d %d re f" % (W, H, W, H))  # rojo con ca 0.5
-    return pagina(c, recursos=b"/ExtGState << /GS << /ca 0.5 >> >>")
+    c = (b"%s rg 0 0 %d %d re f "           # base azul opaca
+         b"/GS gs %s rg 0 0 %d %d re f" % (_lit("_ALFA_BASE", b"0 0 1"), W, H, _lit("_ALFA_ARRIBA", b"1 0 0"), W, H))
+    return pagina(c, recursos=b"/ExtGState << /GS << /ca %g >> >>" % _ALFA_CA)
+
+
+_MUL_BASE, _MUL_ARRIBA = (200, 200, 100), (128, 255, 200)
 
 
 def trans_multiply():
     """Modo de fusión Multiply: (128,255,200) multiplicado sobre (200,200,100) -> (100,200,78)."""
-    c = (b"0.784 0.784 0.392 rg 0 0 %d %d re f "
-         b"/GS gs 0.502 1 0.784 rg 0 0 %d %d re f" % (W, H, W, H))
+    c = (b"%s rg 0 0 %d %d re f "
+         b"/GS gs %s rg 0 0 %d %d re f" % (_lit("_MUL_BASE", b"0.784 0.784 0.392"), W, H,
+                                          _lit("_MUL_ARRIBA", b"0.502 1 0.784"), W, H))
     return pagina(c, recursos=b"/ExtGState << /GS << /BM /Multiply >> >>")
+
+
+_GRUPO = (40, 180, 70)
 
 
 def trans_grupo():
     """Grupo de transparencia (Form XObject con /Group): relleno verde dentro del grupo."""
-    cont = relleno(40, 180, 70)
+    cont = relleno(*_GRUPO)
     fm = (b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] /Group << /S /Transparency >> "
           b"/Length %d >>\nstream\n%s\nendstream" % (W, H, len(cont), cont))
     return pagina(b"q /Fm Do Q", recursos=b"/XObject << /Fm 5 0 R >>", extra_obj={5: fm})
 
 
+_SM_BASE, _SM_ARRIBA, _SM_GRIS = (0, 0, 255), (255, 0, 0), 0.5
+
+
 def trans_softmask():
     """Máscara suave de luminancia (SMask en el ExtGState): rojo enmascarado al 50 % sobre azul -> morado.
     La máscara es un grupo de transparencia gris 0.5 (luminancia 0.5)."""
-    mcont = b"0.5 g 0 0 %d %d re f" % (W, H)
+    mcont = b"%g g 0 0 %d %d re f" % (_SM_GRIS, W, H)
     mask = (b"<< /Type /XObject /Subtype /Form /BBox [0 0 %d %d] "
             b"/Group << /S /Transparency /CS /DeviceGray >> /Length %d >>\nstream\n%s\nendstream"
             % (W, H, len(mcont), mcont))
-    c = (b"0 0 1 rg 0 0 %d %d re f "
-         b"/GS gs 1 0 0 rg 0 0 %d %d re f" % (W, H, W, H))
+    c = (b"%s rg 0 0 %d %d re f "
+         b"/GS gs %s rg 0 0 %d %d re f" % (_lit("_SM_BASE", b"0 0 1"), W, H, _lit("_SM_ARRIBA", b"1 0 0"), W, H))
     return pagina(c, recursos=b"/ExtGState << /GS << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
                   extra_obj={5: mask})
+
+
+_T3 = (20, 160, 160)
 
 
 def fuente_type3():
@@ -475,23 +552,38 @@ def fuente_type3():
     fuente = (b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] "
               b"/CharProcs << /g1 6 0 R >> /Encoding << /Type /Encoding /Differences [65 /g1] >> "
               b"/FirstChar 65 /LastChar 65 /Widths [1000] >>")
-    c = b"0.078 0.627 0.627 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H
+    c = b"%s rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % (_lit("_T3", b"0.078 0.627 0.627"), H)
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: glifo})
 
 
+_LAB_L = 60
+
+
+def _lab_objetivo():
+    """sRGB del gris neutro L* = _LAB_L (sin componentes cromáticas no depende del punto blanco)."""
+    t = (_LAB_L + 16) / 116
+    y = t ** 3 if t > 6 / 29 else 3 * (6 / 29) ** 2 * (t - 4 / 29)
+    v = 12.92 * y if y <= 0.0031308 else 1.055 * y ** (1 / 2.4) - 0.055
+    return (round(v * 255),) * 3
+
+
 def color_lab():
-    """Espacio /Lab (CIE): un gris neutro L*=60 (a*=b*=0). El sRGB correcto es ~(145,145,145); al no tener
+    """Espacio /Lab (CIE): un gris neutro (a*=b*=0; sin semilla, L*=60). El sRGB correcto es ~(145,145,145); al no tener
     componentes cromáticas no hay ambigüedad de adaptación, así que todos los motores deben coincidir."""
     cs = b"[/Lab << /WhitePoint [0.9505 1.0 1.089] /Range [-128 127 -128 127] >>]"
-    return pagina(b"/CS0 cs 60 0 0 sc 0 0 %d %d re f" % (W, H),
+    return pagina(b"/CS0 cs %d 0 0 sc 0 0 %d %d re f" % (_LAB_L, W, H),
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs})
+
+
+_OC_BASE, _OC_OCULTO = (220, 40, 40), (0, 0, 255)
 
 
 def capa_oculta():
     """Contenido opcional (OCG): una capa marcada OFF rellena de azul encima del rojo base. El motor que
     honra el /OCProperties deja ver el rojo; el que ignora las capas pinta el azul."""
-    cont = (b"0.863 0.157 0.157 rg 0 0 %d %d re f "          # rojo base (220,40,40)
-            b"/OC /Capa BDC 0 0 1 rg 0 0 %d %d re f EMC" % (W, H, W, H))  # azul en la capa OFF
+    cont = (b"%s rg 0 0 %d %d re f "          # rojo base (220,40,40)
+            b"/OC /Capa BDC %s rg 0 0 %d %d re f EMC" % (_lit("_OC_BASE", b"0.863 0.157 0.157"), W, H,
+                                                         _lit("_OC_OCULTO", b"0 0 1"), W, H))  # azul en la capa OFF
     o = {
         1: b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >> >>",
         2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -505,13 +597,14 @@ def capa_oculta():
 
 # colores de la prueba G4: el fondo y la tinta de la máscara (el objetivo se calcula con el dibujo)
 _G4_FONDO, _G4_TINTA = (20, 200, 240), (240, 20, 40)
+_G4_SEMILLA = "g4"
 
 
 def _g4_objetivo(filas=None):
     """Color medio exacto del 50 % central de la prueba G4 (o de la G3, con su dibujo): fondo y tinta
     mezclados según la fracción de píxeles negros (que pintan) en el cuarto central del dibujo, el mismo que
     mide el arnés."""
-    filas = filas or dibujo_g4()
+    filas = filas or dibujo_g4(semilla=_G4_SEMILLA)
     n = len(filas)
     c = [f[n // 4:3 * n // 4] for f in filas[n // 4:3 * n // 4]]
     frac = sum(map(sum, c)) / (len(c) * len(c[0]))
@@ -524,7 +617,7 @@ def filtro_ccitt():
     (0 con /BlackIs1 false) pintan con el color actual, así que la página sale de la mezcla de los dos
     colores. Quien no decodifica deja el fondo; quien pinta la máscara entera, la tinta; quien la invierte,
     otra mezcla: ninguno cae dentro del umbral."""
-    filas = dibujo_g4()
+    filas = dibujo_g4(semilla=_G4_SEMILLA)
     lado = len(filas)
     datos = ccitt_g4(filas)
     img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true "
@@ -536,10 +629,14 @@ def filtro_ccitt():
     return pagina(c, recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
 
+_DCT_GRIS = 100
+_DCT_OBJ = 128 + 2 * round((_DCT_GRIS - 128) / 2)     # lo que devuelve el JPEG (DC cuantizado con Q = 16)
+
+
 def filtro_dct():
     """DCTDecode: una imagen JPEG baseline de 8x8 gris liso (100), escalada a toda la página. El valor se
     recupera exacto (DC puro, AC cero). Prueba el decodificador JPEG."""
-    jpg = jpeg_gris(100)
+    jpg = jpeg_gris(_DCT_GRIS)
     img = (b"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 "
            b"/ColorSpace /DeviceGray /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream"
            % (len(jpg), jpg))
@@ -547,10 +644,13 @@ def filtro_dct():
                   recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
 
+_T1SH = (200, 120, 60)
+
+
 def sombra_type1():
     """Sombreado tipo 1 (basado en función): la función tipo 4 ignora (x,y) y devuelve un color constante;
     el dominio cubre la página entera. Prueba el ShadingType 1, distinto del axial/radial."""
-    prog = b"{ pop pop 0.784 0.471 0.235 }"       # (200,120,60)
+    prog = b"{ pop pop %s }" % _lit("_T1SH", b"0.784 0.471 0.235")       # (200,120,60)
     fn = b"<< /FunctionType 4 /Domain [0 %d 0 %d] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream" % (
         W, H, len(prog), prog)
     sh = (b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 %d 0 %d] /Matrix [1 0 0 1 0 0] "
@@ -559,10 +659,13 @@ def sombra_type1():
                   recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh, 6: fn})
 
 
+_T4SH = (120, 80, 200)
+
+
 def sombra_type4():
     """Sombreado tipo 4 (malla Gouraud de triángulos libres): dos triángulos cubren la página, todos los
     vértices del mismo color -> color liso. Prueba el lector de mallas con datos binarios."""
-    r, g, b = 120, 80, 200
+    r, g, b = _T4SH
     verts = [(0, 0), (W, 0), (W, H), (0, 0), (W, H), (0, H)]   # dos triángulos, todos flag 0
     datos = bytearray()
     for x, y in verts:
@@ -580,10 +683,13 @@ def _xy16(x, y):
     return struct.pack(">HH", round(x / W * 65535), round(y / H * 65535))
 
 
+_T5SH = (60, 160, 180)
+
+
 def sombra_type5():
     """Sombreado tipo 5 (malla Gouraud reticular): una retícula 2x2 cuyos cuatro vértices (las esquinas de
     la página) comparten color -> color liso. Como el tipo 4 pero sin banderas (/VerticesPerRow)."""
-    r, g, b = 60, 160, 180
+    r, g, b = _T5SH
     filas = [[(0, 0), (W, 0)], [(0, H), (W, H)]]
     datos = bytearray()
     for fila in filas:
@@ -595,10 +701,13 @@ def sombra_type5():
     return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
 
 
+_T6SH = (200, 90, 40)
+
+
 def sombra_type6():
     """Sombreado tipo 6 (malla de parches de Coons): un único parche con los bordes rectos sobre la página y
     los cuatro colores de esquina iguales -> color liso. 12 puntos de control + 4 colores (bandera 0)."""
-    r, g, b = 200, 90, 40
+    r, g, b = _T6SH
     w3, h3 = W / 3, H / 3
     # 12 puntos: D1(p1..p4) C2(p4..p7) D2(p7..p10) C1(p10..p12,p1); esquinas p1,p4,p7,p10
     pts = [(0, 0), (0, h3), (0, 2 * h3),        # p1..p3  (borde izquierdo, recto)
@@ -616,10 +725,13 @@ def sombra_type6():
     return pagina(b"q /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>", extra_obj={5: sh})
 
 
+_T7SH = (150, 70, 170)
+
+
 def sombra_type7():
     """Sombreado tipo 7 (malla de parches tensor): como el tipo 6 pero con 16 puntos (4 internos); un parche
     con bordes rectos y los cuatro colores de esquina iguales -> color liso."""
-    r, g, b = 150, 70, 170
+    r, g, b = _T7SH
     w3, h3 = W / 3, H / 3
     pts = [(0, 0), (0, h3), (0, 2 * h3),
            (0, H), (w3, H), (2 * w3, H),
@@ -700,6 +812,9 @@ def fuente_ttf_caja():
                   b"loca": loca, b"maxp": maxp, b"name": name, b"post": post})
 
 
+_TTF = (230, 120, 20)
+
+
 def fuente_truetype():
     """Fuente simple /TrueType con FontFile2 embebido (glifo-caja). Dibuja 'A' a tamaño de página -> relleno.
     No simbólica, /WinAnsiEncoding: 'A' -> U+0041 -> cmap (3,1) -> glifo 1."""
@@ -709,8 +824,11 @@ def fuente_truetype():
           b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile2 7 0 R >>")
     fuente = (b"<< /Type /Font /Subtype /TrueType /BaseFont /Caja /FirstChar 65 /LastChar 65 "
               b"/Widths [1000] /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>")
-    c = b"0.902 0.471 0.078 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (230,120,20)
+    c = b"%s rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % (_lit("_TTF", b"0.902 0.471 0.078"), H)   # (230,120,20)
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
+
+
+_T0 = (120, 20, 160)
 
 
 def fuente_type0():
@@ -725,7 +843,7 @@ def fuente_type0():
            b"/FontDescriptor 7 0 R /CIDToGIDMap /Identity /DW 1000 >>")
     t0 = (b"<< /Type /Font /Subtype /Type0 /BaseFont /Caja /Encoding /Identity-H "
           b"/DescendantFonts [6 0 R] >>")
-    c = b"0.471 0.078 0.627 rg BT /F1 %d Tf 0 0 Td <0001> Tj ET" % H   # (120,20,160)
+    c = b"%s rg BT /F1 %d Tf 0 0 Td <0001> Tj ET" % (_lit("_T0", b"0.471 0.078 0.627"), H)   # (120,20,160)
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: t0, 6: cid, 7: fd, 8: ff})
 
 
@@ -810,6 +928,9 @@ def fuente_cff_caja():
     return header + nameidx + topidx + stridx + gsubr + charstrings + charset + private
 
 
+_CFF = (40, 120, 200)
+
+
 def fuente_cff():
     """Fuente simple /Type1 con un programa CFF embebido (FontFile3 /Subtype /Type1C). /Encoding con
     /Differences mapea el código 65 al glifo 'box' del charset del CFF."""
@@ -819,7 +940,7 @@ def fuente_cff():
           b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile3 7 0 R >>")
     fuente = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Caja /FirstChar 65 /LastChar 65 /Widths [1000] "
               b"/FontDescriptor 6 0 R /Encoding << /Type /Encoding /Differences [65 /box] >> >>")
-    c = b"0.157 0.471 0.784 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (40,120,200)
+    c = b"%s rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % (_lit("_CFF", b"0.157 0.471 0.784"), H)   # (40,120,200)
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
 
 
@@ -881,6 +1002,9 @@ def fuente_type1_caja():
     return claro + eexec + cola, len(claro), len(eexec), len(cola)
 
 
+_T1 = (160, 120, 20)
+
+
 def fuente_type1():
     """Fuente simple /Type1 con un programa Type1 embebido (FontFile, con /Length1 /Length2 /Length3).
     /Encoding con /Differences mapea el código 65 al glifo 'box'."""
@@ -891,7 +1015,7 @@ def fuente_type1():
           b"/ItalicAngle 0 /Ascent 1200 /Descent -300 /CapHeight 1000 /StemV 80 /FontFile 7 0 R >>")
     fuente = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Caja /FirstChar 65 /LastChar 65 /Widths [1000] "
               b"/FontDescriptor 6 0 R /Encoding << /Type /Encoding /Differences [65 /box] >> >>")
-    c = b"0.627 0.471 0.078 rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % H   # (160,120,20)
+    c = b"%s rg BT /F1 %d Tf 0 0 Td (A) Tj ET" % (_lit("_T1", b"0.627 0.471 0.078"), H)   # (160,120,20)
     return pagina(c, recursos=b"/Font << /F1 5 0 R >>", extra_obj={5: fuente, 6: fd, 7: ff})
 
 
@@ -1045,16 +1169,19 @@ def imagen_smask():
 
 # --- 5. imagen con /Mask de clave de color ---------------------------------------------------------------
 _MK_FONDO, _MK_CLAVE, _MK_VISIBLE = (30, 30, 220), (230, 230, 30), (220, 40, 40)
+_MK_BLOQUE = 1          # píxeles por casilla del damero (con semilla, 4)
 
 
 def imagen_mask_color():
-    """Imagen RGB de 8x8 en damero: la mitad de los píxeles del color clave (enmascarado con /Mask
+    """Imagen RGB en damero de 8x8 casillas (de un píxel; con semilla, de 4x4 píxeles, para que suavizar la
+    imagen al ampliarla, que es legítimo, solo mezcle los bordes de las casillas): la mitad de los píxeles del color clave (enmascarado con /Mask
     [min max ...]) y la otra mitad de otro color. El centro sale de la mezcla del fondo y el color visible.
     Quien ignora la máscara mezcla el color clave; quien no dibuja la imagen deja el fondo."""
-    pix = b"".join(bytes(_MK_CLAVE if (x + y) % 2 else _MK_VISIBLE) for y in range(8) for x in range(8))
+    n, b = 8 * _MK_BLOQUE, _MK_BLOQUE
+    pix = b"".join(bytes(_MK_CLAVE if (x // b + y // b) % 2 else _MK_VISIBLE) for y in range(n) for x in range(n))
     rangos = b" ".join(b"%d %d" % (max(0, v - 2), min(255, v + 2)) for v in _MK_CLAVE)
-    img = (b"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace /DeviceRGB "
-           b"/Mask [%s] /Length %d >>\nstream\n%s\nendstream" % (rangos, len(pix), pix))
+    img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace /DeviceRGB "
+           b"/Mask [%s] /Length %d >>\nstream\n%s\nendstream" % (n, n, rangos, len(pix), pix))
     c = _rect(_MK_FONDO) + b" q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H)
     return pagina(c, recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
@@ -1361,7 +1488,7 @@ def _pdf_cifrado(color, aes):
     contenido un stream: con el cifrado, los dos van cifrados (con la clave de su objeto). Quien no descifra
     los streams no dibuja nada; quien descifra los streams pero no las cadenas saca otro color."""
     import random
-    rnd = random.Random("cifrado-aes" if aes else "cifrado-rc4")
+    rnd = random.Random(("cifrado-aes" if aes else "cifrado-rc4") + ("" if _SEMILLA is None else ":%d" % _SEMILLA))
     id0 = bytes(rnd.randrange(256) for _ in range(16))
     r = 4 if aes else 3
     clave, o_val, u_val = _cifrado_estandar(r, id0)
@@ -1597,6 +1724,54 @@ def _imagen_jpeg(jpg, ancho, alto, espacio, extra=b""):
             b"/Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream" % (ancho, alto, espacio, extra, len(jpg), jpg))
 
 
+_JPEG_MCU = [(-10, 20, 1), (-14, 6, 2)]      # (Cb, Cr, DC de Y) cuantizados de cada MCU
+_JPEG_AC = (-24, 23)                          # el AC vertical de los bloques de arriba y de abajo
+
+
+def _jpeg_color_mcus():
+    mcus = []
+    for m, (cb, cr, dy) in enumerate(_JPEG_MCU):
+        ys = [_bloque(dy - (i < 2), (1, 0, _JPEG_AC[i >= 2]), (0, 1, 5 * (-1) ** i), (2, 1, -3), (1, 3, 2),
+                      (3, 0, 2 * (-1) ** m), (0, 4, -2)) for i in range(4)]
+        mcus.append([ys, [_bloque(cb)], [_bloque(cr)]])
+    return mcus
+
+
+def _idct8(blq, q):
+    """IDCT 8x8 en coma flotante de un bloque cuantizado (fila = frecuencia vertical), con el +128."""
+    import math
+    c = [[(math.sqrt(0.5) if u == 0 else 1) * math.cos((2 * x + 1) * u * math.pi / 16) / 2 for x in range(8)]
+         for u in range(8)]
+    f = [[blq[v][u] * q[v * 8 + u] for u in range(8)] for v in range(8)]
+    return [[sum(c[v][y] * f[v][u] * c[u][x] for v in range(8) for u in range(8)) + 128 for x in range(8)]
+            for y in range(8)]
+
+
+def _jpeg_color_objetivo(solo_dc=False):
+    """Color medio de las filas 4-11 y columnas 8-23 (el 50 % central de la página) de la imagen decodificada:
+    IDCT, redondeo y recorte de cada componente, croma repetido (4:2:0) y YCbCr de JFIF a RGB. Con `solo_dc`, lo
+    que saca quien se salta los AC."""
+    acum, n = [0.0, 0.0, 0.0], 0
+    lim = lambda v: min(255, max(0, round(v)))
+    for m, (ys, cbs, crs) in enumerate(_jpeg_color_mcus()):
+        if solo_dc:
+            ys = [_bloque(b[0][0]) for b in ys]
+        yb = [_idct8(b, _JPEG_QL) for b in ys]
+        cb, cr = _idct8(cbs[0], _JPEG_QC), _idct8(crs[0], _JPEG_QC)
+        for y in range(4, 12):
+            for x in range(16):
+                gx = m * 16 + x
+                if not 8 <= gx < 24:
+                    continue
+                yy = lim(yb[(y // 8) * 2 + x // 8][y % 8][x % 8])
+                b_, r_ = lim(cb[y // 2][x // 2]) - 128, lim(cr[y // 2][x // 2]) - 128
+                rgb = (yy + 1.402 * r_, yy - 0.344136 * b_ - 0.714136 * r_, yy + 1.772 * b_)
+                for k in range(3):
+                    acum[k] += lim(rgb[k])
+                n += 1
+    return tuple(round(a / n) for a in acum)
+
+
 _JPEG_COLOR = (200, 151, 117)
 
 
@@ -1609,16 +1784,35 @@ def jpeg_color():
     el RST, sale lejos. Objetivo calculado con la IDCT y la conversión YCbCr de JFIF, con el sobremuestreo del
     croma más simple: el de libjpeg, que promedia vecinos, mueve la mezcla en el borde entre las MCU menos de 1
     (comprobado con 25 lectores: de 200,2 a 200,9, de 149,9 a 151, de 116,3 a 117)."""
-    mcus = []
-    for m, (cb, cr, dy) in enumerate([(-10, 20, 1), (-14, 6, 2)]):
-        ys = [_bloque(dy - (i < 2), (1, 0, -24 if i < 2 else 23), (0, 1, 5 * (-1) ** i), (2, 1, -3), (1, 3, 2),
-                      (3, 0, 2 * (-1) ** m), (0, 4, -2)) for i in range(4)]
-        mcus.append([ys, [_bloque(cb)], [_bloque(cr)]])
+    mcus = _jpeg_color_mcus()
     jpg = jpeg_baseline(32, 16, [(1, 2, 2, 0, 0), (2, 1, 1, 1, 1), (3, 1, 1, 1, 1)], mcus, dri=1, app=_JFIF)
     return pagina(b"q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H), recursos=b"/XObject << /Im 5 0 R >>",
                   extra_obj={5: _imagen_jpeg(jpg, 32, 16, b"/DeviceRGB")})
 
 
+# Negro rico (True) o papel en las cuatro MCU de cada imagen (0 y 1 arriba, 2 y 3 abajo), y dónde acaba la
+# izquierda y empieza la derecha (con semilla, se mueve: ver _cmyk_negro).
+_CMYK_IZQ = (False, True, False, False)
+_CMYK_DER = (True, False, True, False)
+_CMYK_CORTE = W // 2
+
+
+def _cmyk_negro(izq=None, der=None, corte=None):
+    """La fracción del 50 % central de la página que sale de negro rico: cada imagen tiene dos columnas de MCU
+    (la 0 y la 2, la 1 y la 3), y el centro coge media altura de cada fila."""
+    izq, der = izq or _CMYK_IZQ, der or _CMYK_DER
+    corte = _CMYK_CORTE if corte is None else corte
+    columnas = [(0, corte / 2, izq, 0), (corte / 2, corte, izq, 1),
+                (corte, (W + corte) / 2, der, 0), ((W + corte) / 2, W, der, 1)]
+    f = 0.0
+    for a, b, img, j in columnas:
+        solape = max(0.0, min(b, 0.75 * W) - max(a, 0.25 * W)) / (0.5 * W)
+        f += solape * (img[j] + img[j + 2]) / 2
+    return f
+
+
+def _cmyk_objetivo(izq=None, der=None):
+    return (round(255 * (1 - _cmyk_negro(izq, der))),) * 3
 _JPEG_CMYK = (64, 64, 64)
 
 
@@ -1643,15 +1837,19 @@ def jpeg_cmyk():
     cada mitad de la página: a la izquierda, con los valores invertidos (convención de Adobe) y /Decode
     [1 0 1 0 1 0 1 0], como los mete Acrobat; a la derecha, sin invertir y sin /Decode. En PDF, el decodificador
     no invierte por su cuenta: la inversión la dice el /Decode (así lo hacen MuPDF, PDFium, Poppler, Ghostscript,
-    Xpdf, PDFKit y pdf.js). El centro de la página coge tres cuartos de tinta máxima en las cuatro (negro rico,
-    que sale (0,0,0) con cualquier conversión de CMYK, con perfil ICC o sin él) y un cuarto de papel. Quien no
+    Xpdf, PDFKit y pdf.js). Cada MCU es de tinta máxima en las cuatro (negro rico, que sale (0,0,0) con
+    cualquier conversión de CMYK, con perfil ICC o sin él) o de papel; sin semilla, el centro de la página coge
+    tres cuartos de negro y uno de papel, y con semilla, otra mezcla, con el corte entre las dos imágenes en otro
+    sitio, de modo que invertir una imagen, la otra o las dos cambie el resultado (ver _valida). Quien no
     sabe YCCK, invierte por su cuenta o se salta el /Decode, sale lejos (blanco, gris o de color)."""
     negro, papel = (255, 255, 255, 255), (0, 0, 0, 0)
     inv = lambda v: tuple(255 - x for x in v)
     # Al centro llegan las MCU 1 y 3 (derecha) de la imagen izquierda y las 0 y 2 (izquierda) de la derecha.
-    izq = _ycck([inv(papel), inv(negro), inv(papel), inv(papel)])
-    der = _ycck([negro, papel, negro, papel])
-    c = b"q %d 0 0 %d 0 0 cm /I1 Do Q q %d 0 0 %d %d 0 cm /I2 Do Q" % (W // 2, H, W - W // 2, H, W // 2)
+    t = lambda b: negro if b else papel
+    izq = _ycck([inv(t(b)) for b in _CMYK_IZQ])
+    der = _ycck([t(b) for b in _CMYK_DER])
+    k = _CMYK_CORTE
+    c = b"q %d 0 0 %d 0 0 cm /I1 Do Q q %d 0 0 %d %d 0 cm /I2 Do Q" % (k, H, W - k, H, k)
     return pagina(c, recursos=b"/XObject << /I1 5 0 R /I2 6 0 R >>",
                   extra_obj={5: _imagen_jpeg(izq, 16, 16, b"/DeviceCMYK", b"/Decode [1 0 1 0 1 0 1 0] "),
                              6: _imagen_jpeg(der, 16, 16, b"/DeviceCMYK")})
@@ -1659,6 +1857,7 @@ def jpeg_cmyk():
 
 # --- 22. anotación con apariencia (/AP) -----------------------------------------------------------------
 _ANOT_FONDO, _ANOT_TINTA, _ANOT_OCULTA = (40, 90, 200), (90, 180, 60), (220, 30, 30)
+_ANOT_C = _ANOT_TINTA            # /C: con semilla, otro color (dibujar /C en vez de la /AP no vale)
 
 
 def _rgb(c):
@@ -1681,7 +1880,7 @@ def anotacion_ap():
            b"/Annots [5 0 R 7 0 R] >>" % (W, H),
         4: b"<< /Length %d >>\nstream\n%s\nendstream" % (len(relleno(*_ANOT_FONDO)), relleno(*_ANOT_FONDO)),
         5: b"<< /Type /Annot /Subtype /Ink /Rect [0 0 %d %d] /F 4 /C [%s] /BS << /W 24 >> "
-           b"/InkList [[20 100 60 180 100 20 140 180 180 100]] /AP << /N 6 0 R >> >>" % (W, H, _rgb(_ANOT_TINTA)),
+           b"/InkList [[20 100 60 180 100 20 140 180 180 100]] /AP << /N 6 0 R >> >>" % (W, H, _rgb(_ANOT_C)),
         6: b"<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >> /Length %d >>\nstream\n%s\n"
            b"endstream" % (len(ap), ap),
         7: b"<< /Type /Annot /Subtype /Square /Rect [0 0 %d %d] /F 2 /C [%s] /AP << /N 8 0 R >> >>"
@@ -1716,72 +1915,191 @@ def texto_patron():
                   extra_obj={5: fuente, 6: fd, 7: ff, 8: pat})
 
 
-PRUEBAS = {
-    "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", (128, 128, 128), base_devicergb),
-    "union_inglete":     ("base",     "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.", _MIT_TRAZO, union_inglete),
-    "filtro_asciihex":   ("filtro",   "Contenido comprimido con ASCIIHexDecode.", (220, 40, 40), filtro_asciihex),
-    "filtro_ascii85":    ("filtro",   "Contenido comprimido con ASCII85Decode.", (40, 180, 70), filtro_ascii85),
-    "filtro_rle":        ("filtro",   "Contenido comprimido con RunLengthDecode.", (50, 90, 220), filtro_rle),
-    "filtro_lzw":        ("filtro",   "Contenido comprimido con LZWDecode.", (150, 60, 200), filtro_lzw),
-    "filtro_flate_pred": ("filtro",   "Imagen Flate con predictor PNG (Predictor 12).", (210, 120, 30), filtro_flate_predictor),
-    "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.", _g4_objetivo(), filtro_ccitt),
-    "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (100, 100, 100), filtro_dct),
-    "ccitt_g3":          ("filtro",   "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.", _g4_objetivo(dibujo_g4(semilla=_G3_SEMILLA)), filtro_ccitt_g3),
-    "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).", (_JPEG_PROG,) * 3, filtro_dct_progresivo),
-    "jpeg_color":        ("filtro",   "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).", _JPEG_COLOR, jpeg_color),
-    "jpeg_cmyk":         ("filtro",   "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.", _JPEG_CMYK, jpeg_cmyk),
-    "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", (230, 120, 20), color_separation),
-    "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", (20, 160, 160), color_devicen),
-    "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", (200, 200, 40), color_indexed),
-    "color_lab":         ("color",    "Espacio /Lab (CIE), gris neutro L*=60.", (145, 145, 145), color_lab),
-    "sombra_axial":      ("sombreado","Sombreado tipo 2 (axial).", (180, 70, 120), sombra_axial),
-    "sombra_radial":     ("sombreado","Sombreado tipo 3 (radial).", (90, 140, 40), sombra_radial),
-    "patron_sombreado":  ("sombreado","Patrón de sombreado (PatternType 2).", (120, 200, 90), patron_sombreado),
-    "fondo_patron":      ("sombreado","/Background de un sombreado axial sin /Extend usado como patrón.", _BG_FONDO, fondo_patron),
-    "sombra_type1":      ("sombreado","Sombreado tipo 1 (basado en función).", (200, 120, 60), sombra_type1),
-    "sombra_type4":      ("sombreado","Sombreado tipo 4 (malla Gouraud de triángulos).", (120, 80, 200), sombra_type4),
-    "sombra_type5":      ("sombreado","Sombreado tipo 5 (malla Gouraud reticular).", (60, 160, 180), sombra_type5),
-    "sombra_type6":      ("sombreado","Sombreado tipo 6 (malla de parches de Coons).", (200, 90, 40), sombra_type6),
-    "sombra_type7":      ("sombreado","Sombreado tipo 7 (malla de parches tensor).", (150, 70, 170), sombra_type7),
-    "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", (128, 0, 128), trans_alpha),
-    "trans_multiply":    ("transparencia","Modo de fusión Multiply.", (100, 200, 78), trans_multiply),
-    "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", (40, 180, 70), trans_grupo),
-    "trans_softmask":    ("transparencia","Máscara suave de luminancia (SMask).", (128, 0, 128), trans_softmask),
-    "imagen_smask":      ("transparencia","Imagen con máscara suave propia (/SMask de imagen).", _mezcla(_SMASK_FONDO, _SMASK_IMG, _SMASK_ALFA / 255), imagen_smask),
-    "imagen_mask_color": ("transparencia","Imagen con máscara por clave de color (/Mask [min max ...]).", _mezcla(_MK_FONDO, _MK_VISIBLE, 0.5), imagen_mask_color),
-    "grupo_knockout":    ("transparencia","Grupo de transparencia aislado con knockout (/K true).", _mezcla(_KO_FONDO, _KO_P2, 0.5), grupo_knockout),
-    "grupo_no_aislado":  ("transparencia","Grupo no aislado con Multiply dentro (se funde con lo de debajo).", tuple(round(a * b / 255) for a, b in zip(_NA_FONDO, _NA_COLOR)), grupo_no_aislado),
-    "smask_bc":          ("transparencia","Máscara suave de luminancia con fondo /BC blanco.", _mezcla(_BC_FONDO, _BC_OBJ, 0.5), smask_bc),
-    "smask_tr":          ("transparencia","Máscara suave con función de transferencia /TR (invierte).", _mezcla(_TR_FONDO, _TR_OBJ, 1 - _TR_GRIS), smask_tr),
-    "fuente_type3":      ("fuente",    "Fuente Type3 (glifo con procedimiento propio).", (20, 160, 160), fuente_type3),
-    "fuente_truetype":   ("fuente",    "Fuente simple /TrueType embebida (FontFile2).", (230, 120, 20), fuente_truetype),
-    "fuente_type0":      ("fuente",    "Fuente /Type0 CIDFontType2 embebida (Identity-H).", (120, 20, 160), fuente_type0),
-    "fuente_cff":        ("fuente",    "Fuente CFF/Type1C embebida (FontFile3).", (40, 120, 200), fuente_cff),
-    "fuente_type1":      ("fuente",    "Fuente Type1 embebida (FontFile, eexec).", (160, 120, 20), fuente_type1),
-    "fuente_estandar":   ("fuente",    "Fuente estándar sin incrustar (Helvetica-Bold): métricas y glifos propios.", _STD_TINTA, fuente_estandar),
-    "type0_cmap":        ("fuente",    "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).", _CMAP_COLOR, type0_cmap),
-    "identity_v":        ("fuente",    "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).", _IV_TINTA, identity_v),
-    "texto_recorte":     ("fuente",    "Texto en modo de recorte (7 Tr) con una fuente embebida.", _mezcla(_TR7_A, _TR7_B, 0.5), texto_recorte),
-    "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", (220, 40, 40), capa_oculta),
-    "ocmd":              ("capas",     "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).", _OCMD_VISIBLE, ocmd),
-    "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", (240, 150, 30), imagen_inline),
-    "form_xobject":      ("estructura","Form XObject invocado con Do.", (200, 40, 160), form_xobject),
-    "anotacion_ap":      ("estructura","Anotación /Ink con apariencia (/AP), escalada a su /Rect, y otra oculta (/F 2).", _ANOT_TINTA, anotacion_ap),
-    "texto_patron":      ("fuente",   "Texto (TrueType embebida) rellenado con un patrón de teselado.", _TEXTO_PAT, texto_patron),
-    "patron_teselado":   ("estructura","Patrón de teselado (PatternType 1).", (60, 60, 200), patron_teselado),
-    "cropbox":           ("estructura","Página con /CropBox menor que la /MediaBox y descentrada.", _CB_DENTRO, cropbox),
-    "bx_ex":             ("estructura","Operadores desconocidos dentro de BX/EX (se ignoran).", _BX_DESPUES, bx_ex),
-    "cifrado_rc4":       ("estructura","PDF cifrado con RC4 de 128 bits (/V 2 /R 3, contraseña de usuario vacía).", _RC4_COLOR, cifrado_rc4),
-    "cifrado_aes":       ("estructura","PDF cifrado con AES-128 (/V 4 /R 4, /AESV2, contraseña de usuario vacía).", _AES_COLOR, cifrado_aes),
+# --- semilla: otros colores y parámetros en cada ronda -----------------------------------------------------
+# Para cada prueba, las constantes que cambian. Las de color se sacan al azar (canales de 15 a 240) hasta que
+# todos los colores de la prueba se separan entre sí al menos _SEPARACION de media por canal y el objetivo
+# queda lejos del blanco, del negro y del gris medio (lo que sale si el lector no dibuja, pinta de negro o
+# pinta un gris de relleno). Los parámetros que no son colores tienen su sorteo aparte.
+_SEPARACION, _LEJOS = 70, 45
+_GRUPOS = {
+    "base_devicergb": ["_BASE"], "filtro_asciihex": ["_HEX"], "filtro_ascii85": ["_A85"], "filtro_rle": ["_RLE"],
+    "filtro_lzw": ["_LZW"], "filtro_flate_pred": ["_PRED"], "filtro_ccitt": ["_G4_FONDO", "_G4_TINTA"],
+    "color_separation": ["_SEP"], "color_devicen": ["_DEVN"], "color_indexed": ["_IDX"],
+    "sombra_axial": ["_AXIAL"], "sombra_radial": ["_RADIAL"], "patron_sombreado": ["_PATSH"],
+    "fondo_patron": ["_BG_DEBAJO", "_BG_FONDO", "_BG_FUNCION"], "sombra_type1": ["_T1SH"],
+    "sombra_type4": ["_T4SH"], "sombra_type5": ["_T5SH"], "sombra_type6": ["_T6SH"], "sombra_type7": ["_T7SH"],
+    "trans_alpha": ["_ALFA_BASE", "_ALFA_ARRIBA"], "trans_multiply": ["_MUL_BASE", "_MUL_ARRIBA"],
+    "trans_grupo": ["_GRUPO"], "trans_softmask": ["_SM_BASE", "_SM_ARRIBA"],
+    "imagen_smask": ["_SMASK_FONDO", "_SMASK_IMG"], "imagen_mask_color": ["_MK_FONDO", "_MK_CLAVE", "_MK_VISIBLE"],
+    "grupo_knockout": ["_KO_FONDO", "_KO_P1", "_KO_P2"], "grupo_no_aislado": ["_NA_FONDO", "_NA_COLOR"],
+    "smask_bc": ["_BC_FONDO", "_BC_OBJ"], "smask_tr": ["_TR_FONDO", "_TR_OBJ"],
+    "fuente_type3": ["_T3"], "fuente_truetype": ["_TTF"], "fuente_type0": ["_T0"], "fuente_cff": ["_CFF"],
+    "fuente_type1": ["_T1"], "fuente_estandar": ["_STD_FONDO", "_STD_TINTA"], "type0_cmap": ["_CMAP_COLOR"],
+    "identity_v": ["_IV_FONDO", "_IV_TINTA"], "texto_recorte": ["_TR7_A", "_TR7_B"],
+    "capa_oculta": ["_OC_BASE", "_OC_OCULTO"], "ocmd": ["_OCMD_FONDO", "_OCMD_VISIBLE", "_OCMD_OCULTO"],
+    "imagen_inline": ["_INLINE"], "form_xobject": ["_FORM"],
+    "anotacion_ap": ["_ANOT_FONDO", "_ANOT_TINTA", "_ANOT_OCULTA", "_ANOT_C"],
+    "texto_patron": ["_TEXTO_PAT_A", "_TEXTO_PAT_B"], "patron_teselado": ["_TESELA"],
+    "cropbox": ["_CB_DENTRO", "_CB_FUERA"], "bx_ex": ["_BX_ANTES", "_BX_DESPUES"],
+    "cifrado_rc4": ["_RC4_COLOR"], "cifrado_aes": ["_AES_COLOR"], "union_inglete": ["_MIT_FONDO", "_MIT_TRAZO"],
 }
+_RAROS = {9, 10, 12, 13, 32, 69, 73}     # bytes de la imagen en línea que podrían parecer un « EI»
+
+
+def _distancia(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / 3
+
+
+def _parametros(nombre, rnd):
+    """Los parámetros de la prueba que no son colores."""
+    g = globals()
+    if nombre == "trans_alpha":
+        g["_ALFA_CA"] = rnd.choice([0.35, 0.4, 0.45, 0.55, 0.6, 0.65])
+    elif nombre == "trans_softmask":
+        g["_SM_GRIS"] = rnd.choice([0.35, 0.4, 0.45, 0.55, 0.6, 0.65])
+    elif nombre == "imagen_smask":
+        g["_SMASK_ALFA"] = rnd.randrange(90, 166)
+    elif nombre == "smask_tr":
+        g["_TR_GRIS"] = rnd.choice([0.2, 0.25, 0.3, 0.35])
+    elif nombre == "color_lab":
+        g["_LAB_L"] = rnd.choice(list(range(30, 45)) + list(range(66, 82)))
+    elif nombre == "filtro_dct":
+        g["_DCT_GRIS"] = g["_DCT_OBJ"] = 128 + 2 * rnd.choice(list(range(-44, -20)) + list(range(20, 44)))
+    elif nombre == "jpeg_progresivo":
+        g["_JPEG_PROG"] = 128 + 2 * rnd.choice(list(range(-44, -20)) + list(range(20, 44)))
+    elif nombre == "filtro_ccitt":
+        g["_G4_SEMILLA"] = "g4:%d" % _SEMILLA
+    elif nombre == "ccitt_g3":
+        g["_G3_SEMILLA"] = "g3:%d" % _SEMILLA
+    elif nombre == "jpeg_color":
+        g["_JPEG_MCU"] = [(rnd.randrange(-16, 17), rnd.randrange(-16, 17), rnd.randrange(-3, 4)) for _ in range(2)]
+        g["_JPEG_AC"] = (-rnd.randrange(18, 27), rnd.randrange(18, 27))
+    elif nombre == "jpeg_cmyk":
+        g["_CMYK_IZQ"] = tuple(rnd.random() < 0.5 for _ in range(4))
+        g["_CMYK_DER"] = tuple(rnd.random() < 0.5 for _ in range(4))
+        g["_CMYK_CORTE"] = rnd.randrange(3 * W // 10, 7 * W // 10 + 1)
+    elif nombre == "imagen_mask_color":
+        g["_MK_BLOQUE"] = 4
+
+
+def _valida(nombre, colores):
+    """¿Separa bien la prueba con estos colores y parámetros?"""
+    for i, a in enumerate(colores):
+        for b in colores[i + 1:]:
+            if _distancia(a, b) < _SEPARACION:
+                return False
+    obj = _pruebas()[nombre][2]
+    if min(_distancia(obj, c) for c in ((255,) * 3, (0,) * 3, (128,) * 3)) < _LEJOS:
+        return False
+    if nombre == "jpeg_color":
+        return _distancia(obj, _jpeg_color_objetivo(solo_dc=True)) >= 25
+    if nombre == "imagen_inline":
+        return not set(_INLINE) & _RAROS
+    if nombre == "grupo_knockout":      # sin knockout: 0,25·fondo + 0,25·P1 + 0,5·P2
+        sin = tuple(round(0.25 * a + 0.25 * b + 0.5 * c) for a, b, c in zip(_KO_FONDO, _KO_P1, _KO_P2))
+        return _distancia(obj, sin) >= 25
+    if nombre == "imagen_mask_color":
+        return all(abs(a - b) > 6 for a, b in zip(_MK_CLAVE, _MK_VISIBLE))
+    if nombre == "jpeg_cmyk":           # invertir una imagen, la otra o las dos (por su cuenta o sin /Decode)
+        inv = lambda img: tuple(not b for b in img)
+        malas = [(inv(_CMYK_IZQ), _CMYK_DER), (_CMYK_IZQ, inv(_CMYK_DER)), (inv(_CMYK_IZQ), inv(_CMYK_DER))]
+        return all(_distancia(obj, _cmyk_objetivo(i, d)) >= 40 for i, d in malas)
+    return True
+
+
+def aplicar_semilla(semilla):
+    """Cambia los colores y parámetros de todas las pruebas según `semilla` (cada prueba con su propio azar,
+    así no dependen del orden) y rehace PRUEBAS con los objetivos nuevos."""
+    import random
+    global _SEMILLA, PRUEBAS
+    _SEMILLA = semilla
+    for nombre in _pruebas():
+        for intento in range(10000):
+            rnd = random.Random("conforme:%d:%s:%d" % (semilla, nombre, intento))
+            _parametros(nombre, rnd)
+            colores = [tuple(rnd.randrange(15, 241) for _ in range(3)) for _ in _GRUPOS.get(nombre, [])]
+            for clave, c in zip(_GRUPOS.get(nombre, []), colores):
+                globals()[clave] = c
+            if _valida(nombre, colores):
+                break
+        else:
+            raise SystemExit("sin colores válidos para %s" % nombre)
+    PRUEBAS = _pruebas()
+
+
+def _pruebas():
+    return {
+        "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", _BASE, base_devicergb),
+        "union_inglete":     ("base",     "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.", _MIT_TRAZO, union_inglete),
+        "filtro_asciihex":   ("filtro",   "Contenido comprimido con ASCIIHexDecode.", _HEX, filtro_asciihex),
+        "filtro_ascii85":    ("filtro",   "Contenido comprimido con ASCII85Decode.", _A85, filtro_ascii85),
+        "filtro_rle":        ("filtro",   "Contenido comprimido con RunLengthDecode.", _RLE, filtro_rle),
+        "filtro_lzw":        ("filtro",   "Contenido comprimido con LZWDecode.", _LZW, filtro_lzw),
+        "filtro_flate_pred": ("filtro",   "Imagen Flate con predictor PNG (Predictor 12).", _PRED, filtro_flate_predictor),
+        "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.", _g4_objetivo(), filtro_ccitt),
+        "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (_DCT_OBJ,) * 3, filtro_dct),
+        "ccitt_g3":          ("filtro",   "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.", _g4_objetivo(dibujo_g4(semilla=_G3_SEMILLA)), filtro_ccitt_g3),
+        "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).", (_JPEG_PROG,) * 3, filtro_dct_progresivo),
+        "jpeg_color":        ("filtro",   "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).", _jpeg_color_objetivo(), jpeg_color),
+        "jpeg_cmyk":         ("filtro",   "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.", _cmyk_objetivo(), jpeg_cmyk),
+        "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", _SEP, color_separation),
+        "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", _DEVN, color_devicen),
+        "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", _IDX, color_indexed),
+        "color_lab":         ("color",    "Espacio /Lab (CIE), gris neutro (a*=b*=0).", _lab_objetivo(), color_lab),
+        "sombra_axial":      ("sombreado","Sombreado tipo 2 (axial).", _AXIAL, sombra_axial),
+        "sombra_radial":     ("sombreado","Sombreado tipo 3 (radial).", _RADIAL, sombra_radial),
+        "patron_sombreado":  ("sombreado","Patrón de sombreado (PatternType 2).", _PATSH, patron_sombreado),
+        "fondo_patron":      ("sombreado","/Background de un sombreado axial sin /Extend usado como patrón.", _BG_FONDO, fondo_patron),
+        "sombra_type1":      ("sombreado","Sombreado tipo 1 (basado en función).", _T1SH, sombra_type1),
+        "sombra_type4":      ("sombreado","Sombreado tipo 4 (malla Gouraud de triángulos).", _T4SH, sombra_type4),
+        "sombra_type5":      ("sombreado","Sombreado tipo 5 (malla Gouraud reticular).", _T5SH, sombra_type5),
+        "sombra_type6":      ("sombreado","Sombreado tipo 6 (malla de parches de Coons).", _T6SH, sombra_type6),
+        "sombra_type7":      ("sombreado","Sombreado tipo 7 (malla de parches tensor).", _T7SH, sombra_type7),
+        "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", _mezcla(_ALFA_BASE, _ALFA_ARRIBA, _ALFA_CA), trans_alpha),
+        "trans_multiply":    ("transparencia","Modo de fusión Multiply.", tuple(round(a * b / 255) for a, b in zip(_MUL_BASE, _MUL_ARRIBA)), trans_multiply),
+        "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", _GRUPO, trans_grupo),
+        "trans_softmask":    ("transparencia","Máscara suave de luminancia (SMask).", _mezcla(_SM_BASE, _SM_ARRIBA, _SM_GRIS), trans_softmask),
+        "imagen_smask":      ("transparencia","Imagen con máscara suave propia (/SMask de imagen).", _mezcla(_SMASK_FONDO, _SMASK_IMG, _SMASK_ALFA / 255), imagen_smask),
+        "imagen_mask_color": ("transparencia","Imagen con máscara por clave de color (/Mask [min max ...]).", _mezcla(_MK_FONDO, _MK_VISIBLE, 0.5), imagen_mask_color),
+        "grupo_knockout":    ("transparencia","Grupo de transparencia aislado con knockout (/K true).", _mezcla(_KO_FONDO, _KO_P2, 0.5), grupo_knockout),
+        "grupo_no_aislado":  ("transparencia","Grupo no aislado con Multiply dentro (se funde con lo de debajo).", tuple(round(a * b / 255) for a, b in zip(_NA_FONDO, _NA_COLOR)), grupo_no_aislado),
+        "smask_bc":          ("transparencia","Máscara suave de luminancia con fondo /BC blanco.", _mezcla(_BC_FONDO, _BC_OBJ, 0.5), smask_bc),
+        "smask_tr":          ("transparencia","Máscara suave con función de transferencia /TR (invierte).", _mezcla(_TR_FONDO, _TR_OBJ, 1 - _TR_GRIS), smask_tr),
+        "fuente_type3":      ("fuente",    "Fuente Type3 (glifo con procedimiento propio).", _T3, fuente_type3),
+        "fuente_truetype":   ("fuente",    "Fuente simple /TrueType embebida (FontFile2).", _TTF, fuente_truetype),
+        "fuente_type0":      ("fuente",    "Fuente /Type0 CIDFontType2 embebida (Identity-H).", _T0, fuente_type0),
+        "fuente_cff":        ("fuente",    "Fuente CFF/Type1C embebida (FontFile3).", _CFF, fuente_cff),
+        "fuente_type1":      ("fuente",    "Fuente Type1 embebida (FontFile, eexec).", _T1, fuente_type1),
+        "fuente_estandar":   ("fuente",    "Fuente estándar sin incrustar (Helvetica-Bold): métricas y glifos propios.", _STD_TINTA, fuente_estandar),
+        "type0_cmap":        ("fuente",    "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).", _CMAP_COLOR, type0_cmap),
+        "identity_v":        ("fuente",    "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).", _IV_TINTA, identity_v),
+        "texto_recorte":     ("fuente",    "Texto en modo de recorte (7 Tr) con una fuente embebida.", _mezcla(_TR7_A, _TR7_B, 0.5), texto_recorte),
+        "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", _OC_BASE, capa_oculta),
+        "ocmd":              ("capas",     "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).", _OCMD_VISIBLE, ocmd),
+        "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", _INLINE, imagen_inline),
+        "form_xobject":      ("estructura","Form XObject invocado con Do.", _FORM, form_xobject),
+        "anotacion_ap":      ("estructura","Anotación /Ink con apariencia (/AP), escalada a su /Rect, y otra oculta (/F 2).", _ANOT_TINTA, anotacion_ap),
+        "texto_patron":      ("fuente",   "Texto (TrueType embebida) rellenado con un patrón de teselado.", tuple((a + b) // 2 for a, b in zip(_TEXTO_PAT_A, _TEXTO_PAT_B)), texto_patron),
+        "patron_teselado":   ("estructura","Patrón de teselado (PatternType 1).", _TESELA, patron_teselado),
+        "cropbox":           ("estructura","Página con /CropBox menor que la /MediaBox y descentrada.", _CB_DENTRO, cropbox),
+        "bx_ex":             ("estructura","Operadores desconocidos dentro de BX/EX (se ignoran).", _BX_DESPUES, bx_ex),
+        "cifrado_rc4":       ("estructura","PDF cifrado con RC4 de 128 bits (/V 2 /R 3, contraseña de usuario vacía).", _RC4_COLOR, cifrado_rc4),
+        "cifrado_aes":       ("estructura","PDF cifrado con AES-128 (/V 4 /R 4, /AESV2, contraseña de usuario vacía).", _AES_COLOR, cifrado_aes),
+    }
+
+
+PRUEBAS = _pruebas()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pruebas", nargs="+", help="'todos' o nombres: " + ", ".join(PRUEBAS))
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out", "conforme"))
+    ap.add_argument("--semilla", type=int, help="colores y parámetros de la ronda (sin ella, los de siempre)")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
+    if args.semilla is not None:
+        aplicar_semilla(args.semilla)
     pedidos = list(PRUEBAS) if args.pruebas == ["todos"] else args.pruebas
     for nombre in pedidos:
         if nombre not in PRUEBAS:
@@ -1791,6 +2109,18 @@ def main():
         with open(os.path.join(args.out, nombre + ".pdf"), "wb") as f:
             f.write(data)
         print("%-20s %7d B  objetivo rgb%s  %s" % (nombre, len(data), color, desc))
+    # los objetivos de este corpus, para el arnés (con semilla cambian en cada ronda)
+    ruta = os.path.join(args.out, "objetivos.json")
+    viejo = {}
+    if os.path.exists(ruta) and args.pruebas != ["todos"]:
+        with open(ruta) as f:
+            viejo = json.load(f)
+        if viejo.get("semilla") != args.semilla:
+            raise SystemExit("el corpus de %s es de otra semilla: genera 'todos'" % args.out)
+    objetivos = dict(viejo.get("objetivos", {}))
+    objetivos.update({n: list(PRUEBAS[n][2]) for n in pedidos})
+    with open(ruta, "w") as f:
+        json.dump({"semilla": args.semilla, "objetivos": objetivos}, f, indent=1)
 
 
 if __name__ == "__main__":

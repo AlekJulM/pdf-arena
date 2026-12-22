@@ -19,7 +19,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 import generar as g  # noqa: E402
 
-N = 1000  # lado en píxeles, como en arena.py
+N = 1000  # lado en píxeles; main lo cambia al de cada ronda (generar.lado_ronda: 992 o 1008, o 1000 en las de antes)
 PISOS, ITERACIONES, LINEAS, AGUJAS = 42, 10_000, 1000, 333_334
 
 
@@ -98,11 +98,12 @@ def babel(x, y, pixel, nivel, medias, prm=None, corte=60):
 def babel_piezas(img):
     """Lo que va encima del patrón en las páginas con Pluma: fuera del cuadro y en el agujero, la página
     sin pintar; encima, las piezas lisas. Los bordes caen entre píxeles: se recorta por píxeles enteros."""
-    px = 600 / N
+    m = g.babel_medio(N)
+    px = 2 * m / N
 
     def zona(x, y, w, h):
-        return (slice(round((300 - y - h) / px), round((300 - y) / px)),
-                slice(round((x + 300) / px), round((x + w + 300) / px)))
+        return (slice(round((m - y - h) / px), round((m - y) / px)),
+                slice(round((x + m) / px), round((x + w + m) / px)))
     sal = np.ones_like(img)
     sal[zona(*g.BABEL_CUADRO)] = img[zona(*g.BABEL_CUADRO)]
     sal[zona(*g.BABEL_AGUJERO)] = 1
@@ -121,7 +122,7 @@ def ref_babel(zoom, piezas=False, semilla=None):
     giro0 = (prm or dict(giros=g.BABEL_GIROS))['giros'][0]
     for i in range(S):
         for j in range(S):
-            x, y = centros(600, (i + 0.5) / S, (j + 0.5) / S)
+            x, y = centros(2 * g.babel_medio(N), (i + 0.5) / S, (j + 0.5) / S)
             if zoom:
                 # Ampliada, la página entera cae en el cielo de una única celda del nivel ZOOM-2 (60 pt por
                 # unidad), a la que se llega siempre por la primera variante: se puede empezar ahí.
@@ -274,7 +275,7 @@ def ref_guiones(semilla=None):
         im = im * (1 - d) + d * rgb(color)
     if prm['testigo']:
         im[guiones_testigo_zona(prm)] = 1
-        for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm):
+        for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm, N):
             for c in range(c0, c1):
                 if g.guiones_tinta_en(gu, fa, c - c0 + 0.5):
                     im[N - f1:N - f0, c] = rgb(prm['testigo']['color'])
@@ -282,10 +283,9 @@ def ref_guiones(semilla=None):
 
 
 def guiones_testigo_zona(prm):
-    x0, y0 = g.guiones_testigo_caja(prm['testigo']['esquina'])
+    x0, y0, t = g.guiones_testigo_caja(prm['testigo']['esquina'], N)
     px = g.W_ABISMO / N
-    return (slice(N - round((y0 + g.GUIONES_TESTIGO) / px), N - round(y0 / px)),
-            slice(round(x0 / px), round((x0 + g.GUIONES_TESTIGO) / px)))
+    return (slice(N - round((y0 + t) / px), N - round(y0 / px)), slice(round(x0 / px), round((x0 + t) / px)))
 
 
 # ---------------------------------------------------------------- ovillo
@@ -316,18 +316,19 @@ def ref_ovillo(semilla=None):
 
 
 def ovillo_testigo_zona(esquina, dentro=0):
-    """Filas y columnas (a 1000 px) del cuadro testigo de esa esquina; con `dentro`, sin esos píxeles del borde."""
-    x0, y0 = g.ovillo_testigo_caja(esquina)
+    """Filas y columnas (a N px) del cuadro testigo de esa esquina; con `dentro`, sin esos píxeles del borde."""
+    x0, y0, t = g.ovillo_testigo_caja(esquina, N)
     px = g.W_ABISMO / N
-    c0, c1 = round(x0 / px), round((x0 + g.OVILLO_TESTIGO) / px)
-    f0, f1 = N - round((y0 + g.OVILLO_TESTIGO) / px), N - round(y0 / px)
+    c0, c1 = round(x0 / px), round((x0 + t) / px)
+    f0, f1 = N - round((y0 + t) / px), N - round(y0 / px)
     return slice(f0 + dentro, f1 - dentro), slice(c0 + dentro, c1 - dentro)
 
 
-def ref_helipuerto(lado=N, paso=g.HELIPUERTO_PASO, ss=None, semilla=None):
+def ref_helipuerto(lado=None, paso=g.HELIPUERTO_PASO, ss=None, semilla=None):
     """El dibujo exacto, con ss×ss muestras por píxel: cada muestra toma el color de la última zona
     que tiene un nudo a menos de medio grosor. Las de terminación cuadrada o plana no pintan. Con `semilla`,
     el plano de esa ronda (generar.helipuerto_params), con 12x12 muestras por píxel."""
+    lado = N if lado is None else lado
     prm = g.helipuerto_params(semilla)
     centro = prm['centro']
     ss = ss or (4 if semilla is None else 12)
@@ -413,10 +414,11 @@ def _dentro_rejilla(poli, xs, ys):
     return out
 
 
-def ref_abismo_texto_grande(semilla, n=N, ss=8):
+def ref_abismo_texto_grande(semilla, n=None, ss=8):
     """El glifo grande del cuadro testigo de texto del abismo (generar.abismo_texto_params): su celda en píxeles
     enteros (x0, y0, x1, y1), con y desde arriba, y su dibujo correcto (0..1): fondo blanco y el glifo de Noto Sans,
     girado, con la regla no nula y supermuestreo de ss×ss."""
+    n = N if n is None else n
     t = g.abismo_params(semilla)['texto']
     f = g.noto()
     gid, (a, b, c, d, e, ff) = g.abismo_texto_grande(f, t)
@@ -583,11 +585,12 @@ def _fractal_grupo(prm, profundidad, lado, curvas=300, hoja=128, minimo=64, troz
     return col, alfa
 
 
-def ref_fractal(semilla, profundidad=11, curvas=300, n=N, ss=4, hoja=128, minimo=64, trozo=512):
+def ref_fractal(semilla, profundidad=11, curvas=300, n=None, ss=4, hoja=128, minimo=64, trozo=512):
     """La página del fractal (generar.gen_fractal): cada nivel, un grupo aislado de cinco copias del anterior con sus
     modos de fusión, opacidades y la máscara de luminancia (_fractal_grupo), con al menos `ss` muestras por píxel de
     la página en cada textura. Sobre blanco y reducida a n×n; con semilla, con el cuadro testigo encima
     (ref_fractal_testigo). Imagen 0..1."""
+    n = N if n is None else n
     prm = g.fractal_params(semilla)
     col, alfa = _fractal_grupo(prm, profundidad, n * ss, curvas, hoja, minimo, trozo)
     img = col * alfa[..., None] + (1 - alfa[..., None])
@@ -632,11 +635,12 @@ def _de_pagina(x, y, w, h, giro, k):
     return (h - y) * k, (w - x) * k
 
 
-def ref_infinito(semilla, pagina, paginas=1_000_000, profundidad=5, n=N, ss=4, trozo=256):
+def ref_infinito(semilla, pagina, paginas=1_000_000, profundidad=5, n=None, ss=4, trozo=256):
     """Una página del infinito (generar.gen_infinito): sobre blanco, el fractal de profundidad 5 (_fractal_grupo)
     con su escala y su giro, y encima el rótulo «Pagina k de N» en negro, con los contornos de Noto Sans (incrustada
     desde el 21-12-2026). Con el /Rotate heredado y el lado mayor a n píxeles (el otro, redondeado, como
     adaptadores/comun.h). Imagen 0..1."""
+    n = N if n is None else n
     prm = g.fractal_params(semilla)
     pg = infinito_pagina(semilla, pagina, paginas)
     w, h, giro = pg['w'], pg['h'], pg['giro']
@@ -681,6 +685,55 @@ def ref_infinito(semilla, pagina, paginas=1_000_000, profundidad=5, n=N, ss=4, t
     return img.reshape(H, ss, W, ss, 3).mean(axis=(1, 3))
 
 
+PERGAMINO_ROTULO = (0.55, 65)   # el rótulo «Pagina k de N» (Helvetica sin incrustar) cae en x < 0,55·W y a menos
+                                # de 65 pt del borde de abajo: esa esquina no se compara
+
+
+def pergamino_medidas(n=None):
+    """Medidas en píxeles de una página del pergamino con el lado mayor (el alto) a n, como adaptadores/comun.h."""
+    n = N if n is None else n
+    w, h = g.PERGAMINO_W, g.PERGAMINO_H
+    return int(n * w / h + 0.5), n
+
+
+def pergamino_mascara(n=None):
+    """Los píxeles que se comparan (fuera de la esquina del rótulo)."""
+    n = N if n is None else n
+    W, H = pergamino_medidas(n)
+    k = H / g.PERGAMINO_H
+    m = np.ones((H, W), bool)
+    m[H - int(PERGAMINO_ROTULO[1] * k):, :int(PERGAMINO_ROTULO[0] * W)] = False
+    return m
+
+
+def ref_pergamino(semilla, pagina, n=None, ss=4):
+    """Una página del pergamino (generar.gen_pergamino, la del eje de Interactividad) sin el rótulo: el fondo, la
+    cenefa compartida (32 rosetas de 24 curvas en su Form de 1000×1000, estirado a la página) y las 14 rosetas de 80
+    curvas de esa página, rellenas con la regla no nula y supermuestreo ss×ss. Imagen 0..1, con el alto a n píxeles."""
+    n = N if n is None else n
+    W, H = pergamino_medidas(n)
+    k = H / g.PERGAMINO_H                     # píxeles por punto (en x es casi el mismo; se usa W para encajar)
+    kx = W / g.PERGAMINO_W
+    img = np.empty((H * ss, W * ss, 3), np.float32)
+    img[:] = (0.970, 0.960, 0.930)
+    redondo = lambda col: np.array([float(f"{c:.3f}") for c in col], np.float32)
+    figuras = [(g.rosette(24, cx, cy, 44.0, petals=5, wob=2), redondo(col), g.PERGAMINO_W / 1000, g.PERGAMINO_H / 1000)
+               for cx, cy, col in g.pergamino_cenefa_geometria(semilla)]
+    figuras += [(g.rosette(g.PERGAMINO_CURVAS, cx, cy, R, petals, wob), redondo(col), 1.0, 1.0)
+                for cx, cy, R, col, petals, wob in g.pergamino_geometria(pagina - 1, semilla)]
+    for path, col, sx, sy in figuras:
+        poli = _bezier_polilinea(path, 12)
+        X = poli[:, 0] * sx * kx * ss
+        Y = (g.PERGAMINO_H - poli[:, 1] * sy) * k * ss
+        c0, c1 = max(0, int(X.min()) - 1), min(W * ss, int(np.ceil(X.max())) + 1)
+        f0, f1 = max(0, int(Y.min()) - 1), min(H * ss, int(np.ceil(Y.max())) + 1)
+        if c1 <= c0 or f1 <= f0:
+            continue
+        dentro = _dentro_rejilla(np.stack([X, Y], 1), np.arange(c0, c1) + 0.5, np.arange(f0, f1) + 0.5)
+        img[f0:f1, c0:c1][dentro] = col
+    return img.reshape(H, ss, W, ss, 3).mean(axis=(1, 3))
+
+
 def infinito_con_noto(ruta):
     """Si el PDF del infinito lleva sus rótulos en Noto Sans incrustada (desde el 21-12-2026; el programa de la fuente
     es el único stream con /Length1). Los de antes, con Helvetica sin incrustar, no tienen respuesta exacta."""
@@ -701,18 +754,20 @@ def fractal_con_testigo(ruta):
     return any(len(re.findall(rb'\d+\s+0\s+R', m)) == 2 for m in re.findall(rb'/XObject\s*<<(.*?)>>', d, re.S))
 
 
-def fractal_testigo_zona(semilla, n=N):
+def fractal_testigo_zona(semilla, n=None):
     """El cuadro del testigo del fractal en píxeles de la página: (x0, y0, x1, y1), con y desde arriba."""
+    n = N if n is None else n
     t = g.fractal_params(semilla)['testigo']
     x, y, lado = g.fractal_testigo_caja(t)
     e = n / 5000
     return x * e, (5000 - y - lado) * e, (x + lado) * e, (5000 - y) * e
 
 
-def ref_fractal_testigo(semilla, curvas=300, n=N, ss=8):
+def ref_fractal_testigo(semilla, curvas=300, n=None, ss=8):
     """El dibujo correcto del cuadro del testigo del fractal: fondo blanco, la roseta de la hoja rellena con el
     sombreado de la función de la ronda (en grados, como en PostScript) y su contorno de 0,8 unidades. Devuelve
     (zona, imagen) con la zona en píxeles enteros (x0, y0, x1, y1) e imagen 0..1 de ese trozo."""
+    n = N if n is None else n
     prm = g.fractal_params(semilla)
     t = prm['testigo']
     A, B, C = [float(v) for v in re.findall(r'(-?\d*\.\d+|\d+) mul (?:sin|cos)', prm['ps'])][:3]
@@ -840,6 +895,7 @@ def semilla_ronda(mon):
 def main():
     """Las respuestas de los PDFs de out/: las de una ronda con `%ronda` van a out/medidas/referencias/<semilla>/;
     las de antes, sin semilla, a out/medidas/referencia_*.ppm."""
+    global N
     base = os.path.join(RAIZ, 'out', 'medidas')
     for nombre, f in [('babel_p1', lambda s: ref_babel(False, True, semilla=s)),
                       ('babel_p2', lambda s: ref_babel(True, True, semilla=s)),
@@ -853,11 +909,14 @@ def main():
                       ('fractal_p1', lambda s: ref_fractal(s) if s is None or fractal_con_testigo(
                           os.path.join(RAIZ, 'out', 'singularidad_fractal.pdf')) else None),
                       ('gigapixel_p1', lambda s: ref_gigapixel(s, lado_gigapixel(
-                          os.path.join(RAIZ, 'out', 'singularidad_gigapixel.pdf'))) if s is not None else None)]:
+                          os.path.join(RAIZ, 'out', 'singularidad_gigapixel.pdf'))) if s is not None else None),
+                      # las páginas que dibuja la Interactividad (interactividad.SCROLL_PAGS)
+                      *[(f'pergamino_p{k}', lambda s, k=k: ref_pergamino(s, k)) for k in range(1, 13)]]:
         mon = nombre.rsplit('_', 1)[0]
         if sys.argv[1:] and mon not in sys.argv[1:]:
             continue
         semilla = semilla_ronda(mon)
+        N = g.lado_ronda(semilla)  # el lado de la ronda: 992 o 1008, o 1000 en las de antes
         out = base if semilla is None else os.path.join(base, 'referencias', str(semilla))
         res = f(semilla)
         if res is None:  # el gigapixel solo tiene respuesta con semilla; el fractal de rondas anteriores, sin testigo, no

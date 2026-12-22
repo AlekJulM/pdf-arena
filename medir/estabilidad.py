@@ -30,6 +30,15 @@ import arena  # noqa: E402
 
 RAIZ = arena.RAIZ
 HOSTIL = os.path.join(RAIZ, "out", "hostil")
+
+
+def semilla_corpus():
+    """La semilla con la que hostil.py generó el corpus (None: el de siempre)."""
+    try:
+        with open(os.path.join(HOSTIL, "semilla.json")) as f:
+            return json.load(f).get("semilla")
+    except (OSError, ValueError):
+        return None
 BIN_ASAN = os.path.join(arena.LECT, "bin-asan")
 DOCS = os.path.join(RAIZ, "docs")
 RESULTADOS = os.path.join(arena.MEDIR, "estabilidad.jsonl")
@@ -144,11 +153,15 @@ def una(lector, caso, pdf, limite, asan):
         except OSError:
             pass
     return {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
-            "lector": lector, "caso": caso, "asan": asan, "limite": limite, "estado": estado, "senal": senal,
+            "lector": lector, "caso": caso, "semilla": semilla_corpus(), "asan": asan, "limite": limite,
+            "estado": estado, "senal": senal,
             "sanitizer": san, "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr}
 
 
 def medir(args):
+    global HOSTIL
+    if args.corpus:
+        HOSTIL = os.path.abspath(args.corpus)
     casos = importar_casos()
     pedidos = args.casos or list(casos)
     if args.asan:
@@ -203,7 +216,8 @@ def medir_fuzz(lector, limite, asan):
             peores.append({"fichero": fich, "estado": estado, "senal": senal, "sanitizer": san,
                            "detalle": (stderr[0] if san and stderr else "")})
     r = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
-         "lector": lector, "caso": "fuzz", "asan": asan, "n": len(ficheros), "cuenta": cuenta, "peores": peores}
+         "lector": lector, "caso": "fuzz", "semilla": semilla_corpus(), "asan": asan, "n": len(ficheros),
+         "cuenta": cuenta, "peores": peores}
     with open(RESULTADOS, "a") as f:
         f.write(json.dumps(r, ensure_ascii=False) + "\n")
     print("%-14s %-20s aguanta %d/%d  (cierres %d, cuelgues %d, memoria %d, sanitizer %d)" % (
@@ -307,6 +321,7 @@ def main():
     m.add_argument("--sin-fuzz", action="store_true")
     m.add_argument("--solo-fuzz", action="store_true", help="mide solo el fuzzing (los casos estructurales no cambian)")
     m.add_argument("--asan", action="store_true")
+    m.add_argument("--corpus", help="carpeta del corpus hostil (por defecto, out/hostil)")
     m.set_defaults(func=medir)
     t = sub.add_parser("tabla")
     t.set_defaults(func=tabla)

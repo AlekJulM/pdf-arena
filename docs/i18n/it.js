@@ -186,8 +186,11 @@
     interIntro1: 'Il motivo per cui esiste questo progetto: aprire PDF giganti e <strong>scivolarci dentro</strong>. Essere veloci una volta non basta; ciò che si sente davvero è la latenza quando <strong>passi le pagine</strong>, <strong>salti</strong> altrove, <strong>ingrandisci</strong> e apri un <strong>documento gigante</strong>. Ogni sottoprova è una latenza trasformata in un voto da 0 a 100 (budget in scala logaritmica); l\'Interattività è la media delle quattro.',
     interIntro2: 'Le prime tre si misurano sulla <strong>pergamena</strong> (un PDF perfettamente sano di 1000 pagine normali ma dense, con una cornice condivisa che punisce chi non mette in cache le risorse); la quarta, sull\'<strong>abisso</strong> (una pagina di 381 km). I motori di 20 anni fa non brillano qui: scorrere o ingrandire un documento gigante non è proprio il loro forte.',
     leyInter1: 'Ogni cella è la latenza misurata; <span class="it-bien">verde</span> fluido, <span class="it-medio">ambra</span> così così, <span class="it-mal">rosso</span> lento (il voto è nel tooltip)',
-    leyInter2: '<strong>scroll</strong> mediana per pagina · <strong>salto</strong> prima pagina fredda · <strong>zoom</strong> pergamena a 4000 px · <strong>gigante</strong> abisso a 1000 px',
+    leyInter2: '<strong>scroll</strong> mediana per pagina · <strong>salto</strong> prima pagina fredda · <strong>zoom</strong> pergamena a ≈4000 px · <strong>gigante</strong> abisso a ≈1000 px',
     leyInter3: 'non ha disegnato, si è bloccato, ha finito la memoria o si è schiantato',
+    interDibujoPagina: (p, d, u) => `Vale 0: disegna altro (la pagina ${p} della pergamena si discosta in media di ${d} dalla risposta calcolata; più di ${u})`,
+    interDibujoTestigo: m => `Vale 0: disegna altro (${m})`,
+    leyInter4: 'veloce, ma disegna altro: il sottotest vale 0 (le pagine della pergamena si confrontano con la risposta calcolata e l’abisso passa per i suoi testimoni)',
   },
 
   datos: {
@@ -267,6 +270,7 @@
         + "3. `python3 medir/arena.py medir` misura (`--help` per scegliere lettori e PDF) e salva i risultati in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` esegue un round completo con un seme nuovo. `python3 medir/arena.py web` rigenera i dati del sito (in `docs/`) e `python3 medir/arena.py tabla`, il riepilogo del README.\n\n"
         + "**Cosa è permesso.** Qualsiasi tecnica, purché il disegno venga giusto: thread, SIMD, JIT (anche se l'App Store non lo consente su iOS: qui si misura su macOS) e GPU, purché l'adattatore restituisca i pixel e il tempo includa la loro rilettura. Che la GPU non dia lo stesso risultato byte per byte su un'altra macchina non conta: tutti vengono misurati sulla stessa, e la Fedeltà e i testimoni ammettono già le differenze di antialiasing. Le scorciatoie valgono se verificano le proprie condizioni e, quando non sono soddisfatte, tornano al percorso normale.\n\n"
+        + "**Il seme.** Ogni round ha un seme che si pubblica solo dopo. Cambia il disegno di ogni mostro (e la sua risposta), i colori e i parametri delle prove di conformità, le dimensioni dei casi di stabilità e il lato a cui si disegna tutto: 992 o 1008 px, mai 1000, così vicino che il costo non cambia. Niente si può precalcolare né riconoscere dalla sua impronta.\n\n"
         + "**Come si misura ogni lettore.** Ciascuno ha un adattatore in `medir/adaptadores/` che chiama direttamente la sua libreria. I lettori vivono in `lectores/`, fuori da git.\n\n"
         + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motore proprio in C11 (senza MuPDF né PDFium), che compiliamo dal suo codice. Il nome allude alla legge di Goodhart: nasce con l'intenzione di superare questo benchmark. Ha un percorso rapido per ogni mostro che legge la geometria e i colori dal PDF stesso, ne verifica la forma e, se non torna, ripiega su un interprete generale. Diversi di quei percorsi copiavano il modello con cui `referencia.py` calcola la risposta (la copertura del gomitolo, il tono dei trattini, il campionamento 4×4 della cipolla, dell'eliporto e di babel) o riconoscevano i modelli PostScript dell'oracolo, del firmamento e dell'Enigma; dall'irrobustimento del 21-12-2026 (disegno che dipende dal seme, seme nascosto, testimoni e riferimenti più fini) non tornano più, e il suo interprete generale non disegna quei mostri. Approssima le curve, i glifi non incorporati e la copertura sub-pixel. Disegna con tutti i core.\n"
         + "- **PDFium e Xpdf**: binari ufficiali ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf non ha una libreria: ogni passo è un processo nuovo (`pdfinfo` per aprire e `pdftoppm` per ogni pagina), che riapre il documento daccapo.\n"
@@ -423,7 +427,7 @@
       color_separation: "Spazio /Separation con un'alternativa DeviceRGB.",
       color_devicen: "Spazio /DeviceN (2 componenti) con un'alternativa DeviceRGB.",
       color_indexed: "Spazio /Indexed su DeviceRGB (palette).",
-      color_lab: "Spazio /Lab (CIE), grigio neutro L*=60.",
+      color_lab: "Spazio /Lab (CIE), grigio neutro (a*=b*=0).",
       sombra_axial: "Shading di tipo 2 (assiale).",
       sombra_radial: "Shading di tipo 3 (radiale).",
       patron_sombreado: "Pattern di shading (PatternType 2).",

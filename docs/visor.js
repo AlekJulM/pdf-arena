@@ -799,7 +799,13 @@ function seccionConformidad() {
 
 // ------------------------------------------------------------------ interactividad
 
-function celdaInteract(ms, nt, estado) {
+function celdaInteract(ms, nt, estado, dibujo) {
+  if (ms != null && dibujo) {
+    const txt = ms >= 1000 ? coma(ms / 1000, ms >= 10000 ? 0 : 1) + ' s' : Math.round(ms) + ' ms';
+    const por = dibujo.motivo ? t('interDibujoTestigo', motivoTr(dibujo.motivo))
+      : t('interDibujoPagina', dibujo.pagina, coma(dibujo.dif, 1), coma(I.umbral_dibujo || 8, 0));
+    return `<td class="centro it-mal" title="${esc(por)}"><s>${txt}</s> ✗</td>`;
+  }
   if (ms == null) {
     const s = estado === 'cuelgue' ? '∞' : estado === 'memoria' ? 'RAM' : estado === 'cierre' ? '✕' : '–';
     return `<td class="est-aviso" title="${esc(estado ? estadoTr(estado) : t('noDibujo'))}">${s}</td>`;
@@ -819,7 +825,8 @@ function seccionInteractividad() {
     return `<tr>
       <td class="izq lector fija">${conAutor(l)}</td>
       <td class="bien">${pct(r.inter)}</td>
-      ${sp.map(s => celdaInteract(r.ms[s.id], (r.notas || {})[s.id] || 0, (r.estados || {})[s.id])).join('')}
+      ${sp.map(s => celdaInteract(r.ms[s.id], (r.notas || {})[s.id] || 0, (r.estados || {})[s.id],
+        (r.dibujo || {})[s.id])).join('')}
     </tr>`;
   }).join('');
   const cab = sp.map(s => `<th scope="col" class="est-col"><span title="${esc(td('subpruebas', s.id, s.desc))} · ${esc(t('interPresupuesto', s.bueno, s.malo))}">${esc(t(`sub_${s.id}`))}</span></th>`).join('');
@@ -842,6 +849,7 @@ function seccionInteractividad() {
       <li>${t('leyInter1')}</li>
       <li>${t('leyInter2')}</li>
       <li><span class="est-aviso">– / ∞ / RAM / ✕</span> ${t('leyInter3')}</li>
+      <li><span class="it-mal"><s>ms</s> ✗</span> ${t('leyInter4')}</li>
     </ul>`;
 }
 

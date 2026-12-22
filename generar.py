@@ -112,6 +112,9 @@ import numpy as np
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 CLAVE_RONDA = os.path.join(RAIZ, "out", ".clave_ronda")
 RONDAS = os.path.join(RAIZ, "out", "rondas.json")
+LADOS = os.path.join(RAIZ, "out", "lados.json")
+LADO_ARENA = 1000
+LADOS_SEMILLA = (992, 1008)
 
 
 # --------------------------------------------------------------------------
@@ -129,6 +132,7 @@ def ronda_id(semilla):
     with open(CLAVE_RONDA, "rb") as f:
         clave = f.read()
     rid = hmac.new(clave, str(semilla).encode(), hashlib.sha256).hexdigest()[:20]
+    registrar_lado(semilla)
     registro = json.load(open(RONDAS)) if os.path.exists(RONDAS) else {}
     if registro.get(rid) != semilla:
         registro[rid] = semilla
@@ -137,6 +141,42 @@ def ronda_id(semilla):
             json.dump(registro, f, indent=1)
         os.replace(tmp, RONDAS)
     return rid
+
+
+def lado_de(semilla):
+    """El lado, en píxeles, al que la arena dibuja los PDFs de una ronda: con semilla, 992 o 1008 (nunca 1000, así que
+    ningún atajo puede contar con él), y sin ella, 1000. Tan cerca de 1000 que el coste apenas cambia (±1,6 % de
+    píxeles), y múltiplo de 8: en el Enigma, el centro de un píxel nunca cae en el borde de una celda (pasaría con
+    990, donde cada motor redondearía `cvi` a su manera)."""
+    if semilla is None:
+        return LADO_ARENA
+    return random.Random(f"pdf-arena:{semilla}:lado").choice(LADOS_SEMILLA)
+
+
+def registrar_lado(semilla):
+    """Apunta en out/lados.json el lado de la semilla. Las rondas generadas antes de que el lado dependiera de la
+    semilla no están, y se dibujan a 1000 (lado_ronda)."""
+    registro = json.load(open(LADOS)) if os.path.exists(LADOS) else {}
+    if registro.get(str(semilla)) != lado_de(semilla):
+        registro[str(semilla)] = lado_de(semilla)
+        tmp = LADOS + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(registro, f, indent=1)
+        os.replace(tmp, LADOS)
+
+
+def lado_ronda(semilla):
+    """El lado al que se dibujan los PDFs de esa ronda: el apuntado al generarlos, o 1000 si son de antes."""
+    if semilla is None:
+        return LADO_ARENA
+    registro = json.load(open(LADOS)) if os.path.exists(LADOS) else {}
+    return registro.get(str(semilla), LADO_ARENA)
+
+
+def a_pixel(v, lado, ancho):
+    """`v` (en puntos, desde el borde de una página de `ancho` puntos) llevado al borde de píxel más cercano a
+    `lado` píxeles. A 1000 px, tal cual (los diseños de antes ya caían en el borde)."""
+    return v if lado == LADO_ARENA else round(v * lado / ancho) * ancho / lado
 
 
 def semilla_de_ronda(rid):
@@ -1836,10 +1876,18 @@ BABEL_TORRE = [(14, 8, 72, 16), (24, 24, 52, 16), (34, 40, 32, 16), (43, 56, 14,
 
 # Con Pluma, el patrón no llena la página: llena el cuadro BABEL_CUADRO menos el agujero BABEL_AGUJERO
 # (regla par-impar), escrito con la CTM a la mitad (el patrón no depende de la CTM), y encima van piezas
-# lisas. Todo en múltiplos de 3 pt: a 1000 px, los bordes caen entre píxeles.
+# lisas. Todo en múltiplos de 3 pt: a 1000 px, los bordes caen entre píxeles (con otro lado, también: babel_medio).
 BABEL_CUADRO = (-282, -282, 564, 564)
 BABEL_AGUJERO = (-246, 102, 144, 144)
 BABEL_PIEZAS = [(-222, 126, 96, 96, "0.85 0.20 0.10"), (60, -240, 180, 36, "0.10 0.30 0.80")]
+
+
+def babel_medio(lado=LADO_ARENA):
+    """Media página de babel, en puntos: la página mide 0,6·lado pt, así que a `lado` px cada píxel mide 0,6 pt y el
+    origen (el del patrón) cae en el borde de un píxel, como a 1000 px. Así las celdas (60, 6 y 0,6 pt) y las cajas
+    (múltiplos de 3 pt) caen entre píxeles con cualquier lado; con 600 pt a 992 px, cada motor redondeaba a su
+    manera las teselas de 99,2 px (kret, 2,0 de la respuesta; Ghostscript, 21)."""
+    return 300 if lado == LADO_ARENA else round(0.3 * lado, 4)
 
 
 def babel_contenido():
@@ -1933,11 +1981,13 @@ def gen_babel(out, pisos=42, pluma=None):
     e = f"6{'0' * (BABEL_ZOOM - 1)}.0"  # con punto: un entero así desborda el máximo de la especificación
     patron(cerca, 0, 0, f"{e} 0 0 {e} 0 0")
 
+    h = babel_medio(lado_de(pluma.semilla) if pluma else LADO_ARENA)
+    caja = f"{-h:g} {-h:g} {h:g} {h:g}"
     for pg, pat in ((page1, pats), (page2, cerca)):
         dibujo, recursos = p.envolver(p.cn(babel_contenido()) if pluma else "/Pattern cs /P scn -300 -300 600 600 re f",
-                                      f"<< /Pattern << /P {pat} 0 R >>{p.gs_neutro()} >>", "-300 -300 300 300")
+                                      f"<< /Pattern << /P {pat} 0 R >>{p.gs_neutro()} >>", caja)
         contents, _ = p.contenidos([dibujo])
-        p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [-300 -300 300 300] "
+        p.obj(pg, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [{caja}] "
                   f"/Resources {recursos} /Contents {contents} >>")
     p.obj(pages, f"<< /Type /Pages /Kids [{page1} 0 R {page2} 0 R] /Count 2 >>")
     p.obj(catalog, f"<< /Type /Catalog /Pages {pages} 0 R >>")
@@ -2134,16 +2184,20 @@ def guiones_params(semilla):
                 for _ in range(3)), testigo=testigo)
 
 
-def guiones_testigo_caja(esquina):
+def guiones_testigo_caja(esquina, lado=LADO_ARENA):
+    """(x0, y0, lado) del cuadro blanco del testigo, en puntos, alineado con los píxeles a `lado` px."""
     lejos = W_ABISMO - GUIONES_TESTIGO_MARGEN - GUIONES_TESTIGO
-    return ((GUIONES_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (GUIONES_TESTIGO_MARGEN, lejos)[esquina in (2, 3)])
+    x0, y0 = (GUIONES_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (GUIONES_TESTIGO_MARGEN, lejos)[esquina in (2, 3)]
+    if lado == LADO_ARENA:
+        return x0, y0, GUIONES_TESTIGO
+    return a_pixel(x0, lado, W_ABISMO), a_pixel(y0, lado, W_ABISMO), 100 * W_ABISMO / lado
 
 
-def guiones_bandas(prm):
-    """Las bandas del testigo: (y0, y1, x0, x1, guiones en px, fase en px), en píxeles de 14,4 pt desde la
-    esquina de abajo a la izquierda de la página."""
-    x0, y0 = guiones_testigo_caja(prm["testigo"]["esquina"])
-    px = W_ABISMO / 1000
+def guiones_bandas(prm, lado=LADO_ARENA):
+    """Las bandas del testigo: (y0, y1, x0, x1, guiones en px, fase en px), en píxeles (de 14,4 pt a 1000 px)
+    desde la esquina de abajo a la izquierda de la página."""
+    x0, y0, _ = guiones_testigo_caja(prm["testigo"]["esquina"], lado)
+    px = W_ABISMO / lado
     cx, cy = round(x0 / px), round(y0 / px)
     return [(cy + 5 + 30 * b, cy + 25 + 30 * b, cx + 10, cx + 90, gu, fa)
             for b, (gu, fa) in enumerate(prm["testigo"]["bandas"])]
@@ -2167,13 +2221,13 @@ def guiones_reves(gu, fa, largo):
     return m, (-largo - fa - gu[-1]) % P
 
 
-def guiones_testigo(prm, p):
+def guiones_testigo(prm, p, lado=LADO_ARENA):
     """Los operadores del testigo, encima de todo."""
-    px = W_ABISMO / 1000
-    x0, y0 = guiones_testigo_caja(prm["testigo"]["esquina"])
-    ops = [f"q 1 1 1 rg {x0:g} {y0:g} {GUIONES_TESTIGO:g} {GUIONES_TESTIGO:g} re f",
+    px = W_ABISMO / lado
+    x0, y0, t = guiones_testigo_caja(prm["testigo"]["esquina"], lado)
+    ops = [f"q 1 1 1 rg {x0:g} {y0:g} {t:g} {t:g} re f",
            f"{prm['testigo']['color']} RG {20 * px:g} w 0 J"]
-    for f0, f1, c0, c1, gu, fa in guiones_bandas(prm):
+    for f0, f1, c0, c1, gu, fa in guiones_bandas(prm, lado):
         y = (f0 + f1) / 2 * px
         arr = " ".join(f"{v * px:g}" for v in gu)
         gu2, fa2, a, b = gu, fa, c0 * px, c1 * px
@@ -2218,7 +2272,7 @@ def gen_guiones(out, lineas=1000, periodo=2e-6, pluma=None):
             ops.append(f"[{arr}] {fase} d {-L / 2:g} {y:.4f} m {L / 2:g} {y:.4f} l S")
         ops.append("Q")
     if prm["testigo"]:
-        ops.append(guiones_testigo(prm, pluma))
+        ops.append(guiones_testigo(prm, pluma, lado_de(pluma.semilla)))
     dibujo, recursos = p.envolver(p.cn("\n".join(ops), 0.1), f"<<{p.gs_neutro()} >>", f"0 0 {W:g} {W:g}")
     contents, _ = p.contenidos([dibujo])
     p.obj(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {W:g} {W:g}] "
@@ -2325,20 +2379,23 @@ def ovillo_params(semilla):
                 color=" ".join(f"{c:.3f}" for c in col), testigos=tuple(r.sample(range(4), 2)))
 
 
-def ovillo_testigo_caja(esquina):
-    """(x0, y0) del cuadro testigo de esa esquina, en puntos."""
+def ovillo_testigo_caja(esquina, lado=LADO_ARENA):
+    """(x0, y0, lado) del cuadro testigo de esa esquina, en puntos, alineado con los píxeles a `lado` px (80 px)."""
     lejos = W_ABISMO - OVILLO_TESTIGO_MARGEN - OVILLO_TESTIGO
-    return ((OVILLO_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (OVILLO_TESTIGO_MARGEN, lejos)[esquina in (2, 3)])
+    x0, y0 = (OVILLO_TESTIGO_MARGEN, lejos)[esquina in (1, 2)], (OVILLO_TESTIGO_MARGEN, lejos)[esquina in (2, 3)]
+    if lado == LADO_ARENA:
+        return x0, y0, OVILLO_TESTIGO
+    return a_pixel(x0, lado, W_ABISMO), a_pixel(y0, lado, W_ABISMO), 80 * W_ABISMO / lado
 
 
-def ovillo_testigos(prm):
+def ovillo_testigos(prm, lado=LADO_ARENA):
     """Las tiras (n, 4, 2) de los cuadros testigo, en sentido antihorario como las agujas: primero las 80 del macizo,
     luego las 40 del rayado."""
     tiras = []
-    px = W_ABISMO / 1000
+    px = W_ABISMO / lado
     for k, esquina in enumerate(prm["testigos"]):
-        x0, y0 = ovillo_testigo_caja(esquina)
-        y1 = y0 + OVILLO_TESTIGO
+        x0, y0, t = ovillo_testigo_caja(esquina, lado)
+        y1 = y0 + t
         xa = x0 + np.arange(0, 80, 1 if k == 0 else 2) * px
         xb = xa + px
         y0s, y1s = np.full(len(xa), y0, float), np.full(len(xa), y1, float)
@@ -2357,7 +2414,7 @@ def gen_ovillo(out, agujas=333_334, pluma=None):
     p = PDF(out, pluma=pluma)
     catalog, pages, page = p.ids(3)
     prm = ovillo_params(pluma.semilla if pluma else None)
-    testigos = ovillo_testigos(prm)
+    testigos = ovillo_testigos(prm, lado_de(pluma.semilla) if pluma else LADO_ARENA)
     v = ovillo_agujas(ovillo_base(agujas, prm), prm["mult"], prm["giro"])
     fmt = "{0:.4f} {1:.4f} m {2:.4f} {3:.4f} l {4:.4f} {5:.4f} l h\n"
     paso = 20_000
@@ -2608,15 +2665,37 @@ PERGAMINO_K = 31         # hijos por nodo del árbol de páginas (equilibrado)
 PERGAMINO_W, PERGAMINO_H = 842, 1191   # página grande pero normal (A3 vertical, en puntos)
 
 
+def pergamino_cenefa_geometria(semilla):
+    """Las rosetas de la cenefa (en su Form de 1000×1000): centro y color. Rosetas de 24 curvas, radio 44,
+    cinco pétalos y dos ondas. La usan el generador y la respuesta calculada (referencia.py)."""
+    rng = np.random.default_rng(77 if semilla is None else azar_dibujo(semilla, "cenefa").randrange(2**63))
+    borde = [(float(x), y) for x in np.linspace(60, 940, 11) for y in (58.0, 942.0)]
+    borde += [(x, float(y)) for y in np.linspace(180, 820, 6) for x in (58.0, 942.0)]
+    return [(cx, cy, rng.uniform(0.25, 0.7, 3)) for cx, cy in borde]
+
+
+def pergamino_geometria(idx, semilla):
+    """Las rosetas de la página `idx` (desde 0): (cx, cy, R, color, pétalos, ondas), en puntos de la página."""
+    W, H = PERGAMINO_W, PERGAMINO_H
+    rng = np.random.default_rng(10_000 + idx if semilla is None else
+                                azar_dibujo(semilla, f"pergamino:{idx}").randrange(2**63))
+    out = []
+    for _ in range(PERGAMINO_ROS):
+        cx = float(rng.uniform(W * 0.12, W * 0.88))
+        cy = float(rng.uniform(H * 0.12, H * 0.88))
+        R = float(rng.uniform(W * 0.06, W * 0.17))
+        col = rng.uniform(0.15, 0.85, 3)
+        petals = int(rng.integers(5, 9))
+        wob = int(rng.integers(2, 5))
+        out.append((cx, cy, R, col, petals, wob))
+    return out
+
+
 def pergamino_cenefa(p):
     """Form XObject compartido por TODAS las páginas: una cenefa densa de rosetas en el borde.
     Repetirla en cada página castiga a quien no cachea los recursos (scroll a trompicones)."""
-    rng = np.random.default_rng(77 if p.pluma is None else azar_dibujo(p.pluma.semilla, "cenefa").randrange(2**63))
-    borde = [(float(x), y) for x in np.linspace(60, 940, 11) for y in (58.0, 942.0)]
-    borde += [(x, float(y)) for y in np.linspace(180, 820, 6) for x in (58.0, 942.0)]
     ops = []
-    for cx, cy in borde:
-        col = rng.uniform(0.25, 0.7, 3)
+    for cx, cy, col in pergamino_cenefa_geometria(None if p.pluma is None else p.pluma.semilla):
         path = rosette(24, cx, cy, 44.0, petals=5, wob=2, pluma=p.pluma)
         ops.append(f"{col[0]:.3f} {col[1]:.3f} {col[2]:.3f} rg {path} f")
     fr = p.alloc()
@@ -2628,17 +2707,9 @@ def pergamino_pagina(idx, pl):
     """Contenido de una página: rosetas de colores en posiciones sembradas por la página (y, con Pluma, por
     la semilla de la ronda), la cenefa compartida y el número de página."""
     W, H = PERGAMINO_W, PERGAMINO_H
-    rng = np.random.default_rng(10_000 + idx if pl is None else
-                                azar_dibujo(pl.semilla, f"pergamino:{idx}").randrange(2**63))
     ops = [f"0.970 0.960 0.930 rg 0 0 {W} {H} re f",
            f"q {W / 1000:.5f} 0 0 {H / 1000:.5f} 0 0 cm /Fr Do Q"]
-    for _ in range(PERGAMINO_ROS):
-        cx = float(rng.uniform(W * 0.12, W * 0.88))
-        cy = float(rng.uniform(H * 0.12, H * 0.88))
-        R = float(rng.uniform(W * 0.06, W * 0.17))
-        col = rng.uniform(0.15, 0.85, 3)
-        petals = int(rng.integers(5, 9))
-        wob = int(rng.integers(2, 5))
+    for cx, cy, R, col, petals, wob in pergamino_geometria(idx, None if pl is None else pl.semilla):
         path = rosette(PERGAMINO_CURVAS, cx, cy, R, petals, wob, pluma=pl)
         ops.append(f"{col[0]:.3f} {col[1]:.3f} {col[2]:.3f} rg {path} f")
     fs = max(min(W, H) * 0.035, 10)

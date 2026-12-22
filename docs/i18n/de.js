@@ -186,8 +186,11 @@
     interIntro1: 'Der Daseinsgrund dieses Projekts: riesige PDFs öffnen und <strong>flüssig darin herumgleiten</strong>. Einmal schnell zu sein reicht nicht; was man wirklich spürt, ist die Latenz beim <strong>Umblättern</strong>, beim <strong>Springen</strong> an eine andere Stelle, beim <strong>Hineinzoomen</strong> und beim Öffnen eines <strong>riesigen Dokuments</strong>. Jeder Teiltest ist eine Latenz, die in eine Note von 0 bis 100 umgerechnet wird (Budget in logarithmischer Skala); die Interaktivität ist der Durchschnitt der vier.',
     interIntro2: 'Die ersten drei laufen auf dem <strong>Pergament</strong> (ein kerngesundes PDF aus 1000 normalen, aber dichten Seiten, mit einer gemeinsamen Zierborte, die jeden bestraft, der Ressourcen nicht cacht); der vierte auf dem <strong>Abgrund</strong> (eine 381 km große Seite). Die 20 Jahre alten Engines glänzen hier nicht: durch ein riesiges Dokument zu scrollen oder zu zoomen ist einfach nicht ihr Ding.',
     leyInter1: 'Jede Zelle ist die gemessene Latenz; <span class="it-bien">grün</span> flüssig, <span class="it-medio">bernstein</span> mittelmäßig, <span class="it-mal">rot</span> träge (die Note steht im Tooltip)',
-    leyInter2: '<strong>Scrollen</strong> Median pro Seite · <strong>Sprung</strong> erste kalte Seite · <strong>Zoom</strong> Pergament bei 4000 px · <strong>Riese</strong> Abgrund bei 1000 px',
+    leyInter2: '<strong>Scrollen</strong> Median pro Seite · <strong>Sprung</strong> erste kalte Seite · <strong>Zoom</strong> Pergament bei ≈4000 px · <strong>Riese</strong> Abgrund bei ≈1000 px',
     leyInter3: `hat nicht gezeichnet, hing, ging der Speicher aus oder stürzte ab`,
+    interDibujoPagina: (p, d, u) => `Zählt 0: zeichnet etwas anderes (Seite ${p} des Pergaments weicht im Mittel um ${d} von der berechneten Antwort ab; mehr als ${u})`,
+    interDibujoTestigo: m => `Zählt 0: zeichnet etwas anderes (${m})`,
+    leyInter4: 'schnell, aber zeichnet etwas anderes: der Untertest zählt 0 (die Seiten des Pergaments werden mit ihrer berechneten Antwort verglichen, der Abgrund mit seinen Zeugen)',
   },
 
   datos: {
@@ -267,6 +270,7 @@
         + "3. `python3 medir/arena.py medir` misst (`--help`, um Reader und PDFs zu wählen) und speichert die Ergebnisse in `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` führt eine komplette Runde mit neuem Seed durch. `python3 medir/arena.py web` erzeugt die Website-Daten (in `docs/`) neu, und `python3 medir/arena.py tabla` die README-Zusammenfassung.\n\n"
         + "**Was erlaubt ist.** Jede Technik, solange die Zeichnung stimmt: Threads, SIMD, JIT (auch wenn der App Store es unter iOS verbietet: hier wird unter macOS gemessen) und GPU, sofern der Adapter die Pixel zurückgibt und die Zeit das Zurücklesen einschließt. Dass eine GPU auf einer anderen Maschine nicht Byte für Byte dasselbe liefert, spielt keine Rolle: Alle werden auf derselben gemessen, und Treue und Zeugen lassen Unterschiede beim Antialiasing ohnehin zu. Schnelle Pfade sind erlaubt, wenn sie ihre Bedingungen prüfen und sonst auf den normalen Weg zurückfallen.\n\n"
+        + "**Der Seed.** Jede Runde hat einen Seed, der erst danach veröffentlicht wird. Er ändert die Zeichnung jedes Monsters (und seine Antwort), die Farben und Parameter der Konformitätstests, die Größen der Stabilitätsfälle und die Seitenlänge, in der alles gezeichnet wird: 992 oder 1008 px, nie 1000, so nah, dass sich die Kosten nicht ändern. Nichts lässt sich vorausberechnen oder am Fingerabdruck erkennen.\n\n"
         + "**Wie jeder Reader gemessen wird.** Jeder hat einen Adapter in `medir/adaptadores/`, der seine Bibliothek direkt aufruft. Die Reader liegen in `lectores/`, außerhalb von git.\n\n"
         + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: eigene Engine in C11 (ohne MuPDF oder PDFium), die wir aus dem Quellcode bauen. Der Name spielt auf Goodharts Gesetz an: Sie ist geboren, um diesen Benchmark zu bestehen. Für jedes Monster hat sie einen schnellen Pfad, der Geometrie und Farben aus dem PDF selbst liest, die Form prüft und, wenn sie nicht passt, auf einen allgemeinen Interpreter zurückfällt. Mehrere dieser Pfade übernahmen das Modell, mit dem `referencia.py` die Antwort berechnet (die Deckung des Knäuels, den Ton der Striche, das 4×4-Sampling von Zwiebel, Hubschrauberlandeplatz und Babel), oder erkannten die PostScript-Vorlagen von Orakel, Firmament und Enigma; seit der Härtung vom 21.12.2026 (vom Seed abhängiges Bild, versteckter Seed, Zeugen und feinere Referenzen) passen sie nicht mehr, und ihr allgemeiner Interpreter zeichnet diese Monster nicht. Sie nähert Kurven, nicht eingebettete Glyphen und Subpixel-Deckung an. Sie zeichnet mit allen Kernen.\n"
         + "- **PDFium und Xpdf**: offizielle Binaries ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf hat keine Bibliothek: jeder Schritt ist ein frischer Prozess (`pdfinfo` zum Öffnen und `pdftoppm` für jede Seite), der das Dokument jedes Mal neu öffnet.\n"
@@ -423,7 +427,7 @@
       color_separation: "/Separation-Raum mit einer DeviceRGB-Alternative.",
       color_devicen: "/DeviceN-Raum (2 Komponenten) mit einer DeviceRGB-Alternative.",
       color_indexed: "/Indexed-Raum über DeviceRGB (Palette).",
-      color_lab: "/Lab-Raum (CIE), neutrales Grau L*=60.",
+      color_lab: "/Lab-Raum (CIE), neutrales Grau (a*=b*=0).",
       sombra_axial: "Type-2-Shading (axial).",
       sombra_radial: "Type-3-Shading (radial).",
       patron_sombreado: "Shading-Pattern (PatternType 2).",

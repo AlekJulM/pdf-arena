@@ -22,6 +22,35 @@ import sys
 import zlib
 
 HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+# Con semilla (aplicar_semilla), cada fichero lleva tras la cabecera un comentario al azar y los casos que van
+# por tamaño cambian un poco su tamaño (sin bajar de lo que hace falta para el ataque): ningún fichero sale
+# igual de una ronda a otra, así que no se pueden reconocer por su huella. Sin semilla, byte a byte como antes.
+_COMENTARIO = b""
+
+
+def aplicar_semilla(semilla):
+    global HEADER, _COMENTARIO
+    rnd = random.Random("hostil:%d" % semilla)
+    _COMENTARIO = b"%%%032x\n" % rnd.getrandbits(128)
+    HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n" + _COMENTARIO
+
+
+def tamanos(semilla):
+    """Los tamaños de los casos que van por tamaño, con la semilla: del 100 al 115 % de los de siempre en los que
+    necesitan llegar a un tope (la pila de q, los recortes, el CMap) y ±8 % en los demás."""
+    rnd = random.Random("hostil-tamanos:%d" % semilla)
+    mas = lambda v: int(v * rnd.uniform(1.0, 1.15))
+    cerca = lambda v: int(v * rnd.uniform(0.92, 1.08))
+    return {
+        "arbol_hondo": {"prof": mas(50000)},
+        "clip_hondo": {"n": mas(200000)},
+        "nombre_largo": {"n": cerca(600)},
+        "cmap_enorme": {"n": mas(4000000)},
+        "funcion_enorme": {"n": cerca(50000)},
+        "guion_q": {"n_guion": mas(100000), "n_q": mas(40000)},
+        "type3_anidado": {"niveles": rnd.randrange(12, 17)},
+        "contenidos_miles": {"n": mas(300000)},
+    }
 
 # --------------------------------------------------------------------------------------------- utilidades
 
@@ -75,7 +104,7 @@ def construir_xrefstream(reg, en_stream, root=1):
     """Un PDF VÁLIDO con cross-reference stream y object stream (objetos comprimidos). Para el fuzzing: así se
     machaca también el parseo de xref stream y object streams, como en el monstruo del infinito. `reg` y
     `en_stream` son {num: cuerpo}; el ObjStm y el XRef toman los dos números siguientes."""
-    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n" + _COMENTARIO)
     offs, dentro = {}, {}
     for num in sorted(reg):
         offs[num] = len(out)
@@ -344,7 +373,7 @@ def indice_signo():
     datos = b"\x00" * 12          # 4 entradas de 3 bytes; la primera ya escribe en x32[256]
     cuerpo = (b"<< /Type /XRef /Size 3 /W [1 1 1] /Index [%d %d] /Root 2 0 R /Length %d >>\n"
               b"stream\n%s\nendstream" % (first, cnt, len(datos), datos))
-    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n" + _COMENTARIO)
     off = len(out)
     out += b"1 0 obj\n" + cuerpo + b"\nendobj\n"
     out += b"startxref\n%d\n%%%%EOF\n" % off
@@ -584,22 +613,29 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("casos", nargs="+", help="'todos', 'fuzz' o nombres de casos: " + ", ".join(CASOS))
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out", "hostil"))
-    ap.add_argument("--semilla", type=int, default=20261220, help="semilla del fuzzing")
+    ap.add_argument("--semilla", type=int, help="semilla de la ronda: cambia los casos y el fuzzing (sin ella, "
+                    "los casos de siempre y el fuzzing con la semilla 20261220)")
     ap.add_argument("--n", type=int, default=150, help="número de ficheros de fuzzing")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
+    params = {}
+    if args.semilla is not None:
+        aplicar_semilla(args.semilla)
+        params = tamanos(args.semilla)
+    with open(os.path.join(args.out, "semilla.json"), "w") as f:
+        f.write('{"semilla": %s}\n' % ("null" if args.semilla is None else args.semilla))
 
     pedidos = list(CASOS) if args.casos == ["todos"] else [c for c in args.casos if c != "fuzz"]
     for nombre in pedidos:
         if nombre not in CASOS:
             raise SystemExit("caso desconocido: %s" % nombre)
         _, desc, fn = CASOS[nombre]
-        data = fn()
+        data = fn(**params.get(nombre, {}))
         with open(os.path.join(args.out, nombre + ".pdf"), "wb") as f:
             f.write(data)
         print("%-20s %8d B  %s" % (nombre, len(data), desc))
     if "fuzz" in args.casos or args.casos == ["todos"]:
-        fuzz(args.semilla, args.n, args.out)
+        fuzz(20261220 if args.semilla is None else args.semilla, args.n, args.out)
 
 
 if __name__ == "__main__":

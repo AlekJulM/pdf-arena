@@ -169,7 +169,7 @@ window.ARENA_CONFORMIDAD = {
   {
    "id": "color_lab",
    "categoria": "color",
-   "desc": "Espacio /Lab (CIE), gris neutro L*=60.",
+   "desc": "Espacio /Lab (CIE), gris neutro (a*=b*=0).",
    "objetivo": [
     145,
     145,

@@ -186,8 +186,11 @@
     interIntro1: 'La raison d\'être du projet : ouvrir des PDF géants et <strong>s\'y déplacer avec fluidité</strong>. Être rapide une fois ne suffit pas ; ce qu\'on ressent vraiment, c\'est la latence quand on <strong>tourne les pages</strong>, qu\'on <strong>saute</strong> ailleurs, qu\'on <strong>zoome</strong> et qu\'on ouvre un <strong>document géant</strong>. Chaque sous-test est une latence convertie en une note de 0 à 100 (budget en échelle logarithmique) ; l\'Interactivité est la moyenne des quatre.',
     interIntro2: 'Les trois premiers tournent sur le <strong>parchemin</strong> (un PDF parfaitement sain de 1000 pages normales mais denses, avec une bordure partagée qui punit quiconque ne met pas les ressources en cache) ; le quatrième, sur l\'<strong>abîme</strong> (une page de 381 km). Les moteurs vieux de 20 ans ne brillent pas ici : défiler ou zoomer dans un document géant, ce n\'est vraiment pas leur truc.',
     leyInter1: 'Chaque cellule est la latence mesurée ; <span class="it-bien">vert</span> fluide, <span class="it-medio">ambre</span> moyen, <span class="it-mal">rouge</span> poussif (la note est dans l\'infobulle)',
-    leyInter2: '<strong>défilement</strong> médiane par page · <strong>saut</strong> première page à froid · <strong>zoom</strong> parchemin à 4000 px · <strong>géant</strong> abîme à 1000 px',
+    leyInter2: '<strong>défilement</strong> médiane par page · <strong>saut</strong> première page à froid · <strong>zoom</strong> parchemin à ≈4000 px · <strong>géant</strong> abîme à ≈1000 px',
     leyInter3: `n'a pas dessiné, s'est figé, a manqué de mémoire ou a planté`,
+    interDibujoPagina: (p, d, u) => `Vaut 0 : dessine autre chose (la page ${p} du parchemin s’écarte de ${d} en moyenne de la réponse calculée ; plus de ${u})`,
+    interDibujoTestigo: m => `Vaut 0 : dessine autre chose (${m})`,
+    leyInter4: 'rapide, mais dessine autre chose : le sous-test vaut 0 (les pages du parchemin sont comparées à leur réponse calculée et l’abîme passe par ses témoins)',
   },
 
   datos: {
@@ -267,6 +270,7 @@
         + "3. `python3 medir/arena.py medir` mesure (`--help` pour choisir lecteurs et PDF) et enregistre les résultats dans `medir/resultados.jsonl`.\n\n"
         + "`python3 medir/arena.py ronda` lance une manche complète avec une nouvelle graine. `python3 medir/arena.py web` régénère les données du site (dans `docs/`) et `python3 medir/arena.py tabla`, le résumé du README.\n\n"
         + "**Ce qui est permis.** Toute technique, du moment que le dessin est juste : threads, SIMD, JIT (même si l'App Store l'interdit sur iOS : ici on mesure sur macOS) et GPU, à condition que l'adaptateur rende les pixels et que le temps inclue leur relecture. Que le GPU ne donne pas le même résultat octet par octet sur une autre machine n'a pas d'importance : tout le monde est mesuré sur la même, et la Fidélité et les témoins tolèrent déjà les différences d'anticrénelage. Les raccourcis sont permis s'ils vérifient leurs conditions et reviennent au chemin normal quand elles ne sont pas remplies.\n\n"
+        + "**La graine.** Chaque manche a une graine qui n'est publiée qu'après coup. Elle change le dessin de chaque monstre (et sa réponse), les couleurs et les paramètres des tests de conformité, la taille des cas de stabilité et le côté auquel tout est dessiné : 992 ou 1008 px, jamais 1000, assez proche pour que le coût ne change pas. Rien ne peut être précalculé ni reconnu à son empreinte.\n\n"
         + "**Comment chaque lecteur est mesuré.** Chacun a un adaptateur dans `medir/adaptadores/` qui appelle directement sa bibliothèque. Les lecteurs vivent dans `lectores/`, hors de git.\n\n"
         + "- **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)** : moteur maison en C11 (sans MuPDF ni PDFium), que nous compilons depuis son code. Son nom renvoie à la loi de Goodhart : il est né pour réussir ce benchmark. Il a un chemin rapide par monstre qui lit la géométrie et les couleurs dans le PDF lui-même, vérifie sa forme et, si elle ne colle pas, retombe sur un interpréteur général. Plusieurs de ces chemins recopiaient le modèle avec lequel `referencia.py` calcule la réponse (la couverture de l'écheveau, le ton des tirets, l'échantillonnage 4×4 de l'oignon, de l'héliport et de babel) ou reconnaissaient les gabarits PostScript de l'oracle, du firmament et de l'Enigma ; depuis le durcissement du 21-12-2026 (image qui dépend de la graine, graine cachée, témoins et références plus fines), ils ne collent plus, et son interpréteur général ne dessine pas ces monstres. Il approxime les courbes, les glyphes non incorporés et la couverture sous-pixel. Il dessine avec tous les cœurs.\n"
         + "- **PDFium et Xpdf** : binaires officiels ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf n'a pas de bibliothèque : chaque étape est un processus neuf (`pdfinfo` pour ouvrir et `pdftoppm` pour chaque page), qui rouvre le document de A à Z.\n"
@@ -423,7 +427,7 @@
       color_separation: "Espace /Separation avec un alternant DeviceRGB.",
       color_devicen: "Espace /DeviceN (2 composantes) avec un alternant DeviceRGB.",
       color_indexed: "Espace /Indexed sur DeviceRGB (palette).",
-      color_lab: "Espace /Lab (CIE), gris neutre L*=60.",
+      color_lab: "Espace /Lab (CIE), gris neutre (a*=b*=0).",
       sombra_axial: "Shading type 2 (axial).",
       sombra_radial: "Shading type 3 (radial).",
       patron_sombreado: "Motif de shading (PatternType 2).",

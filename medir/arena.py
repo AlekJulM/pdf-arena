@@ -9,7 +9,7 @@
     python3 medir/arena.py hoja                     # hoja de miniaturas en medir/hoja.png, para revisarlas a ojo
 
 Cada prueba es una sesión: un proceso nuevo del lector abre el PDF y dibuja una página con el lado mayor
-a 1000 px. El adaptador del lector (medir/adaptadores/) informa del tiempo de cada paso; el orquestador mide
+al lado de la ronda (generar.lado_ronda: 992 o 1008 px; 1000 en las rondas de antes del 22-12-2026). El adaptador del lector (medir/adaptadores/) informa del tiempo de cada paso; el orquestador mide
 la CPU y la memoria máxima del proceso con wait4 y lo corta si pasa del límite, conservando los pasos que
 llegaron a terminar.
 
@@ -460,7 +460,11 @@ def semilla_de(pdf):
     """La semilla con la que generar.py escribió el PDF, o None. Desde el 21-12-2026 el PDF no la lleva: lleva un
     identificador de ronda (`%ronda`, un HMAC con una clave que no sale de esta máquina) que se traduce con
     out/rondas.json. Los de antes llevaban `%semilla N`."""
-    ruta = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
+    return semilla_de_ruta(os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf'))
+
+
+def semilla_de_ruta(ruta):
+    """Como semilla_de, con la ruta del PDF."""
     if not os.path.exists(ruta):
         raise SystemExit(f'falta {os.path.relpath(ruta, RAIZ)}: python3 generar.py todos')
     with open(ruta, 'rb') as f:
@@ -580,10 +584,12 @@ def sesion(lector, pdf, nombre, paginas, limite):
 
 
 def medir(args):
+    global LADO
     os.makedirs(IMAGENES, exist_ok=True)
     semillas = {semilla_de(pdf) for pdf in args.pdfs}
     if None in semillas or len(semillas) > 1:
         raise SystemExit('los PDFs tienen que salir todos de la misma semilla: python3 generar.py todos')
+    LADO = _generar().lado_ronda(next(iter(semillas)))  # 992 o 1008 (1000 en las rondas de antes)
     for lector in args.lectores:
         for pdf, nombre, paginas in SESIONES:
             if pdf not in args.pdfs or (args.sesiones and nombre not in args.sesiones):
@@ -689,6 +695,8 @@ TEXTO_LECTORES = """\
 `python3 medir/arena.py ronda` hace una ronda completa con una semilla nueva. `python3 medir/arena.py web` regenera los datos de la web (en `docs/`) y `python3 medir/arena.py tabla`, el resumen del README.
 
 **Qué se permite.** Cualquier técnica, mientras el dibujo salga bien: hilos, SIMD, JIT (aunque la App Store no lo deje en iOS: aquí se mide en macOS) y GPU, siempre que el adaptador devuelva los píxeles y el tiempo incluya leerlos de vuelta. Que la GPU no dé el mismo resultado byte a byte en otra máquina no importa: todos se miden en la misma, y la Fidelidad y los testigos ya admiten las diferencias de suavizado. Las rutas rápidas valen si comprueban sus condiciones y, si no se cumplen, vuelven al camino normal.
+
+**La semilla.** Cada ronda tiene una semilla que no se publica hasta después. Cambia el dibujo de cada monstruo (y su respuesta), los colores y los parámetros de las pruebas de conformidad, los tamaños de los casos de estabilidad y el lado al que se dibuja todo: 992 o 1008 px, nunca 1000, tan cerca que el coste no cambia. Nada se puede precalcular ni reconocer por su huella.
 
 **Cómo se mide cada lector.** Cada uno tiene un adaptador en `medir/adaptadores/` que usa su librería directamente. Los lectores se buscan en `lectores/`, fuera de git.
 
@@ -833,16 +841,19 @@ def testigo_babel(img, semilla=None):
     g = _generar()
     N = img.shape[0]
     a = img.astype(float)
-    px = lambda x, y, w, h: ((x + 300) / 600 * N, (300 - y - h) / 600 * N, (x + w + 300) / 600 * N, (300 - y) / 600 * N)
-    fuera = [px(*g.BABEL_AGUJERO)] + [px(x, y, w, h) for x, y, w, h, _ in g.BABEL_PIEZAS]
+    M = g.babel_medio(N)  # media página: 300 pt a 1000 px, 0,3·N pt a otro lado
+    px = lambda x, y, w, h: ((x + M) / (2 * M) * N, (M - y - h) / (2 * M) * N, (x + w + M) / (2 * M) * N,
+                             (M - y) / (2 * M) * N)
+    cuadro, agujero, piezas = g.BABEL_CUADRO, g.BABEL_AGUJERO, g.BABEL_PIEZAS
+    fuera = [px(*agujero)] + [px(x, y, w, h) for x, y, w, h, _ in piezas]
     e = max(2, round(N * 0.008))
-    if _zona_lisa(a, px(*g.BABEL_CUADRO), fuera, e):
+    if _zona_lisa(a, px(*cuadro), fuera, e):
         return 'El patrón no sale: la zona que llena es de un solo color y solo se ven las piezas lisas de encima'
     # El agujero (sin la pieza que lleva dentro) se queda del color del papel: la regla par-impar lo deja fuera.
-    x0, y0, x1, y1 = [round(v) for v in px(*g.BABEL_AGUJERO)]
+    x0, y0, x1, y1 = [round(v) for v in px(*agujero)]
     m = np.zeros(a.shape[:2], bool)
     m[y0 + e:y1 - e, x0 + e:x1 - e] = True
-    for x, y, w, h, _ in g.BABEL_PIEZAS:
+    for x, y, w, h, _ in piezas:
         q0, r0, q1, r1 = [round(v) for v in px(x, y, w, h)]
         m[max(0, r0 - e):r1 + e, max(0, q0 - e):q1 + e] = False
     if m.any() and float(np.abs(a[m] - 255).mean()) > 16:
@@ -977,14 +988,16 @@ def testigo_ovillo(img, semilla=None):
     g = _generar()
     prm = g.ovillo_params(semilla)
     N = img.shape[0]
+    if N != g.lado_ronda(semilla):  # las tiras están alineadas con los píxeles del lado de la ronda
+        return None
     c = _rgb(prm['color'])
     px = g.W_ABISMO / N
     e = max(2, round(N * 0.004))
     cob = []
     for esquina in prm['testigos']:
-        x0, y0 = g.ovillo_testigo_caja(esquina)
-        z = img[N - round((y0 + g.OVILLO_TESTIGO) / px) + e:N - round(y0 / px) - e,
-                round(x0 / px) + e:round((x0 + g.OVILLO_TESTIGO) / px) - e].astype(float).reshape(-1, 3).mean(0)
+        x0, y0, t = g.ovillo_testigo_caja(esquina, N)
+        z = img[N - round((y0 + t) / px) + e:N - round(y0 / px) - e,
+                round(x0 / px) + e:round((x0 + t) / px) - e].astype(float).reshape(-1, 3).mean(0)
         cob.append(float(((255 - z) / np.maximum(255 - c, 1)).mean()))
     if cob[0] < 0.9:
         return (f'Un cuadro relleno por entero con tiras de un píxel que se tocan no sale macizo (cobertura '
@@ -1004,11 +1017,11 @@ def testigo_guiones(img, semilla=None):
     g = _generar()
     prm = g.guiones_params(semilla)
     N = img.shape[0]
-    if N != 1000:
+    if N != g.lado_ronda(semilla):  # los guiones están alineados con los píxeles del lado de la ronda
         return None
     col = _rgb(prm['testigo']['color'])
     peor = 1.0
-    for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm):
+    for f0, f1, c0, c1, gu, fa in g.guiones_bandas(prm, N):
         filas = img[N - f1 + 3:N - f0 - 3, c0:c1].astype(float).mean(0)
         dt, dp = np.abs(filas - col).mean(1), np.abs(filas - 255).mean(1)
         esp = np.array([g.guiones_tinta_en(gu, fa, c + 0.5) for c in range(c1 - c0)])
@@ -1284,13 +1297,22 @@ def diferencia(img, pdf, n, semilla):
         return None
     if ref not in _REFS:
         _REFS[ref] = leer_ppm(ref).astype(np.int16)
-    a, b = leer_ppm(img).astype(np.int16), _REFS[ref]
-    # En las páginas que no son cuadradas, el lado menor sale redondeado de una forma u otra según el lector (MuPDF,
-    # hacia arriba; comun.h, al más cercano): con un píxel de diferencia, se compara la parte común.
+    a, b = encajar_como(leer_ppm(img).astype(np.int16), _REFS[ref])
+    return round(float(np.abs(a - b).mean()), 3) if a.shape == b.shape else None
+
+
+def encajar_como(a, b):
+    """El dibujo `a` y la referencia `b` con las mismas medidas, si se puede. En las páginas que no son cuadradas, el
+    lado menor sale redondeado de una forma u otra según el lector (MuPDF, hacia arriba; comun.h, al más cercano): con
+    un píxel de diferencia, se compara la parte común. Y el adaptador de Ghostscript encaja toda página en un lienzo
+    cuadrado, centrada: si `a` es cuadrado y `b` no, se recorta el centro de `a`."""
+    if a.shape[0] == a.shape[1] and b.shape[0] != b.shape[1] and max(b.shape[:2]) == a.shape[0]:
+        y0, x0 = (a.shape[0] - b.shape[0]) // 2, (a.shape[1] - b.shape[1]) // 2
+        a = a[y0:y0 + b.shape[0], x0:x0 + b.shape[1]]
     if a.shape != b.shape and all(abs(x - y) <= 1 for x, y in zip(a.shape, b.shape)):
         h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
         a, b = a[:h, :w], b[:h, :w]
-    return round(float(np.abs(a - b).mean()), 3) if a.shape == b.shape else None
+    return a, b
 
 
 def web(_args):
@@ -1475,10 +1497,21 @@ def hoja(_args):
 
 
 def ronda(args):
-    """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas, web y README."""
+    """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas, web y README.
+    Con la misma semilla, los corpus de conformidad y de estabilidad (otros colores, otros tamaños: nadie puede
+    reconocerlos por su huella) y sus arneses, y la interactividad (el pergamino y el abismo de la ronda)."""
     subprocess.run([sys.executable, os.path.join(RAIZ, 'generar.py'), 'todos'], check=True)
-    medir(argparse.Namespace(lectores=[l for l in LECTORES if l not in SIN_MEDIR], pdfs=PDFS, sesiones=None, limite=args.limite))
+    semilla = semilla_de('babel')
+    lectores = [l for l in LECTORES if l not in SIN_MEDIR]
+    medir(argparse.Namespace(lectores=lectores, pdfs=PDFS, sesiones=None, limite=args.limite))
     subprocess.run([sys.executable, os.path.join(MEDIR, 'referencia.py')], check=True)
+    for gen, arnes in (('conforme.py', 'conformidad.py'), ('hostil.py', 'estabilidad.py')):
+        subprocess.run([sys.executable, os.path.join(RAIZ, gen), 'todos', '--semilla', str(semilla)], check=True)
+        subprocess.run([sys.executable, os.path.join(MEDIR, arnes), 'medir', '--lectores', *lectores], check=True)
+        subprocess.run([sys.executable, os.path.join(MEDIR, arnes), 'web'], check=True)
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'medir', '--lectores', *lectores],
+                   check=True)
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'web'], check=True)
     hoja(args)
     web(args)
     tabla_cmd(args)
