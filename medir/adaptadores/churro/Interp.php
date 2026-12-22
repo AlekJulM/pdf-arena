@@ -1037,13 +1037,16 @@ final class Interp {
             // un grupo no aislado ni knockout, opaco y normal, es lo mismo que pintar su contenido directamente
             if ($aislado || $ko || $st->ca < 1.0 || $st->bm !== 'Normal' || $st->sm !== null || $this->L->ko || $this->L->H !== null) {
                 $fondo = !$aislado && ($ko || isset($this->conFondo[$f->off]));
+                $capa = $aislado && !$ko ? $this->deTextura($f, $c, $bb, $rc) : null;
+                // la caja del grupo recorta su contenido, así que al componer solo falta el recorte de fuera
+                if ($capa !== null) { $this->componer($this->L, $capa, $st->ca, $st->bm, $rc, $st->sm); return; }
                 $capa = $this->formaACapa($f, $st->ctm, $rc, $fondo, $ko, $this->L->ko || $this->L->H !== null);
                 if ($capa !== null && !$aislado && !$fondo && $capa->fusion) {
                     // dentro hay modos de fusión: el fondo cuenta, y hay que repetirlo con él
                     $this->conFondo[$f->off] = true;
                     $capa = $this->formaACapa($f, $st->ctm, $rc, true, $ko, $this->L->ko || $this->L->H !== null);
                 }
-                if ($capa !== null) $this->componer($this->L, $capa, $st->ca, $st->bm, $rc, $st->sm);
+                if ($capa !== null) $this->componer($this->L, $capa, $st->ca, $st->bm, $st->clip, $st->sm);
                 return;
             }
         }
@@ -1124,15 +1127,101 @@ final class Interp {
             $capa->f0 = clone $capa;
             $capa->f0->S = $capa->f0->H = null;
         }
-        $n = new Estado();
-        $n->ctm = $c;
-        $n->clip = $rc2->con($x0, $y0, $x1, $y1);
-        $st = $this->st;
-        $n->fill = $st->fill; $n->stroke = $st->stroke; $n->fcs = $st->fcs; $n->scs = $st->scs;
-        $this->L = $capa;
-        try { $this->dentro($f, $n, $c); } finally { $this->L = $L0; }
+        $this->enCapa($f, $c, $rc2->con($x0, $y0, $x1, $y1), $capa);
         if ($capa->fusion) $L0->fusion = $L0->fusion || !$fondo;
         return $capa;
+    }
+
+    /** Ejecuta un grupo sobre su capa: hereda el estado gráfico, salvo alfa, fusión y soft mask. */
+    private function enCapa(Stm $f, array $c, Recorte $rc, Capa $capa): void {
+        $L0 = $this->L;
+        $n = clone $this->st;
+        $n->ctm = $c; $n->clip = $rc;
+        $n->ca = $n->CA = 1.0; $n->bm = 'Normal'; $n->sm = null;
+        $this->L = $capa;
+        try { $this->dentro($f, $n, $c); } finally { $this->L = $L0; }
+    }
+
+    private const TEX_MAX = 128.0;                          // lado, en píxeles, por encima del cual un grupo se dibuja siempre de verdad
+    private static array $usos = [], $texturas = [];
+    private int $ss = 4;                                    // muestras por píxel y lado; dentro de otra textura ya van de sobra
+
+    /**
+     * Un grupo aislado no depende de lo que tiene debajo: si se repite, y en pequeño, basta componerlo una vez con más
+     * resolución de la que se va a ver (su forma, el tamaño y el estado que hereda son la clave) y muestrearlo con la
+     * matriz de cada copia. La primera vez, o si es grande o no cumple las condiciones, null: se dibuja de verdad.
+     */
+    private function deTextura(Stm $f, array $c, array $bb, Recorte $rc): ?Capa {
+        $L = $this->L; $st = $this->st;
+        $bw = $bb[2] - $bb[0]; $bh = $bb[3] - $bb[1];
+        $a = hypot($c[0], $c[1]) * $bw; $b = hypot($c[2], $c[3]) * $bh;
+        if (max($a, $b) > self::TEX_MAX || min($a, $b) < 4.0 || $f->mem !== null || $L->ko || $L->S !== null || $L->H !== null
+            || $this->oculto || $this->sinColor || is_object($st->fill) || is_object($st->stroke)) return null;
+        $det = abs($c[0] * $c[3] - $c[1] * $c[2]);
+        if ($det * $bw * $bh < 0.5 * $a * $b) return null;     // muy sesgado
+        if ((self::$usos[$f->off] = (self::$usos[$f->off] ?? 0) + 1) < 2) return null;
+        for ($tw = 64; $tw < $a * $this->ss; $tw *= 2);
+        for ($th = 64; $th < $b * $this->ss; $th *= 2);
+        $k = serialize([$f->off, $tw, $th, $st->fill, $st->stroke, $st->lw, $st->cap, $st->join, $st->miter, $st->dash, $st->fs, $st->tz, $st->leading, $st->tc, $st->tw, $st->sube, $st->tr])
+            . '|' . ($st->fuente === null ? '' : spl_object_id($st->fuente)) . '|' . spl_object_id($st->fcs) . '|' . spl_object_id($st->scs);
+        if (!isset(self::$texturas[$k])) {
+            if (count(self::$texturas) >= 64) unset(self::$texturas[array_key_first(self::$texturas)]);
+            $t = new Capa(0, 0, $tw, $th);
+            $ss = $this->ss; $this->ss = 1;
+            try { $this->enCapa($f, [$tw / $bw, 0.0, 0.0, $th / $bh, -$bb[0] * $tw / $bw, -$bb[1] * $th / $bh], new Recorte(0, 0, $tw, $th), $t); }
+            finally { $this->ss = $ss; }
+            // los objetos de color de la clave se guardan para que no se reutilicen sus números
+            self::$texturas[$k] = [[$t], $st->fuente, $st->fcs, $st->scs];
+        }
+        // el nivel de la pirámide con uno o dos texeles por píxel
+        $n = 0;
+        while (min(($tw >> $n) / $a, ($th >> $n) / $b) >= 2.0 && min($tw, $th) >> $n > 1) $n++;
+        $pir = &self::$texturas[$k][0];
+        while (count($pir) <= $n) $pir[] = self::mitad($pir[count($pir) - 1]);
+        $t = $pir[$n];
+        if ($t->fusion) $L->fusion = true;
+        $x0 = max($rc->x0, $L->x0); $y0 = max($rc->y0, $L->y0);
+        $w = min($rc->x1, $L->x0 + $L->w) - $x0; $h = min($rc->y1, $L->y0 + $L->h) - $y0;
+        $o = new Capa($x0, $y0, max(0, $w), max(0, $h));
+        $o->fusion = $t->fusion;
+        $inv = self::inv($c);
+        if ($inv === null) return null;
+        $W = $t->w; $H = $t->h; $W1 = $W - 1; $H1 = $H - 1;
+        $kx = $W / $bw; $ky = $H / $bh;
+        $ux = $inv[0] * $kx; $vx = $inv[1] * $ky; $uy = $inv[2] * $kx; $vy = $inv[3] * $ky;
+        $R = $t->R; $G = $t->G; $B = $t->B; $A = $t->A;
+        $oR = &$o->R; $oG = &$o->G; $oB = &$o->B; $oA = &$o->A;
+        for ($y = 0, $i = 0; $y < $h; $y++) {
+            $px = $x0 + 0.5; $py = $y0 + $y + 0.5;
+            $u = $px * $ux + $py * $uy + ($inv[4] - $bb[0]) * $kx - 0.5; $v = $px * $vx + $py * $vy + ($inv[5] - $bb[1]) * $ky - 0.5;
+            for ($x = 0; $x < $w; $x++, $i++, $u += $ux, $v += $vx) {
+                if ($u < -2.0 || $v < -2.0 || $u > $W + 1.0 || $v > $H + 1.0) continue;
+                $s = $u < 0.0 ? 0.0 : ($u > $W1 ? (float)$W1 : $u); $q = $v < 0.0 ? 0.0 : ($v > $H1 ? (float)$H1 : $v);
+                $p = (int)$s; $j = (int)$q; $s -= $p; $q -= $j;
+                $j00 = $j * $W + $p; $j10 = $p < $W1 ? $j00 + 1 : $j00; $d = $j < $H1 ? $W : 0;
+                $j01 = $j00 + $d; $j11 = $j10 + $d;
+                $w11 = $s * $q; $w10 = $s - $w11; $w01 = $q - $w11; $w00 = 1.0 - $s - $w01;
+                $oA[$i] = $A[$j00] * $w00 + $A[$j10] * $w10 + $A[$j01] * $w01 + $A[$j11] * $w11;
+                $oR[$i] = $R[$j00] * $w00 + $R[$j10] * $w10 + $R[$j01] * $w01 + $R[$j11] * $w11;
+                $oG[$i] = $G[$j00] * $w00 + $G[$j10] * $w10 + $G[$j01] * $w01 + $G[$j11] * $w11;
+                $oB[$i] = $B[$j00] * $w00 + $B[$j10] * $w10 + $B[$j01] * $w01 + $B[$j11] * $w11;
+            }
+        }
+        return $o;
+    }
+
+    /** La capa a la mitad de resolución (los lados son potencias de dos). */
+    private static function mitad(Capa $t): Capa {
+        $w = max(1, $t->w >> 1); $h = max(1, $t->h >> 1); $W = $t->w;
+        $dx = $t->w > 1 ? 1 : 0; $dy = $t->h > 1 ? $W : 0;
+        $o = new Capa(0, 0, $w, $h);
+        $o->fusion = $t->fusion;
+        foreach (['R', 'G', 'B', 'A'] as $c) {
+            $a = $t->$c; $b = [];
+            for ($y = 0; $y < $h; $y++) for ($x = 0, $j = $y * 2 * $dy; $x < $w; $x++, $j += 1 + $dx) $b[] = ($a[$j] + $a[$j + $dx] + $a[$j + $dy] + $a[$j + $dx + $dy]) * 0.25;
+            $o->$c = $b;
+        }
+        return $o;
     }
 
     /** Compone la capa $g sobre $dst con alfa, modo de fusión, recorte y soft mask. */

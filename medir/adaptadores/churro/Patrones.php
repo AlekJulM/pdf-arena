@@ -5,7 +5,7 @@
 declare(strict_types=1);
 
 final class PintorPatron {
-    public const SOBRE = 4.0;
+    public const SOBRE = 4.0, MINIMO = 64;
     public function __construct(
         public int $num, public Stm $stm, public array $matriz, public array $bbox,
         public float $xstep, public float $ystep, public int $tipoPintura, public ?array $recursos,
@@ -19,7 +19,7 @@ final class PintorPatron {
         if ($inv === null) return;
         $sx = hypot($M[0] * $this->xstep, $M[1] * $this->xstep);
         $sy = hypot($M[2] * $this->ystep, $M[3] * $this->ystep);
-        if (max($sx, $sy) > 1024.0 && $in->patronDirecto($this, $e, $eo, $M, $alpha)) return;
+        if (max($sx, $sy) > 256.0 && $in->patronDirecto($this, $e, $eo, $M, $alpha)) return;
         $p = $this->muestreador($in);
         if ($p !== null) Raster::rellenar($in->L, $e, $eo, $p, $alpha, $st->bm, $st->clip, $st->sm);
     }
@@ -31,19 +31,26 @@ final class PintorPatron {
         if ($inv === null) return null;
         $sx = hypot($M[0] * $this->xstep, $M[1] * $this->xstep);
         $sy = hypot($M[2] * $this->ystep, $M[3] * $this->ystep);
-        $tw = (int)max(1, min($sx > 768 ? 2048 : 768, ceil($sx * self::SOBRE)));
-        $th = (int)max(1, min($sy > 768 ? 2048 : 768, ceil($sy * self::SOBRE)));
-        if ($sx < 1.0) $tw = 1;
-        if ($sy < 1.0) $th = 1;
-        $tex = $in->patrones->textura($this, $tw, $th);
+        $tw = $sx < 1.0 ? 1 : (int)min($sx > 768 ? 2048 : 1024, ceil($sx * self::SOBRE));
+        $th = $sy < 1.0 ? 1 : (int)min($sy > 768 ? 2048 : 1024, ceil($sy * self::SOBRE));
+        // una celda diminuta se dibuja mayor y se promedia: componer coberturas en un solo píxel no da el color medio
+        $tex = $in->patrones->reducida($this, $tw, $th, (int)max(1, ceil(self::MINIMO / $tw)), (int)max(1, ceil(self::MINIMO / $th)));
         return new PintorTextura($tex, $inv, $this->bbox[0], $this->bbox[1], $this->xstep, $this->ystep);
     }
 }
 
 final class PintorTextura {
     private int $w; private int $h;
+    private int $n;                 // muestras por lado en cada píxel: las que hagan falta para no saltarse texeles
+    private array $du = [], $dv = [];
     public function __construct(private Capa $t, private array $inv, private float $bx, private float $by, private float $xs, private float $ys) {
         $this->w = $t->w; $this->h = $t->h;
+        $f = max(hypot($inv[0], $inv[2]) * $t->w / $xs, hypot($inv[1], $inv[3]) * $t->h / $ys);     // texeles por píxel
+        $n = $this->n = $f < 1.5 ? 1 : (int)min(8, ceil($f - 0.01));
+        for ($j = 0; $j < $n; $j++) for ($i = 0; $i < $n; $i++) {
+            $x = ($i + 0.5) / $n - 0.5; $y = ($j + 0.5) / $n - 0.5;
+            $this->du[] = ($inv[0] * $x + $inv[2] * $y) / $xs; $this->dv[] = ($inv[1] * $x + $inv[3] * $y) / $ys;
+        }
     }
     public function at(int $x, int $y): array {
         $i = $this->inv;
@@ -56,6 +63,16 @@ final class PintorTextura {
         if ($w === 1 && $h === 1) {
             $a = $t->A[0];
             return $a > 0 ? [$t->R[0] / $a, $t->G[0] / $a, $t->B[0] / $a, $a] : [0.0, 0.0, 0.0, 0.0];
+        }
+        if ($this->n > 1) {
+            $r = $g = $b = $A = 0.0;
+            foreach ($this->du as $k => $d) {
+                $s = $u + $d; $q = $v + $this->dv[$k];
+                $s -= floor($s); $q -= floor($q);
+                $j = min($h - 1, (int)($q * $h)) * $w + min($w - 1, (int)($s * $w));
+                $r += $t->R[$j]; $g += $t->G[$j]; $b += $t->B[$j]; $A += $t->A[$j];
+            }
+            return $A > 0.0 ? [$r / $A, $g / $A, $b / $A, $A / ($this->n * $this->n)] : [0.0, 0.0, 0.0, 0.0];
         }
         $fx = $u * $w - 0.5; $fy = $v * $h - 0.5;
         $x0 = (int)floor($fx); $y0 = (int)floor($fy);
@@ -74,7 +91,7 @@ final class PintorTextura {
 }
 
 final class Patrones {
-    private array $memo = [];
+    private array $memo = [], $memoR = [];
     private int $nivel = 0;
     public function __construct(private Interp $in) {}
 
@@ -102,6 +119,25 @@ final class Patrones {
         $bb = [min($bb[0], $bb[2]), min($bb[1], $bb[3]), max($bb[0], $bb[2]), max($bb[1], $bb[3])];
         $tipo = (int)$pdf->res($s->d['PaintType'] ?? 1);
         return new PintorPatron($num, $s, $m, $bb, $xs, $ys, $tipo, is_array($r) ? $r : null, $tipo === 2 ? $color ?? [0.0, 0.0, 0.0] : null);
+    }
+
+    /** Textura de tw x th que promedia cajas de kx x ky de otra mayor. */
+    public function reducida(PintorPatron $p, int $tw, int $th, int $kx, int $ky): Capa {
+        if ($kx === 1 && $ky === 1) return $this->textura($p, $tw, $th);
+        $k = "$p->num:$tw:$th" . ($p->color !== null ? ':' . implode(',', $p->color) : '');
+        if (isset($this->memoR[$k])) return $this->memoR[$k];
+        $t = $this->textura($p, $tw * $kx, $th * $ky);
+        $o = new Capa(0, 0, $tw, $th);
+        $q = 1.0 / ($kx * $ky); $W = $t->w;
+        foreach (['R', 'G', 'B', 'A'] as $c) {
+            $a = $t->$c; $b = $o->$c;
+            for ($y = 0, $j = 0; $y < $t->h; $y++) {
+                $f = intdiv($y, $ky) * $tw;
+                for ($x = 0; $x < $tw; $x++) { $s = 0.0; for ($i = 0; $i < $kx; $i++, $j++) $s += $a[$j]; $b[$f + $x] += $s * $q; }
+            }
+            $o->$c = $b;
+        }
+        return $this->memoR[$k] = $o;
     }
 
     /** Textura del patrón en tw x th píxeles, con el origen del BBox en la esquina (0,0). */
