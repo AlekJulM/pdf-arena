@@ -16,10 +16,13 @@ const fuentes = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts
 evento({ paso: 'motor', nombre: 'pdf.js', version });
 
 let t = ahora();
+// Los decodificadores de JBIG2, JPEG 2000 y CCITT, el motor ICC y los CMaps van aparte; sin su ruta no los carga.
+const deps = d => fileURLToPath(new URL(`../node_modules/pdfjs-dist/${d}/`, import.meta.url));
 let doc;
 try {
   // Por URL y no con readFileSync: así lee en streaming, como Firefox, y no choca con el límite de 2 GB.
-  doc = await getDocument({ url: pathToFileURL(fichero).href, disableFontFace: true, standardFontDataUrl: fuentes }).promise;
+  doc = await getDocument({ url: pathToFileURL(fichero).href, disableFontFace: true, standardFontDataUrl: fuentes,
+    wasmUrl: deps('wasm'), iccUrl: deps('iccs'), cMapUrl: deps('cmaps'), cMapPacked: true }).promise;
 } catch (e) {
   evento({ paso: 'abrir', error: String(e?.message ?? e) });
   process.exit(1);

@@ -769,6 +769,7 @@ function seccionEstabilidad() {
 function celdaConf(c) {
   if (!c) return '<td></td>';
   if (c.clase === 'bien') return `<td class="est-ok" title="${esc(t('confBien', c.dif))}">✓</td>`;
+  if (c.casillas && c.clase === 'mal') return `<td class="est-aviso" title="${esc(t('confMalCasillas', c.casillas[1] - c.casillas[0], c.casillas[1]))}">✕</td>`;
   if (c.clase === 'mal') return `<td class="est-aviso" title="${esc(t('confMal', (c.medio || []).join(', '), c.dif))}">✕</td>`;
   if (c.clase === 'sin_salida') return `<td class="est-aviso" title="${esc(t('confSinSalida'))}">–</td>`;
   const s = c.clase === 'cuelgue' ? '∞' : c.clase === 'memoria' ? 'RAM' : '✕';
@@ -791,13 +792,14 @@ function seccionConformidad() {
       ${C.pruebas.map(p => celdaConf((C.resultados[l.id] || {})[p.id])).join('')}
     </tr>`).join('');
   const cab1 = grupos.map(g => `<th scope="colgroup" colspan="${g.pruebas.length}" class="centro est-cat">${esc(categoriaTr(g.cat))}</th>`).join('');
-  const cab2 = C.pruebas.map(p => `<th scope="col" class="est-col"><span title="${esc(td('conformes', p.id, p.desc))} · ${esc(t('objetivo'))} rgb(${p.objetivo.join(', ')})">${esc(p.id)}</span></th>`).join('');
+  const cab2 = C.pruebas.map(p => `<th scope="col" class="est-col"><span title="${esc(td('conformes', p.id, p.desc))}${p.objetivo ? ` · ${esc(t('objetivo'))} rgb(${p.objetivo.join(', ')})` : ''}">${esc(p.id)}</span></th>`).join('');
   return `
     <h1>${t('navConformidad')}</h1>
     <p class="meta">${esc(C.generado)} · ${esc(C.maquina)}</p>
     <div class="entrada">
       <p>${t('confIntro1')}</p>
       <p>${t('confIntro2')}</p>
+      <p>${t('confIntroJbig2')}</p>
     </div>
     ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
       <thead>
