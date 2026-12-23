@@ -129,6 +129,8 @@
     refTitulo: (prueba, ses) => `${prueba}, ${ses.toLowerCase()} : bonne réponse`,
     refAlt: (prueba, ses) => `Bonne réponse de ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Bonne réponse, calculée sans aucun lecteur de PDF (${enlace}).`,
+    refSuya: 'Sa réponse',
+    refOtras: s => `La réponse de la manche est celle de la graine <code>${s}</code>. Les couleurs et les formes changent avec la graine : un lecteur mesuré avec une autre porte à côté de son dessin sa propre réponse, et c’est sur elle qu’on le juge.`,
     sinRef: `La bonne réponse ne peut pas se calculer sans un lecteur.`,
     sinRefPie: 'Comparez à l\'œil : en général, ceux qui dessinent bien se ressemblent.',
     pruebaPie: (lim, gb) => `« Dessiner » va du document ouvert à la page dessinée ; « Ouvrir », jusqu'à ce que le lecteur sache combien de pages il y a. CPU et mémoire comptent tout le processus. La barre de « Dessiner » est en échelle logarithmique, de 1 ms à ${lim}, et celle de mémoire va de 10 Mo à ${gb} Go.`,

@@ -112,6 +112,7 @@ El usuario preguntó si la arena estaba «a prueba de balas» y aprobó tres arr
 
     De paso salió que **PDFium deja vacío el cuadro macizo del testigo del ovillo** (cobertura 0,00) también a 1000 px con la misma semilla. No viene del lado. No se había visto porque PDFium no se midió en la ronda privada 3943216; con el ovillo entero, por comprobar.
 - **`arena.py ronda`** genera también los dos corpus con la semilla de la ronda y pasa la Conformidad, la Estabilidad y la Interactividad (la ronda dura más).
+- **La web enseña a cada lector la respuesta de su semilla** (23-12-2026; el usuario vio el oráculo de KriptaPDF, bien dibujado, junto a la respuesta de otra semilla). `arena.py web` escribe `img/referencia_<pdf>_p<n>_<semilla>.webp` y el campo `referencia` en los resultados de quien no se midió con la semilla de la ronda; `visor.js` la pone al lado del dibujo (`conSuRef`) y en la vista ampliada. En la hoja, esos lectores llevan «otra semilla». Hay que conservar `out/medidas/referencias/<semilla>/` de toda semilla con resultados en la web.
 - **`arena.diferencia`** usa `encajar_como`. Si un dibujo es cuadrado y el otro no, recorta el centro del cuadrado (el lienzo de Ghostscript); con ±1 px de diferencia, compara la parte común.
 
 ## Gemelos (22-12-2026)

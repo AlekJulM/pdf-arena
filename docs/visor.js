@@ -223,6 +223,13 @@ function mini(src, r, lector, sesion, extra = '') {
   return `<button class="mini${na}${extra}" data-lector="${esc(lector)}" data-pdf="${esc(sesion.pdf)}" data-ses="${esc(sesion.id)}" aria-label="${esc(t('verDibujo', nombreLector[lector] || lector))}"><img src="${esc(ruta(src))}" alt="" loading="lazy"></button>`;
 }
 
+// El dibujo correcto cambia con la semilla: quien se midió con otra lleva al lado su propia respuesta.
+function conSuRef(html, r, sesion) {
+  if (!r || !r.referencia) return html;
+  const titulo = `${t('refSuya')} · ${nombrePrueba(sesion.pdf)}`;
+  return `<span class="par">${html}<span><button class="mini ver-ref suya" data-src="${esc(ruta(r.referencia))}" data-titulo="${esc(titulo)}" aria-label="${esc(titulo)}"><img src="${esc(ruta(r.referencia))}" alt="" loading="lazy"></button><small>${esc(t('refSuya'))}</small></span></span>`;
+}
+
 const sinLectores = () => `<p class="meta">${t('sinLectores')}</p>`;
 const metaRonda = () => `<p class="meta">${t('metaRonda', esc(A.actualizado), A.lectores.length, esc(A.maquina), A.semilla)}</p>`;
 
@@ -569,7 +576,7 @@ function seccionPrueba(p) {
       const best = (cond) => (cond ? ' mejor' : '');
       return `<tr>
         <td class="izq lector">${conAutor(f.l)}${nota(f.l)}</td>
-        <td class="centro">${r ? mini(r.imagen, r, f.l.id, ses) : `<span class="sin-imagen">${t('sinMedir')}</span>`}</td>
+        <td class="centro">${r ? conSuRef(mini(r.imagen, r, f.l.id, ses), r, ses) : `<span class="sin-imagen">${t('sinMedir')}</span>`}</td>
         ${celdaPag}
         ${celdaAbr}
         <td class="${f.cpu.css}${best(r && f.pag.ok && !r.cortado && r.cpu === mCpu)}">${f.cpu.html}</td>
@@ -580,7 +587,7 @@ function seccionPrueba(p) {
     const nomP = nombrePrueba(p.id), tSes = tituloSesion(s);
     const refFig = conRef
       ? `<figure class="referencia"><button class="ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nomP, tSes))}"><img src="${esc(ruta(s.referencia))}" alt="${esc(t('refAlt', nomP, tSes))}"></button>
-          <figcaption>${t('refPie', `<a href="${esc(A.repo)}/blob/main/medir/referencia.py">medir/referencia.py</a>`)}</figcaption></figure>`
+          <figcaption>${t('refPie', `<a href="${esc(A.repo)}/blob/main/medir/referencia.py">medir/referencia.py</a>`)}${filas.some(f => f.r && f.r.referencia) ? ` ${t('refOtras', A.semilla)}` : ''}</figcaption></figure>`
       : `<figure class="referencia"><div class="vacia">${t('sinRef')}</div>
           <figcaption>${t('sinRefPie')}</figcaption></figure>`;
     return `
@@ -623,7 +630,7 @@ function seccionDibujos() {
     const r = res(l.id, s.pdf, s.id);
     if (l.emoji) return celdaEmoji(l, !r ? t('sinMedir') : r.clase === 'limite' ? fmtLim(r.limite) : r.clase === 'na' ? `N/A: ${motivoTr(r.motivo) || ''}` : t('termino'));
     if (!r) return `<td><span class="sin-imagen">${t('sinMedir')}</span></td>`;
-    if (r.imagen) return `<td>${mini(r.imagen, r, l.id, s)}</td>`;
+    if (r.imagen) return `<td>${conSuRef(mini(r.imagen, r, l.id, s), r, s)}</td>`;
     const p = paso(r, 'pagina');
     const txt = r.clase === 'limite' ? fmtLim(r.limite) : `N/A: ${motivoTr(r.motivo) || ''}`;
     return `<td><span class="sin-imagen${p.css === 'na' ? ' na' : ''}" title="${esc(txt)}">${esc(txt.length > 70 ? txt.slice(0, 68) + '…' : txt)}</span></td>`;
@@ -631,6 +638,7 @@ function seccionDibujos() {
   return `
     <h1>${t('tituloDibujos')}</h1>
     <p class="entrada">${t('dibujosIntro')}</p>
+    ${ls.some(l => SESIONES.some(s => (res(l.id, s.pdf, s.id) || {}).referencia)) ? `<p class="meta">${t('refOtras', A.semilla)}</p>` : ''}
     ${ls.length ? `<div class="desliza"><table class="galeria">
       <thead><tr><th scope="col" class="izq fija">${t('lector')}</th>${cab}</tr></thead>
       <tbody><tr class="correcta"><td class="izq lector fija">${t('respuestaCorrecta')}</td>${ref}</tr>${filas}</tbody>
@@ -1058,7 +1066,8 @@ document.addEventListener('click', ev => {
     const r = res(lector, pdf, ses);
     const s = SESIONES.find(x => x.pdf === pdf && x.id === ses);
     const imgs = [[ruta(r.imagen), nombreLector[lector]]];
-    if (s.referencia) imgs.push([ruta(s.referencia), t('respuestaCorrecta')]);
+    const suRef = r.referencia || s.referencia;
+    if (suRef) imgs.push([ruta(suRef), t('respuestaCorrecta')]);
     const extra = r.clase === 'ok' ? ` · ${fmtS(r.pagina)}` : '';
     abrirVisor(`${nombreLector[lector]} · ${nombrePrueba(pdf)}, ${titulo(s)}${extra}`, imgs, r.clase === 'na' ? motivoTr(r.motivo) : null);
     return;

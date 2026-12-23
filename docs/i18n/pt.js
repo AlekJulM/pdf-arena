@@ -129,6 +129,8 @@
     refTitulo: (prueba, ses) => `${prueba}, ${ses.toLowerCase()}: resposta correta`,
     refAlt: (prueba, ses) => `Resposta correta de ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Resposta correta, calculada sem nenhum leitor de PDF (${enlace}).`,
+    refSuya: 'A sua resposta',
+    refOtras: s => `A resposta da ronda é a da semente <code>${s}</code>. As cores e as formas mudam com a semente: quem foi medido com outra leva ao lado do desenho a sua própria resposta, e é com ela que é julgado.`,
     sinRef: `A resposta correta não se pode calcular sem um leitor.`,
     sinRefPie: 'Compare a olho: os que desenham bem costumam parecer-se.',
     pruebaPie: (lim, gb) => `«Desenhar» vai do documento aberto à página desenhada; «Abrir», até o leitor saber quantas páginas há. CPU e memória contam todo o processo. A barra de «Desenhar» está em escala logarítmica, de 1 ms a ${lim}, e a barra de memória vai de 10 MB a ${gb} GB.`,

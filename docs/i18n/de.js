@@ -129,6 +129,8 @@
     refTitulo: (prueba, ses) => `${prueba}, ${ses.toLowerCase()}: korrekte Antwort`,
     refAlt: (prueba, ses) => `Korrekte Antwort für ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Korrekte Antwort, berechnet ohne jeden PDF-Reader (${enlace}).`,
+    refSuya: 'Seine Antwort',
+    refOtras: s => `Die Antwort der Runde ist die für den Seed <code>${s}</code>. Farben und Formen ändern sich mit dem Seed: Wer mit einem anderen gemessen wurde, hat neben seiner Zeichnung die eigene Antwort, und an der wird er beurteilt.`,
     sinRef: `Die korrekte Antwort lässt sich ohne Reader nicht berechnen.`,
     sinRefPie: 'Vergleich mit dem Auge: die, die es richtig zeichnen, sehen sich meist ähnlich.',
     pruebaPie: (lim, gb) => `„Zeichnen“ läuft vom geöffneten Dokument bis zur gezeichneten Seite; „Öffnen“, bis der Reader weiß, wie viele Seiten es gibt. CPU und Speicher zählen den ganzen Prozess. Der „Zeichnen“-Balken ist logarithmisch, von 1 ms bis ${lim}, und der Speicherbalken reicht von 10 MB bis ${gb} GB.`,

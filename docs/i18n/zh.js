@@ -127,6 +127,8 @@
     refTitulo: (prueba, ses) => `${prueba}，${ses}：正确答案`,
     refAlt: (prueba, ses) => `${prueba}（${ses}）的正确答案`,
     refPie: enlace => `正确答案，不借助任何 PDF 阅读器算出来的（${enlace}）。`,
+    refSuya: '它的答案',
+    refOtras: s => `本轮的答案是种子 <code>${s}</code> 的答案。颜色和形状随种子变化：用别的种子测的阅读器，画作旁边附有它自己的答案，评判也以那个为准。`,
     sinRef: '不借助阅读器，就算不出正确答案。',
     sinRefPie: '那就用肉眼比：画对的那几家，通常彼此长得很像。',
     pruebaPie: (lim, gb) => `“渲染”从文档打开算到页面画完；“打开”算到阅读器知道有多少页为止。CPU 和内存统计整个进程。“渲染”的条形是对数刻度，从 1 ms 到 ${lim}；内存从 10 MB 到 ${gb} GB。`,

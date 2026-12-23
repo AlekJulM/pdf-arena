@@ -797,7 +797,8 @@ TEXTO_LECTORES = """\
 TEXTO_HOJA = (
     'Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son '
     'los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los '
-    'que se puede calcular sin ningún lector (`medir/referencia.py`).\n\n'
+    'que se puede calcular sin ningún lector (`medir/referencia.py`). Los colores y las formas cambian con la '
+    'semilla: los lectores marcados con «otra semilla» se juzgan con su propia respuesta, que está en la web.\n\n'
     '![Miniaturas de cada lector en cada prueba](medir/hoja.png)\n'
 )
 
@@ -1539,6 +1540,7 @@ def web(_args):
                         'descripcion': md_html(MONSTRUOS[pdf]), 'sesiones': sesiones})
 
     resultados = {}
+    hechas = set()
     for l in lectores:
         for pdf, ses, pags in SESIONES:
             r = reg.get((l, pdf, ses))
@@ -1550,12 +1552,18 @@ def web(_args):
             img = os.path.join(IMAGENES, f'{l}_{pdf}_p{n}.ppm')
             dif = diferencia(img, pdf, n, r.get('semilla'))
             clase, motivo = con_referencia(clase, motivo, pdf, dif)
+            # El dibujo correcto cambia con la semilla: quien se midió con otra lleva su propia respuesta.
+            suya = ruta_referencia(pdf, n, r['semilla']) if r['semilla'] != comun else None
+            mini_suya = f'img/referencia_{pdf}_p{n}_{r["semilla"]}.webp'
+            if suya and mini_suya not in hechas:
+                hechas.add(miniatura(suya, mini_suya, Image))
             resultados[f'{l}:{pdf}:{ses}'] = {
                 'clase': clase, 'pagina': s, 'motivo': motivo,
                 'clase_abrir': c_abrir, 'abrir': s_abrir, 'motivo_abrir': m_abrir,
                 'cpu': r['cpu'], 'rss_mb': r['rss_mb'], 'cortado': r['estado'] in ('limite', 'memoria'),
                 'limite': r['limite'], 'fecha': r['fecha'][:10], 'dif': dif,
                 'imagen': miniatura(img, f'img/{l}_{pdf}_p{n}.webp', Image) if os.path.exists(img) else None,
+                **({'referencia': mini_suya} if suya else {}),
             }
 
     datos = {
@@ -1591,7 +1599,7 @@ def hoja(_args):
         print('aviso: faltan las respuestas correctas (python3 medir/referencia.py)', file=sys.stderr)
     reg = ultimos()
     veredictos = cargar_veredictos()
-    comun, _ = semilla_comun(reg)
+    comun, semillas_hoja = semilla_comun(reg)
     cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
     lectores = lectores_a_mostrar(reg)
     M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
@@ -1647,6 +1655,8 @@ def hoja(_args):
     for i, l in enumerate(lectores, 1):
         y = CAB + i * (M + SEP)
         envolver(nombre_motor(reg, l), 10, y + M // 2 - 18, IZQ - 20, 'white', f_cab)
+        if semillas_hoja.get(l) not in (None, comun):
+            envolver('otra semilla: su respuesta correcta es otra', 10, y + M - 40, IZQ - 20, (255, 200, 120), f_txt)
         for j, (pdf, ses, p) in enumerate(cols):
             x = IZQ + j * (M + SEP)
             if l in EMOJI:

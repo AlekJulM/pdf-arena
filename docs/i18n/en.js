@@ -129,6 +129,8 @@
     refTitulo: (prueba, ses) => `${prueba}, ${ses.toLowerCase()}: correct answer`,
     refAlt: (prueba, ses) => `Correct answer for ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Correct answer, computed without any PDF reader (${enlace}).`,
+    refSuya: 'Its answer',
+    refOtras: s => `The round's answer is the one for seed <code>${s}</code>. Colors and shapes change with the seed: a reader measured with another one shows its own answer next to its drawing, and that is the one it is judged against.`,
     sinRef: `The correct answer can't be computed without a reader.`,
     sinRefPie: 'Compare by eye: the ones that draw it right usually look alike.',
     pruebaPie: (lim, gb) => `“Render” runs from the open document to the drawn page; “Open”, until the reader knows how many pages there are. CPU and memory count the whole process. The “Render” bar is on a log scale, from 1 ms to ${lim}, and the memory bar runs from 10 MB to ${gb} GB.`,

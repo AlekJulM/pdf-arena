@@ -179,7 +179,7 @@ python3 medir/reales.py sospechas             # páginas en las que quizá se eq
 
 Última ronda: 34 lectores en un Apple M1 Pro, 32 GB, con la semilla `524751867` (medidos aparte: KriptaPDF The Fellowship of the Ring, 720502595, Churro (con chocolate) 2 (PHP 8.6.0), 201834951, centollo-pdf 1.3.0, 720502595, tinta 0.4.0, 201834951, reader-core 0.3.0, 201834951, parrocha 0.1.12, 164844808, ZigZagPdf 0.1.2, 201834951, Legio 0.1.0, 201834951, Solstice 0.1.0, 574378551, Colibrí 1.2.1, 164844808). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1008 px; se corta a los 90 s o si pasa de 24 GB de memoria.
 
-Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`).
+Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`). Los colores y las formas cambian con la semilla: los lectores marcados con «otra semilla» se juzgan con su propia respuesta, que está en la web.
 
 ![Miniaturas de cada lector en cada prueba](medir/hoja.png)
 

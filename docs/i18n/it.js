@@ -129,6 +129,8 @@
     refTitulo: (prueba, ses) => `${prueba}, ${ses.toLowerCase()}: risposta corretta`,
     refAlt: (prueba, ses) => `Risposta corretta di ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Risposta corretta, calcolata senza alcun lettore di PDF (${enlace}).`,
+    refSuya: 'La sua risposta',
+    refOtras: s => `La risposta del round è quella del seme <code>${s}</code>. Colori e forme cambiano con il seme: chi è stato misurato con un altro porta accanto al disegno la propria risposta, ed è con quella che viene giudicato.`,
     sinRef: 'La risposta corretta non si può calcolare senza un lettore.',
     sinRefPie: 'Confronta a occhio: di solito quelli che disegnano bene si assomigliano.',
     pruebaPie: (lim, gb) => `«Disegnare» va dal documento aperto alla pagina disegnata; «Aprire», finché il lettore sa quante pagine ci sono. CPU e memoria contano tutto il processo. La barra di «Disegnare» è in scala logaritmica, da 1 ms a ${lim}, e quella di memoria va da 10 MB a ${gb} GB.`,
