@@ -96,8 +96,8 @@ TESEO_COMMIT = 'fcff923b901d208f83e981a389638a7a22225b33'
 TINTA_TAG = 'v0.4.0'
 # Etiqueta de goPDF que se compila (ver compilar), commit e27490a.
 GOPDF_TAG = 'v0.1.2'
-# Etiqueta de reader-core que se compila (ver compilar), commit adb940e.
-READER_CORE_TAG = 'v0.2.0'
+# Etiqueta de reader-core que se compila (ver compilar), commit f77655a.
+READER_CORE_TAG = 'v0.3.0'
 # Etiqueta de Cota PDF que se compila (ver compilar), commit c65271e.
 COTAPDF_TAG = 'v0.1.9'
 
