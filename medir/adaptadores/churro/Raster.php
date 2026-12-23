@@ -1,13 +1,20 @@
 <?php
 // Churro: rasterizador. Cobertura exacta por acumulación de áreas con signo (como font-rs/stb_truetype),
-// así que una arista menor que un píxel cuesta O(1) y las agujas del ovillo no se engordan.
+// así que una arista menor que un píxel cuesta O(1) y lo finísimo no se engorda.
 declare(strict_types=1);
 
 /** Capa RGBA con color premultiplicado, sobre una ventana de píxeles del dispositivo. */
 final class Capa {
     public array $R, $G, $B, $A;
-    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false) {
+    public bool $ko = false;          // grupo knockout: cada elemento se compone con el fondo inicial, no con lo anterior
+    public bool $fusion = false;      // algún elemento ha usado un modo de fusión distinto de Normal
+    public ?array $S = null;          // alfa del grupo sin el fondo (grupos no aislados)
+    public ?array $H = null;          // forma (shape) acumulada, cuando un grupo knockout la necesita
+    public ?Capa $f0 = null;          // fondo inicial (grupos no aislados)
+    public ?Bloste $nat = null;     // la página la está pintando el núcleo nativo: aquí no hay píxeles hasta traer()
+    public function __construct(public int $x0, public int $y0, public int $w, public int $h, bool $blanco = false, ?Bloste $nat = null) {
         $n = $w * $h;
+        if ($nat !== null) { $this->nat = $nat; $nat->pagina($w, $h); return; }
         if ($blanco) {
             $this->R = array_fill(0, $n, 1.0);
             $this->G = array_fill(0, $n, 1.0);
@@ -20,6 +27,30 @@ final class Capa {
             $this->A = array_fill(0, $n, 0.0);
         }
     }
+
+    /** De una capa pintada k veces más grande, a su tamaño. */
+    public function reduce(int $k): void {
+        $w = intdiv($this->w, $k); $h = intdiv($this->h, $k);
+        if ($this->nat !== null) $this->nat->reduce($k);
+        else foreach (['R', 'G', 'B', 'A'] as $c) {
+            $a = $this->$c; $o = []; $q = 1.0 / ($k * $k);
+            for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) {
+                $s = 0.0;
+                for ($i = 0, $j = ($y * $this->w + $x) * $k; $i < $k; $i++, $j += $this->w) for ($z = 0; $z < $k; $z++) $s += $a[$j + $z];
+                $o[] = $s * $q;
+            }
+            $this->$c = $o;
+        }
+        $this->w = $w; $this->h = $h;
+    }
+
+    /** Lo que hace falta ahora no lo sabe hacer el núcleo nativo: se trae lo pintado y se sigue en PHP. */
+    public function traer(): void {
+        if ($this->nat === null) return;
+        [$this->R, $this->G, $this->B] = $this->nat->imagen($this->w, $this->h);
+        $this->A = array_fill(0, $this->w * $this->h, 1.0);
+        $this->nat = null;
+    }
 }
 
 /** Recorte: una caja entera y, si hace falta, una máscara de cobertura sobre una ventana mayor. */
@@ -27,7 +58,18 @@ final class Recorte {
     public function __construct(
         public int $x0, public int $y0, public int $x1, public int $y1,
         public ?array $m = null, public int $mx0 = 0, public int $my0 = 0, public int $mw = 0,
+        public int $nat = -1, public ?Bloste $f = null,       // la máscara, como nodo del núcleo nativo
     ) {}
+    /** La misma máscara, con otra caja. */
+    public function con(int $x0, int $y0, int $x1, int $y1): self { return new self($x0, $y0, $x1, $y1, $this->m, $this->mx0, $this->my0, $this->mw, $this->nat, $this->f); }
+    /** Antes de mirar $m: si la máscara está en el núcleo nativo, la trae. */
+    public function listo(): self {
+        if ($this->nat >= 0 && $this->m === null && !$this->vacio()) {
+            $this->m = $this->f->mascara($this->nat, $this->x0, $this->y0, $this->x1, $this->y1);
+            $this->mx0 = $this->x0; $this->my0 = $this->y0; $this->mw = $this->x1 - $this->x0;
+        }
+        return $this;
+    }
     public function vacio(): bool { return $this->x1 <= $this->x0 || $this->y1 <= $this->y0; }
 }
 
@@ -128,6 +170,11 @@ final class Raster {
         if ($ix1 <= $ix0 || $iy1 <= $iy0) return;
         $bw = $ix1 - $ix0;
         $bh = $iy1 - $iy0;
+        if ($L->nat !== null) {
+            if ($bm === 'Normal') { $L->nat->rellenar($e, $eo, $pintor, $alpha, $rc, $sm, [$ix0, $iy0, $ix1, $iy1]); return; }
+            $L->traer();
+        }
+        $rc->listo();
         // Con muchísimas aristas, los solapes se tratan como al azar (ver barrer)
         $contar = !$eo && count($e) > 40000;
         [$a, $rmin, $rmax, $cn] = self::acumular($e, $ix0, $iy0, $bw, $bh, $contar);
@@ -139,6 +186,9 @@ final class Raster {
         $st = $bw + 2;
         $solido = is_array($pintor);
         $simple = $solido && $bm === 'Normal' && $rc->m === null && $sm === null;
+        if ($bm !== 'Normal') $L->fusion = true;
+        $especial = $L->ko || $L->S !== null || $L->H !== null;
+        if ($especial) $simple = false;
         if ($solido) { [$cr, $cg, $cb] = $pintor; }
         $R = &$L->R; $G = &$L->G; $B = &$L->B; $A = &$L->A;
         for ($y = 0; $y < $bh; $y++) {
@@ -175,6 +225,18 @@ final class Raster {
                     continue;
                 }
                 $px = $ix0 + $x;
+                if ($especial) {
+                    $f = $rc->m !== null ? $c * $rc->m[($py - $rc->my0) * $rc->mw + $px - $rc->mx0] : $c;
+                    $o = $alpha;
+                    if ($sm !== null) {
+                        $sx = $px - $sm[0]; $sy = $py - $sm[1];
+                        $o *= ($sx >= 0 && $sy >= 0 && $sx < $sm[2] && $sy < $sm[3]) ? $sm[4][$sy * $sm[2] + $sx] : $sm[5];
+                    }
+                    if ($solido) $q = [$cr, $cg, $cb];
+                    else { $q = $pintor->at($px, $py); $f *= $q[3]; }
+                    if ($f >= 0.002) self::pixel($L, $i, $q[0], $q[1], $q[2], $f, $o, $bm);
+                    continue;
+                }
                 if ($rc->m !== null) {
                     $sa *= $rc->m[($py - $rc->my0) * $rc->mw + $px - $rc->mx0];
                 }
@@ -193,6 +255,30 @@ final class Raster {
                 self::mezclar($R, $G, $B, $A, $i, $r, $g, $b, $sa, $bm);
             }
         }
+    }
+
+    /** Compone un píxel de forma $f y opacidad $o en una capa con knockout, fondo o forma que seguir. */
+    public static function pixel(Capa $L, int $i, float $r, float $g, float $b, float $f, float $o, string $bm): void {
+        if (!$L->ko) {
+            $sa = $f * $o;
+            self::mezclar($L->R, $L->G, $L->B, $L->A, $i, $r, $g, $b, $sa, $bm);
+            if ($L->S !== null) $L->S[$i] += $sa * (1.0 - $L->S[$i]);
+        } else {
+            $R0 = $G0 = $B0 = $a0 = 0.0;
+            if ($L->f0 !== null) { $R0 = $L->f0->R[$i]; $G0 = $L->f0->G[$i]; $B0 = $L->f0->B[$i]; $a0 = $L->f0->A[$i]; }
+            if ($bm !== 'Normal' && $a0 > 0.0) {
+                $m = self::fusion($bm, [$R0 / $a0, $G0 / $a0, $B0 / $a0], [$r, $g, $b]);
+                $q = 1.0 - $a0;
+                $r = $q * $r + $a0 * $m[0]; $g = $q * $g + $a0 * $m[1]; $b = $q * $b + $a0 * $m[2];
+            }
+            $k = 1.0 - $o; $n = 1.0 - $f;
+            $L->R[$i] = $L->R[$i] * $n + $f * ($R0 * $k + $o * $r);
+            $L->G[$i] = $L->G[$i] * $n + $f * ($G0 * $k + $o * $g);
+            $L->B[$i] = $L->B[$i] * $n + $f * ($B0 * $k + $o * $b);
+            $L->A[$i] = $L->A[$i] * $n + $f * ($a0 * $k + $o);
+            if ($L->S !== null) $L->S[$i] = $L->S[$i] * $n + $f * $o;
+        }
+        if ($L->H !== null) $L->H[$i] += $f * (1.0 - $L->H[$i]);
     }
 
     /** Compone un píxel de origen (r,g,b) con alfa $sa sobre el píxel $i de la capa. */
@@ -246,6 +332,14 @@ final class Raster {
         return $o;
     }
 
+    private static function dura(float $b, float $s): float { return $s <= 0.5 ? 2 * $b * $s : $b + (2 * $s - 1) - $b * (2 * $s - 1); }
+
+    private static function suave(float $b, float $s): float {
+        if ($s <= 0.5) return $b - (1 - 2 * $s) * $b * (1 - $b);
+        $d = $b <= 0.25 ? ((16 * $b - 12) * $b + 4) * $b : sqrt($b);
+        return $b + (2 * $s - 1) * ($d - $b);
+    }
+
     public static function fusion(string $bm, array $cb, array $cs): array {
         switch ($bm) {
             case 'Multiply': return [$cb[0] * $cs[0], $cb[1] * $cs[1], $cb[2] * $cs[2]];
@@ -253,6 +347,18 @@ final class Raster {
             case 'Difference': return [abs($cb[0] - $cs[0]), abs($cb[1] - $cs[1]), abs($cb[2] - $cs[2])];
             case 'Darken': return [min($cb[0], $cs[0]), min($cb[1], $cs[1]), min($cb[2], $cs[2])];
             case 'Lighten': return [max($cb[0], $cs[0]), max($cb[1], $cs[1]), max($cb[2], $cs[2])];
+            case 'Exclusion': return [$cb[0] + $cs[0] - 2 * $cb[0] * $cs[0], $cb[1] + $cs[1] - 2 * $cb[1] * $cs[1], $cb[2] + $cs[2] - 2 * $cb[2] * $cs[2]];
+            case 'HardLight': return [self::dura($cb[0], $cs[0]), self::dura($cb[1], $cs[1]), self::dura($cb[2], $cs[2])];
+            case 'Overlay': return [self::dura($cs[0], $cb[0]), self::dura($cs[1], $cb[1]), self::dura($cs[2], $cb[2])];
+            case 'SoftLight': return [self::suave($cb[0], $cs[0]), self::suave($cb[1], $cs[1]), self::suave($cb[2], $cs[2])];
+            case 'ColorDodge': case 'ColorBurn':
+                $o = [];
+                for ($i = 0; $i < 3; $i++) {
+                    $b = $cb[$i]; $s = $cs[$i];
+                    if ($bm === 'ColorDodge') $o[] = $b <= 0.0 ? 0.0 : ($b >= 1.0 - $s ? 1.0 : $b / (1.0 - $s));
+                    else $o[] = $b >= 1.0 ? 1.0 : (1.0 - $b >= $s ? 0.0 : 1.0 - (1.0 - $b) / $s);
+                }
+                return $o;
             case 'Luminosity': return self::fijarLum($cb, self::lum($cs));
             case 'Color': return self::fijarLum($cs, self::lum($cb));
             case 'Hue': return self::fijarLum(self::fijarSat($cs, self::sat($cb)), self::lum($cb));
@@ -313,7 +419,8 @@ final class Raster {
         if ($cerrado && $n > 1 && $q[0] == $q[2 * $n - 2] && $q[1] == $q[2 * $n - 1]) { array_pop($q); array_pop($q); $n--; }
         $h = $w / 2;
         if ($n == 1) {
-            if ($cap !== 0 || $cerrado) self::punto($q[0], $q[1], $h, $cap === 1 && $h > 1.0, $e);
+            // longitud cero: solo se ve con el remate redondo, y si hay algo más que un m
+            if ($cap === 1 && ($cerrado || count($pts) > 2)) self::punto($q[0], $q[1], $h, $cap === 1 && $h > 1.0, $e);
             return;
         }
         $m = $cerrado ? $n : $n - 1;

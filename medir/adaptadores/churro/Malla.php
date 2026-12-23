@@ -1,5 +1,6 @@
 <?php
-// Churro: sombreado tipo 5 (malla de Gouraud en retícula), en streaming y repartido entre núcleos.
+// Churro: mallas. La retícula de Gouraud (tipo 5) grande va en streaming y repartida entre núcleos (crear); las
+// demás (tipos 4, 5, 6 y 7 con cualquier formato, espacio de color y función), por el camino general (general).
 //
 // Cada celda de la retícula son dos triángulos, (A,B,C) y (B,D,C), con A y B en la fila de arriba, y se pintan en
 // el orden del flujo: el último que cubre una muestra gana, como en cualquier lector. Una malla plegada sobre sí
@@ -20,7 +21,6 @@ final class Malla {
         $d = $s->d;
         $clave = spl_object_id($s) . '|' . implode(',', $ctm) . "|$x0,$y0,$w,$h";
         if (isset(self::$memo[$clave])) return self::$memo[$clave];
-        if (isset($d['Function'])) throw new RuntimeException('malla con /Function no soportada');
         $bc = (int)$pdf->res($d['BitsPerCoordinate'] ?? 0);
         $bk = (int)$pdf->res($d['BitsPerComponent'] ?? 0);
         $G = (int)$pdf->res($d['VerticesPerRow'] ?? 0);
@@ -90,6 +90,172 @@ final class Malla {
         $datos = Paralelo::disponible() ? Paralelo::mapear($h, $final) : array_map($final, range(0, $h - 1));
         ksort($datos);
         return self::$memo[$clave] = new PintorCache(array_values($datos), $x0, $y0, $w, $h);
+    }
+
+    /** Los pintores de una malla del tipo que sea sobre la ventana dada. */
+    public static function pintor(Pdf $pdf, Stm $s, array $ctm, int $x0, int $y0, int $w, int $h, EspacioColor $cs): PintorCache {
+        $d = $s->d;
+        if ((int)$pdf->res($d['ShadingType'] ?? 0) === 5 && !isset($d['Function']) && in_array($cs->t, ['Gray', 'RGB'], true)
+            && in_array($pdf->res($d['BitsPerCoordinate'] ?? 0), [8, 16, 24, 32], true) && in_array($pdf->res($d['BitsPerComponent'] ?? 0), [8, 16], true)
+            && $s->len > 4096) {
+            return self::crear($pdf, $s, $ctm, $x0, $y0, $w, $h, $cs->n);
+        }
+        return self::general($pdf, $s, $ctm, $x0, $y0, $w, $h, $cs);
+    }
+
+    private static function general(Pdf $pdf, Stm $s, array $ctm, int $x0, int $y0, int $w, int $h, EspacioColor $cs): PintorCache {
+        $d = $s->d;
+        $tipo = (int)$pdf->res($d['ShadingType'] ?? 0);
+        $bc = (int)$pdf->res($d['BitsPerCoordinate'] ?? 0); $bk = (int)$pdf->res($d['BitsPerComponent'] ?? 0); $bf = $tipo === 5 ? 0 : (int)$pdf->res($d['BitsPerFlag'] ?? 8);
+        if ($bc < 1 || $bc > 32 || $bk < 1 || $bk > 16 || $bf > 8) throw new RuntimeException('malla con un formato inválido');
+        $dec = array_map(fn($v) => (float)$pdf->res($v), (array)$pdf->res($d['Decode'] ?? []));
+        $fn = isset($d['Function']) ? Funcion::varias($pdf, $d['Function']) : null;
+        $nc = $fn !== null ? 1 : $cs->n;
+        if (count($dec) < 4 + 2 * $nc) throw new RuntimeException('malla sin /Decode');
+        $datos = $pdf->decodificar($s);
+        $bp = 0; $fin = strlen($datos) * 8;
+        $bits = function (int $n) use (&$bp, $datos): int {
+            $v = 0;
+            while ($n > 0) {
+                $q = 8 - ($bp & 7); $k = min($q, $n);
+                $v = ($v << $k) | ((ord($datos[$bp >> 3] ?? "\0") >> ($q - $k)) & ((1 << $k) - 1));
+                $bp += $k; $n -= $k;
+            }
+            return $v;
+        };
+        $S = self::SS; $SW = $w * $S; $SH = $h * $S;
+        [$a, $b, $c, $dd, $e, $f] = $ctm;
+        $mc = (float)((1 << $bc) - 1); $mk = (float)((1 << $bk) - 1);
+        $punto = function () use ($bits, $bc, $mc, $dec, $a, $b, $c, $dd, $e, $f, $S, $x0, $y0): array {
+            $x = $dec[0] + $bits($bc) / $mc * ($dec[1] - $dec[0]); $y = $dec[2] + $bits($bc) / $mc * ($dec[3] - $dec[2]);
+            return [$S * ($a * $x + $c * $y + $e - $x0), $S * ($b * $x + $dd * $y + $f - $y0)];
+        };
+        // con /Function se interpola el parámetro (de 0 a 255 dentro de su rango) y el color sale al final de una tabla
+        $t0 = $dec[4]; $t1 = $dec[5];
+        $color = function () use ($bits, $bk, $mk, $dec, $nc, $cs, $fn): array {
+            $v = [];
+            for ($i = 0; $i < $nc; $i++) { $q = $bits($bk) / $mk; $v[] = $fn !== null ? $q : $dec[4 + 2 * $i] + $q * ($dec[5 + 2 * $i] - $dec[4 + 2 * $i]); }
+            if ($fn !== null) return [255.0 * $v[0], 0.0, 0.0];
+            $o = $cs->rgb($v);
+            return [255.0 * $o[0], 255.0 * $o[1], 255.0 * $o[2]];
+        };
+        $buf = array_fill(0, $SW * $SH, 0);
+        $tri = function (array $p, array $q, array $r) use (&$buf, $SW, $SH): void {
+            self::triangulo($buf, $SW, $SH, $p[0], $p[1], $p[2], $p[3], $p[4], $q[0], $q[1], $q[2], $q[3], $q[4], $r[0], $r[1], $r[2], $r[3], $r[4]);
+        };
+        $vert = function () use ($punto, $color, &$bp): array { $v = [...$punto(), ...$color()]; $bp = ($bp + 7) & ~7; return $v; };
+        if ($tipo === 4) {
+            $A = $B = $C = null;
+            $bv = $bf + 2 * $bc + $nc * $bk;
+            while ($bp + $bv <= $fin) {
+                $fl = $bits($bf) & 3;
+                $v = $vert();
+                if ($fl === 0 || $C === null) {
+                    if ($bp + 2 * $bv > $fin) break;
+                    $A = $v; $bits($bf); $B = $vert(); $bits($bf); $C = $vert();
+                } else { $A = $fl === 1 ? $B : $A; $B = $C; $C = $v; }
+                $tri($A, $B, $C);
+            }
+        } elseif ($tipo === 5) {
+            $G = (int)$pdf->res($d['VerticesPerRow'] ?? 0);
+            if ($G < 2) throw new RuntimeException('malla con menos de dos vértices por fila');
+            $bv = (2 * $bc + $nc * $bk + 7) & ~7;
+            $prev = null;
+            while ($bp + $bv * $G <= $fin) {
+                $fila = [];
+                for ($i = 0; $i < $G; $i++) $fila[] = $vert();
+                if ($prev !== null) for ($i = 0; $i + 1 < $G; $i++) { $tri($prev[$i], $prev[$i + 1], $fila[$i]); $tri($prev[$i + 1], $fila[$i + 1], $fila[$i]); }
+                $prev = $fila;
+            }
+        } else {
+            // parches de Coons (6) y tensor (7): 16 puntos de control en el orden p00 p01 p02 p03 p13 p23 p33 p32 p31 p30 p20 p10 p11 p12 p22 p21
+            $np = $tipo === 6 ? 12 : 16;
+            $p = null; $k = null;
+            while ($bp + $bf + ($np - 4) * 2 * $bc + 2 * $nc * $bk <= $fin) {
+                $fl = $bits($bf) & 3;
+                if ($fl === 0 || $p === null) {
+                    if ($bp + $np * 2 * $bc + 4 * $nc * $bk > $fin) break;
+                    $n = []; $nk = [];
+                    for ($i = 0; $i < 4; $i++) $n[] = $punto();
+                    $hay = 0;
+                } else {
+                    $j = 3 * $fl;
+                    $n = [$p[$j], $p[$j + 1], $p[$j + 2], $p[($j + 3) % 12]];
+                    $nk = [$k[$fl], $k[($fl + 1) % 4]];
+                    $hay = 2;
+                }
+                for ($i = 4; $i < $np; $i++) $n[] = $punto();
+                for ($i = $hay; $i < 4; $i++) $nk[] = $color();
+                $bp = ($bp + 7) & ~7;
+                $p = $n; $k = $nk;
+                self::parche($p, $k, $tipo === 6, $tri);
+            }
+        }
+        $lut = null;
+        if ($fn !== null) {
+            $lut = [];
+            for ($i = 0; $i < 256; $i++) { $q = $cs->rgb($fn([$t0 + $i / 255 * ($t1 - $t0)])); $lut[] = [255.0 * $q[0], 255.0 * $q[1], 255.0 * $q[2]]; }
+        }
+        $filas = [];
+        for ($y = 0; $y < $h; $y++) {
+            $suma = array_fill(0, $w * 4, 0.0);
+            for ($sy = 0; $sy < $S; $sy++) {
+                $o = ($y * $S + $sy) * $SW;
+                for ($x = 0; $x < $SW; $x++) {
+                    $v = $buf[$o + $x];
+                    if (!$v) continue;
+                    $q = intdiv($x, $S) * 4;
+                    $cr = ($v >> 16) & 255; $cg = ($v >> 8) & 255; $cb = $v & 255;
+                    if ($lut !== null) [$cr, $cg, $cb] = $lut[$cr];
+                    $suma[$q] += $cr; $suma[$q + 1] += $cg; $suma[$q + 2] += $cb; $suma[$q + 3]++;
+                }
+            }
+            $o = [];
+            for ($q = 0; $q < 4 * $w; $q += 4) {
+                $cn = $suma[$q + 3];
+                if ($cn == 0) { array_push($o, 0.0, 0.0, 0.0, 0.0); continue; }
+                $k1 = 1.0 / (255.0 * $cn);
+                array_push($o, $suma[$q] * $k1, $suma[$q + 1] * $k1, $suma[$q + 2] * $k1, $cn / ($S * $S));
+            }
+            $filas[] = pack('f*', ...$o);
+        }
+        return new PintorCache($filas, $x0, $y0, $w, $h);
+    }
+
+    /** Un parche: se evalúa en una rejilla según su tamaño y se pinta como triángulos con el color bilineal. */
+    private static function parche(array $p, array $k, bool $coons, callable $tri): void {
+        [$p00, $p01, $p02, $p03, $p13, $p23, $p33, $p32, $p31, $p30, $p20, $p10] = $p;
+        if ($coons) {
+            $in = function (array $a, array $b, array $c, array $d, array $e, array $f, array $g, array $h): array {
+                $o = [];
+                for ($i = 0; $i < 2; $i++) $o[] = (-4 * $a[$i] + 6 * ($b[$i] + $c[$i]) - 2 * ($d[$i] + $e[$i]) + 3 * ($f[$i] + $g[$i]) - $h[$i]) / 9;
+                return $o;
+            };
+            $p11 = $in($p00, $p01, $p10, $p03, $p30, $p31, $p13, $p33);
+            $p12 = $in($p03, $p02, $p13, $p00, $p33, $p32, $p10, $p30);
+            $p21 = $in($p30, $p31, $p20, $p33, $p00, $p01, $p23, $p03);
+            $p22 = $in($p33, $p32, $p23, $p30, $p03, $p02, $p20, $p00);
+        } else [$p11, $p12, $p22, $p21] = array_slice($p, 12, 4);
+        $M = [[$p00, $p01, $p02, $p03], [$p10, $p11, $p12, $p13], [$p20, $p21, $p22, $p23], [$p30, $p31, $p32, $p33]];
+        $xs = array_column($p, 0); $ys = array_column($p, 1);
+        $n = (int)max(4, min(40, ceil(max(max($xs) - min($xs), max($ys) - min($ys)) / 12)));
+        $B = [];
+        for ($i = 0; $i <= $n; $i++) { $t = $i / $n; $u = 1 - $t; $B[] = [$u ** 3, 3 * $t * $u * $u, 3 * $t * $t * $u, $t ** 3]; }
+        $prev = null;
+        for ($i = 0; $i <= $n; $i++) {
+            $fila = [];
+            $u = $i / $n;
+            for ($j = 0; $j <= $n; $j++) {
+                $x = $y = 0.0;
+                for ($r = 0; $r < 4; $r++) for ($c = 0; $c < 4; $c++) { $w = $B[$i][$r] * $B[$j][$c]; $x += $w * $M[$r][$c][0]; $y += $w * $M[$r][$c][1]; }
+                $v = $j / $n;
+                $q = [$x, $y];
+                for ($c = 0; $c < 3; $c++) $q[] = (1 - $u) * ((1 - $v) * $k[0][$c] + $v * $k[1][$c]) + $u * ((1 - $v) * $k[3][$c] + $v * $k[2][$c]);
+                $fila[] = $q;
+            }
+            if ($prev !== null) for ($j = 0; $j < $n; $j++) { $tri($prev[$j], $prev[$j + 1], $fila[$j]); $tri($prev[$j + 1], $fila[$j + 1], $fila[$j]); }
+            $prev = $fila;
+        }
     }
 
     /** Vértices de una fila del flujo: [X[], Y[], R[], G[], B[]] en muestras y color 0..255. */
