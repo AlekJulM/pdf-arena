@@ -103,8 +103,8 @@ LEGIO_TAG = 'v0.1.0'
 READER_CORE_TAG = 'v0.3.0'
 # Etiqueta de Cota PDF que se compila (ver compilar), commit c65271e.
 COTAPDF_TAG = 'v0.1.9'
-# Etiqueta de Solstice que se compila (ver compilar), commit c4fb0eb.
-SOLSTICE_TAG = 'v0.1.0'
+# Etiqueta de Solstice que se compila (ver compilar), commit f0106e6.
+SOLSTICE_TAG = 'v0.2.1'
 # Commit de Colibrí 1.2.2 que se compila (ver compilar); su binario `colibri-arena` ya es el adaptador.
 COLIBRI_COMMIT = '5025e3df3e21958245e183e1decd42b0b361fd6507b7a60a523b06ce68a6de10'
 
