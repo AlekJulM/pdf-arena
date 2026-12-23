@@ -18,6 +18,7 @@ import argparse
 import os
 import random
 import re
+import struct
 import sys
 import zlib
 
@@ -444,6 +445,28 @@ def jpeg_sin_huffman():
     return ensamblar(o, 1)
 
 
+def jpx_componente_vacio():
+    """Imagen JPXDecode (JPEG 2000) de dos componentes cuyo segundo mide 0 píxeles de ancho: la rejilla empieza en
+    x = 1 y ese componente se submuestrea a 1 de cada 255 (ceil(200/255) - ceil(1/255) = 0). Quien solo comprueba la
+    altura lee la primera muestra de un plano vacío (parrocha 0.1.12, jpx.cpp: `sy >= PH`, sin mirar `PW`)."""
+    seg = lambda marca, datos: marca + struct.pack(">H", len(datos) + 2) + datos
+    jpx = b"\xff\x4f"                                                                 # SOC
+    jpx += seg(b"\xff\x51", struct.pack(">H8IH", 0, 200, 200, 1, 0, 200, 200, 0, 0, 2)
+               + bytes([7, 1, 1, 7, 255, 1]))                                         # SIZ: 8 bits, 1x1 y 255x1
+    jpx += seg(b"\xff\x52", bytes([0, 0, 0, 1, 0, 0, 4, 4, 0, 1]))                    # COD: 0 niveles, 64x64, 5-3
+    jpx += seg(b"\xff\x5c", bytes([0x40, 8 << 3]))                                    # QCD sin cuantificar
+    paquetes = b"\x00\x00"                                                            # uno vacío por componente
+    jpx += seg(b"\xff\x90", struct.pack(">HIBB", 0, 14 + len(paquetes), 0, 1))        # SOT
+    jpx += b"\xff\x93" + paquetes + b"\xff\xd9"                                       # SOD ... EOC
+    img = (b"<< /Type /XObject /Subtype /Image /Width 199 /Height 200 /BitsPerComponent 8 /ColorSpace [/DeviceN [/A /B] "
+           b"/DeviceRGB 6 0 R] "
+           b"/Filter /JPXDecode /Length %d >>\nstream\n%s\nendstream" % (len(jpx), jpx))
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = img
+    o[6] = flujo(b"{ 0 }", b"/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] ")
+    return ensamblar(o, 1)
+
+
 def guion_q(n_guion=100000, n_q=40000):
     """Un patrón de guiones de 100.000 números y luego 40.000 `q` sin `Q`. Un motor que copia a fondo el
     estado gráfico en cada `q`, con el array de guiones incluido, y no limita la pila de `q`, reserva
@@ -617,6 +640,14 @@ def smask_recursiva():
     return ensamblar(o, 1)
 
 
+def union_enorme():
+    """PDF válido: una línea con una esquina, unión redonda y un grosor de 10^24 pt (y 1 pt de línea fina encima). Quien
+    calcula cuántos segmentos lleva el arco con `acos(1 - tolerancia / radio)` lo redondea a acos(1) = 0 y le salen
+    infinitos (Colibrí 1.2.1, raster.rs). Lo correcto: la página azul entera."""
+    return ensamblar(pagina_simple(b"0 0 1 RG 1 j 1" + b"0" * 24 + b" w 100 100 m 400 100 l 400 400 l S\n"
+                                   b"1 0 0 RG 1 w 100 100 m 400 100 l 400 400 l S"), 1)
+
+
 def _sombreado(prog):
     """Una página con un sombreado de tipo 1 cuya función de tipo 4 es `prog` (entran x e y; salen tres colores)."""
     c = zlib.compress(prog, 9)
@@ -728,6 +759,7 @@ CASOS = {
     "funcion_enorme":     ("interprete",   "Función tipo 4 válida pero descomunal con un salto adelante de >1 MB (JIT ARM64; Anacleto).", funcion_enorme),
     "ccitt_gigante":      ("imagen",       "CCITTFax con /Columns y /Height de 2^24 sobre 3 bytes (relleno de 2^45 bytes; PDFinitivo).", ccitt_gigante),
     "jpeg_sin_huffman":   ("imagen",       "JPEG baseline sin tablas de Huffman (DHT) que el escaneo usa (PDFinitivo).", jpeg_sin_huffman),
+    "jpx_componente_vacio": ("imagen",     "JPEG 2000 con un componente de 0 píxeles de ancho (parrocha).", jpx_componente_vacio),
     "guion_q":            ("interprete",   "Guiones de 100.000 números y 40.000 `q` sin `Q` (copia del estado; Teseo).", guion_q),
     "longitud_propia":    ("estructura",   "El /Length de un stream apunta a su propio objeto (recursión; goPDF).", longitud_propia),
     "xref_negativa":      ("estructura",   "Subsección de la xref clásica que empieza en el objeto -1 (índice negativo; goPDF).", xref_negativa),
@@ -738,6 +770,7 @@ CASOS = {
     "fuente_directa":     ("fuente",       "Fuente Type0 directa en los recursos, con un /W de un cuarto de millón de entradas, y un millón de `Tf` (caché que compara el diccionario entero; Centollo).", fuente_directa),
     "punto_guion":        ("interprete",   "Un punto, una línea de guiones mucho más finos que el píxel y otro punto (máscara liberada sin olvidarla; Anacleto).", punto_guion),
     "smask_recursiva":    ("interprete",   "Una SMask cuyo grupo usa un `/GS0 gs` propio con el mismo nombre que el de la página (recursión; Tinta).", smask_recursiva),
+    "union_enorme":       ("interprete",   "Unión redonda con un grosor de 10^24 pt (arco de infinitos segmentos; Colibrí).", union_enorme),
     "ps4_vacia":          ("interprete",   "Función tipo 4 con `if` seguidos que vacían la pila (índice fuera de rango; reader-core).", ps4_vacia),
     "ps4_negada":         ("interprete",   "Función tipo 4 de 60 sumas que usan dos veces la anterior y un cambio de signo (simplificación exponencial; Legio).", ps4_negada),
     "fase_guion":         ("interprete",   "Guiones `[3 2]` con una fase de 36 cifras (reducción de la fase; Churro).", fase_guion),

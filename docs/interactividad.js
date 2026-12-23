@@ -231,7 +231,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "parrocha",
-   "nombre": "parrocha 0.1.11",
+   "nombre": "parrocha 0.1.12",
    "nota": "motor propio en C++23, sin dependencias",
    "autor": "jesus-seijas-sp",
    "emoji": null
@@ -947,21 +947,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "parrocha": {
-   "inter": 0.887,
+   "inter": 0.9218,
    "ms": {
-    "scroll": 2.21,
-    "salto": 4.2,
-    "zoom": 18.88,
-    "gigante": 1204.4
+    "scroll": 1.76,
+    "salto": 4.21,
+    "zoom": 19.74,
+    "gigante": 750.92
    },
    "notas": {
-    "scroll": 0.969,
+    "scroll": 1.0,
     "salto": 1.0,
-    "zoom": 0.9344,
-    "gigante": 0.6447
+    "zoom": 0.9217,
+    "gigante": 0.7655
    },
-   "abrir": 0.9,
-   "zoom1000": 4.34,
+   "abrir": 1.2,
+   "zoom1000": 3.69,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
