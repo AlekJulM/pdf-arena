@@ -104,6 +104,8 @@ READER_CORE_TAG = 'v0.3.0'
 COTAPDF_TAG = 'v0.1.9'
 # Etiqueta de Solstice que se compila (ver compilar), commit c4fb0eb.
 SOLSTICE_TAG = 'v0.1.0'
+# Commit de Colibrí 1.2.1 que se compila (ver compilar); su binario `colibri-arena` ya es el adaptador.
+COLIBRI_COMMIT = '0adc296459541357062c12c00a468a84d43f11bfe3720341b09362513933fe5f'
 
 
 def cargo_bin():
@@ -414,6 +416,19 @@ def compilar(_args):
             '--git', 'https://github.com/cavearr/solstice-pdf.git', '--tag', SOLSTICE_TAG,
             '--locked', '--force', '--root', dir_solstice, '--bin', 'solstice', 'solstice-pdf']) + ' && ' +
             shlex.join(['cp', os.path.join(dir_solstice, 'bin', 'solstice'), os.path.join(BIN, 'solstice')])]))
+        # Colibrí: motor propio en Rust sin dependencias. Se clona con git y no con `cargo install --git` porque su
+        # repositorio usa SHA-256, que el git interno de Cargo no lee (hace falta git 2.29 o posterior).
+        dir_colibri = os.path.join(LECT, 'colibri')
+        fuente_colibri = os.path.join(dir_colibri, 'fuente')
+        trabajos.append(('colibri', ['sh', '-c', ' && '.join(shlex.join(c) for c in [
+            ['rm', '-rf', fuente_colibri],
+            ['git', 'clone', '-q', 'https://github.com/albumon/colibri-pdf.git', fuente_colibri],
+            ['git', '-C', fuente_colibri, 'checkout', '-q', COLIBRI_COMMIT],
+            ['env', f'CARGO_HOME={os.path.join(LECT, "rust", "cargo")}',
+             f'RUSTC={os.path.join(os.path.dirname(cargo), "rustc")}',
+             f'CARGO_TARGET_DIR={os.path.join(dir_colibri, "target")}', cargo, 'build', '--release', '--locked',
+             '--manifest-path', os.path.join(fuente_colibri, 'engine', 'Cargo.toml'), '--bin', 'colibri-arena'],
+            ['cp', os.path.join(dir_colibri, 'target', 'release', 'colibri-arena'), os.path.join(BIN, 'colibri')]])]))
     go = go_bin()
     if go:
         # goPDF: motor en Go puro (sin cgo). Se clona en la etiqueta fijada y su orden cmd/gopdf ya es el
@@ -775,6 +790,7 @@ TEXTO_LECTORES = """\
 - **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: motor propio en C++23 (MIT), sin MuPDF ni PDFium y sin dependencias, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador; se compila con las opciones de cada arquitectura (AVX2 en x86-64, `-mcpu=apple-m1` en Apple Silicon). Descomprime, analiza y dibuja con todos los núcleos, con el mismo dibujo sea cual sea su número, y compila las funciones PostScript (tipo 4) a un programa de registros con aritmética entera vectorial donde el análisis de rangos lo permite.
 - **[Legio](https://github.com/CarlosCaoLopez/legio)** (AGPL-3.0): motor en C con MuPDF 1.28.7 de reserva; de MuPDF usa también la lectura del fichero, los objetos y las fuentes. Se clona en la etiqueta fijada en `medir/arena.py`, su `terceros/mupdf.sh` baja MuPDF y comprueba su SHA-256, y se compila con `make`; su binario `legio` ya es el adaptador. Antes del reloj solo crea los hilos y los contextos. Descomprime e interpreta en paralelo, leyendo el contenido según se descomprime, y dibuja por bandas. Sus rutas rápidas (rachas de puntos, rondas módulo p, recortes circulares encadenados, árboles de páginas en cadena, rellenos con muchísimas aristas, mallas en retícula, mosaicos, guiones mucho más finos que un píxel) comprueban una propiedad de los datos y, si no se cumple, siguen el camino normal. Parte de esas condiciones están demostradas en Lean 4; el resto del C está probado, no demostrado.
 - **[Solstice](https://github.com/cavearr/solstice-pdf)** (de [@cavearr](https://x.com/cavearr)): motor propio en Rust (MIT o Apache-2.0), sin MuPDF ni PDFium y sin dependencias externas, que Cargo descarga y compila desde su repositorio en la etiqueta fijada en `medir/arena.py`; su binario `solstice` ya es el adaptador. Analizador, descompresor Deflate paralelo, motor de fuentes y rasterizador analítico propios; dibuja con todos los núcleos y, en macOS, acelera las funciones PostScript tipo 4 en GPU (Metal del sistema) con respaldo equivalente en CPU.
+- **[Colibrí](https://github.com/albumon/colibri-pdf)**: motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que `medir/arena.py` clona en el commit fijado y compila con Cargo; su binario `colibri-arena` ya es el adaptador. Compila las funciones de tipo 4 a código de registros que evalúa 64 puntos a la vez, reparte los sombreados y las páginas pesadas entre todos los núcleos y abandona con un error si una página pasa de 42 s o de 16 GB. Lleva dentro las tipografías de sustitución de Foxit que distribuye PDFium (BSD) y la aproximación de CMYK a RGB de pdf.js (Apache-2.0).
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 

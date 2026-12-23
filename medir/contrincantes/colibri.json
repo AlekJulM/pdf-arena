@@ -1,0 +1,8 @@
+{
+  "id": "colibri",
+  "orden": 99,
+  "nota": "motor propio en Rust, sin dependencias",
+  "autor": "albumon",
+  "repo": "https://github.com/albumon/colibri-pdf",
+  "comando": "estandar"
+}
