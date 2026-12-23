@@ -31,7 +31,8 @@
     tituloDibujos: 'Cosa disegna ogni lettore',
 
     lector: 'Lettore',
-    media: 'Media',
+    media: 'Voto',
+    notaTitulo: (a, b) => `${a} di media sugli altri cinque assi × ${b} sulle basi (Comuni e Reali)`,
     bien: 'Bene',
     dibujar: 'Disegnare',
     abrir: 'Aprire',
@@ -88,6 +89,10 @@
     ejeReal: 'Reali',
     ejeEstab: 'Stabilità',
     resumenIntro: n => `L'arena misura <strong>${n === 7 ? 'sette' : n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} cose diverse</strong> di ogni lettore di PDF, e non sono affatto la stessa cosa: un motore può brillare in una e sfracellarsi in un'altra.`,
+    resumenBasico: "<strong>Prima, le basi: è davvero un lettore di PDF?</strong> Sono le due prove che pesano di più, perché moltiplicano tutte le altre.",
+    resumenResto: "<strong>E poi il resto: quanto è bravo?</strong> Velocità, resistenza e precisione, dove i bravi si staccano dagli altri.",
+    notaExplica: "<strong>Non tutto vale uguale.</strong> Qui si cercano velocità, resistenza e precisione, ma in lettori veri: programmi che aprono qualsiasi PDF gli si dia e lo disegnano. Un codice che sa solo sbrigare i nostri mostri non è un lettore, per quanto corra. Per questo le basi non si sommano, moltiplicano: chi disegna bene le pagine normali e i PDF reali conserva tutto il voto, chi ne disegna bene metà ne tiene metà, e chi non ne disegna nessuna prende zero, anche se con i mostri è bravissimo.",
+    notaFormula: "Voto = media di Prestazioni, Interattività, Fedeltà, Stabilità e Conformità × media di Comuni e Reali",
     resumenRend: tot => `<a href="#rendimiento"><strong>Prestazioni</strong></a>: velocità e resistenza contro i <em>mostri</em>, PDF validi giganteschi progettati per torturare il visualizzatore. Conta quante pagine disegna bene e in tempo (su ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interattività</strong></a>: il motivo stesso per cui esiste questo progetto, <em>scroll e zoom fluidi in PDF enormi</em>. Misura la latenza nel passare pagine, saltare altrove, ingrandire e aprire un documento gigante; i motori di 20 anni fa non brillano proprio qui.`,
     resumenFid: '<strong>Fedeltà</strong>: sulle pagine con risposta calcolabile, quanto il disegno le si avvicina. Ciò che non disegna (errore, crash, tempo scaduto) o disegna male vale zero. Premia chi <em>azzecca il disegno</em>, non chi sprinta; parecchi motori maturi approssimano questi mostri e prendono un voto basso.',
@@ -99,7 +104,7 @@
       + (o.I ? `; il più fluido prende un <strong>${o.maxInter}</strong> in interattività` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lettore disegna' : 'lettori disegnano'} tutte le ${o.CTOT} feature` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'sopravvive' : 'sopravvivono'} a tutti i ${o.ETOT} casi ostili` : '')
-      + `. Ordinato per la <strong>Media</strong> dei ${o.nEjes === 7 ? 'sette' : o.nEjes === 6 ? 'sei' : o.nEjes === 5 ? 'cinque' : o.nEjes === 4 ? 'quattro' : o.nEjes === 3 ? 'tre' : o.nEjes} assi; clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
+      + `. Ordinato per <strong>Voto</strong>, la media degli altri cinque assi moltiplicata per le basi (Comuni e Reali); clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
     radarExplica: ejes => `Ogni contendente è un poligono con un asse per dimensione (${ejes}), ciascuno che va da 0 al centro al 100 % del suo totale alla punta. Più grande è il poligono, migliore è il motore; la sua forma rivela i punti deboli. Clicca un nome nella legenda per nasconderlo, o filtra i lettori nella barra laterale.`,
     radarAria: 'Grafico radar degli assi per lettore',
     radarLeyendaTitulo: 'Clicca per mostrare o nascondere nel grafico',
@@ -113,7 +118,7 @@
     leyResumenFid: '<strong>Fedeltà</strong>: vicinanza alla risposta corretta, in percentuale; ciò che non disegna o disegna male vale zero',
     leyResumenInter: '<strong>Interattività</strong>: voto di fluidità nel passare pagine, saltare, ingrandire e aprire un documento gigante (più è meglio)',
     leyResumenReal: '<strong>Reali</strong>: percentuale di pagine di PDF altrui che disegna come i lettori maturi',
-    leyResumenMedia: n => `<strong>Media</strong>: media dei ${n === 7 ? 'sette' : n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} assi normalizzati a 0-100 %; indicativa, visto che ogni asse misura qualcosa di diverso`,
+    leyResumenMedia: "<strong>Voto</strong>: la media di Prestazioni, Interattività, Fedeltà, Stabilità e Conformità, moltiplicata per le basi (la media di Comuni e Reali). Correre forte non compensa una pagina normale disegnata male",
 
     // Prestazioni
     rendIntro1: (lado, lim, gb) => `Ogni prova avvia il lettore in un processo nuovo, apre uno dei PDF e disegna una pagina con il lato più lungo a ${lado} px.
@@ -196,7 +201,7 @@
     corrIntro2: "La risposta si calcola dalla stessa scena, senza alcun motore, e si confronta la pagina intera. L'ammorbidimento dei bordi non conta, ma ogni pagina è estratta in modo che si noti se manca uno qualsiasi dei suoi tre elementi. Nemmeno la velocità conta.",
     leyCorr: 'Ogni colonna è un elemento: in quante delle pagine che lo contengono il lettore ci azzecca (✓, in tutte). Una pagina sbagliata conta nelle sue tre colonne, quindi quello che un motore non sa fare è ciò che ha la colonna più bassa.',
     corrMuestraTitulo: 'Qualcuna, per farti un\'idea',
-    corrMuestraIntro: n => `Le stesse ${n} pagine per tutti. Insieme contengono tutti e quindici gli elementi.`,
+    corrMuestraIntro: n => `Le stesse ${n} pagine per tutti. Insieme contengono tutti gli elementi.`,
     corrTipos: {
       relleno: "forme",
       trazo: "tratti",
@@ -213,6 +218,12 @@
       form: "form",
       mosaico: "mosaici",
       tabla: "tabelle",
+      trama: "trame",
+      puntos: "punteggiati",
+      heredado: "simboli",
+      fusion: "form con fusione",
+      funcion: "funzioni",
+      escaneo: "scansioni grandi",
     },
 
     // PDFs reales
@@ -598,6 +609,12 @@
       form: "Form XObject annidati, con matrice e ritaglio.",
       mosaico: "Motivi a mosaico.",
       tabla: "Tabelle: celle, linee e numeri.",
+      trama: "Trame fini (quadretti, righe, griglie) che lasciano vedere il colore sottostante.",
+      puntos: "Linee di punti tondi.",
+      heredado: "Simboli che prendono colore e spessore da chi li chiama.",
+      fusion: "Form lunghi con modi di fusione all'interno.",
+      funcion: "Sfumature di funzione con calcoli interi e dominio ridotto.",
+      escaneo: "Scansioni di oltre 64 megapixel.",
     },
 
     subpruebas: {

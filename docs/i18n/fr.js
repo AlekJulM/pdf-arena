@@ -31,7 +31,8 @@
     tituloDibujos: 'Ce que chaque lecteur dessine',
 
     lector: 'Lecteur',
-    media: 'Moyenne',
+    media: 'Note',
+    notaTitulo: (a, b) => `${a} en moyenne sur les cinq autres axes × ${b} sur les bases (Ordinaires et Réels)`,
     bien: 'Bon',
     dibujar: 'Dessiner',
     abrir: 'Ouvrir',
@@ -88,6 +89,10 @@
     ejeReal: 'Réels',
     ejeEstab: 'Stabilité',
     resumenIntro: n => `L'arène mesure <strong>${n === 7 ? 'sept' : n === 6 ? 'six' : n === 5 ? 'cinq' : n === 4 ? 'quatre' : n === 3 ? 'trois' : n} choses différentes</strong> de chaque lecteur de PDF, et ça n'a rien à voir : un moteur peut briller sur l'une et se vautrer sur l'autre.`,
+    resumenBasico: "<strong>D'abord, les bases : est-ce bien un lecteur de PDF ?</strong> Ce sont les deux épreuves qui pèsent le plus, car elles multiplient toutes les autres.",
+    resumenResto: "<strong>Ensuite, le reste : que vaut-il ?</strong> Vitesse, endurance et précision, là où les bons se détachent des autres.",
+    notaExplica: "<strong>Tout ne compte pas pareil.</strong> On cherche ici la vitesse, l'endurance et la précision, mais chez de vrais lecteurs : des programmes qui ouvrent n'importe quel PDF et le dessinent. Un code qui ne sait qu'expédier nos monstres n'est pas un lecteur, aussi vite qu'il coure. Les bases ne s'ajoutent donc pas, elles multiplient : qui dessine bien les pages normales et les PDF réels garde toute sa note, qui en dessine bien la moitié n'en garde que la moitié, et qui n'en dessine aucune a zéro, même en brillant face aux monstres.",
+    notaFormula: "Note = moyenne de Performance, Interactivité, Fidélité, Stabilité et Conformité × moyenne d'Ordinaires et de Réels",
     resumenRend: tot => `<a href="#rendimiento"><strong>Performance</strong></a> : vitesse et endurance face aux <em>monstres</em>, des PDF valides gigantesques conçus pour torturer le visionneur. Compte combien de pages il dessine bien et dans les temps (sur ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interactivité</strong></a> : la raison d'être du projet, le <em>défilement et le zoom fluides dans de gros PDF</em>. Mesure la latence quand on tourne les pages, qu'on saute ailleurs, qu'on zoome et qu'on ouvre un document géant ; les moteurs vieux de 20 ans ne brillent pas franchement ici.`,
     resumenFid: '<strong>Fidélité</strong> : sur les pages à réponse calculable, à quel point le dessin s’en approche. Ce qu’il ne dessine pas (erreur, plantage, manque de temps) ou dessine mal vaut zéro. Elle récompense celui qui <em>dessine juste</em>, pas celui qui sprinte ; bien des moteurs chevronnés approximent ces monstres et récoltent une note minable.',
@@ -99,7 +104,7 @@
       + (o.I ? `; le plus fluide obtient <strong>${o.maxInter}</strong> en interactivité` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lecteur dessine' : 'lecteurs dessinent'} les ${o.CTOT} fonctionnalités` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'survit' : 'survivent'} aux ${o.ETOT} cas hostiles` : '')
-      + `. Trié par la <strong>Moyenne</strong> des ${o.nEjes === 7 ? 'sept' : o.nEjes === 6 ? 'six' : o.nEjes === 5 ? 'cinq' : o.nEjes === 4 ? 'quatre' : o.nEjes === 3 ? 'trois' : o.nEjes} axes ; cliquez sur le nom d'une colonne pour trier par elle, ou sur un chiffre pour sauter à son tableau complet.`,
+      + `. Trié par <strong>Note</strong>, la moyenne des cinq autres axes multipliée par les bases (Ordinaires et Réels) ; cliquez sur le nom d'une colonne pour trier par elle, ou sur un chiffre pour sauter à son tableau complet.`,
     radarExplica: ejes => `Chaque concurrent est un polygone avec un axe par dimension (${ejes}), chacun allant de 0 au centre à 100 % de son total à la pointe. Plus le polygone est grand, meilleur est le moteur ; sa forme trahit les points faibles. Cliquez sur un nom de la légende pour le masquer, ou filtrez les lecteurs dans la barre latérale.`,
     radarAria: 'Graphique radar des axes par lecteur',
     radarLeyendaTitulo: 'Cliquez pour afficher ou masquer sur le graphique',
@@ -113,7 +118,7 @@
     leyResumenFid: '<strong>Fidélité</strong> : proximité avec la bonne réponse, en pourcentage ; ce qu’il ne dessine pas ou dessine mal vaut zéro',
     leyResumenInter: '<strong>Interactivité</strong> : note de fluidité pour tourner les pages, sauter, zoomer et ouvrir un document géant (plus il y en a, mieux c\'est)',
     leyResumenReal: '<strong>Réels</strong> : pourcentage de pages de PDF écrits par d\'autres qu\'il dessine comme les lecteurs matures',
-    leyResumenMedia: n => `<strong>Moyenne</strong> : moyenne des ${n === 7 ? 'sept' : n === 6 ? 'six' : n === 5 ? 'cinq' : n === 4 ? 'quatre' : n === 3 ? 'trois' : n} axes normalisés de 0 à 100 % ; un repère grossier, chaque axe mesurant quelque chose de différent`,
+    leyResumenMedia: "<strong>Note</strong> : la moyenne de Performance, Interactivité, Fidélité, Stabilité et Conformité, multipliée par les bases (la moyenne d'Ordinaires et de Réels). Courir vite ne rachète pas une page normale mal dessinée",
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Chaque test démarre le lecteur dans un processus neuf, ouvre l'un des PDF et dessine une page avec son plus grand côté à ${lado} px.
@@ -196,7 +201,7 @@
     corrIntro2: "La réponse est calculée à partir de la même scène, sans aucun moteur, et la page est comparée en entier. Le lissage des bords ne compte pas, mais chaque page est tirée de façon que l'absence de n'importe lequel de ses trois éléments se remarque. La vitesse ne compte pas non plus.",
     leyCorr: "Chaque colonne est un élément : sur combien des pages qui en contiennent le lecteur réussit (✓, toutes). Une page ratée compte dans ses trois colonnes, donc ce qu'un moteur ne sait pas faire, c'est ce qui a la colonne la plus basse.",
     corrMuestraTitulo: 'Quelques-unes, pour voir',
-    corrMuestraIntro: n => `Les mêmes ${n} pages pour tous. À elles toutes, elles contiennent les quinze éléments.`,
+    corrMuestraIntro: n => `Les mêmes ${n} pages pour tous. À elles toutes, elles contiennent tous les éléments.`,
     corrTipos: {
       relleno: "formes",
       trazo: "traits",
@@ -213,6 +218,12 @@
       form: "forms",
       mosaico: "mosaïques",
       tabla: "tableaux",
+      trama: "trames",
+      puntos: "pointillés",
+      heredado: "symboles",
+      fusion: "forms fusionnés",
+      funcion: "fonctions",
+      escaneo: "grands scans",
     },
 
     // PDFs reales
@@ -598,6 +609,12 @@
       form: "Form XObjects imbriqués, avec matrice et découpe.",
       mosaico: "Motifs de mosaïque.",
       tabla: "Tableaux : cellules, lignes et nombres.",
+      trama: "Trames fines (carrés, rayures, grilles) qui laissent voir la couleur du dessous.",
+      puntos: "Lignes de points ronds.",
+      heredado: "Symboles qui prennent la couleur et l'épaisseur de celui qui les appelle.",
+      fusion: "Forms longs avec des modes de fusion à l'intérieur.",
+      funcion: "Dégradés de fonction avec calculs entiers et domaine réduit.",
+      escaneo: "Scans de plus de 64 mégapixels.",
     },
 
     subpruebas: {

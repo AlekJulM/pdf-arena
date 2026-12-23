@@ -31,7 +31,8 @@
     tituloDibujos: 'O que cada leitor desenha',
 
     lector: 'Leitor',
-    media: 'Média',
+    media: 'Nota',
+    notaTitulo: (a, b) => `${a} de média nos outros cinco eixos × ${b} no básico (Correntes e Reais)`,
     bien: 'Bem',
     dibujar: 'Desenhar',
     abrir: 'Abrir',
@@ -88,6 +89,10 @@
     ejeReal: 'Reais',
     ejeEstab: 'Estabilidade',
     resumenIntro: n => `A arena mede <strong>${n === 7 ? 'sete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'quatro' : n === 3 ? 'três' : n} coisas diferentes</strong> de cada leitor de PDF, e não são nada a mesma coisa: um motor pode brilhar numa e estatelar-se noutra.`,
+    resumenBasico: "<strong>Primeiro, o básico: isto é um leitor de PDF?</strong> São as duas provas que mais pesam, porque multiplicam todas as outras.",
+    resumenResto: "<strong>E depois, o resto: quão bom é?</strong> Velocidade, resistência e precisão, onde os bons se separam dos normais.",
+    notaExplica: "<strong>Nem tudo pontua por igual.</strong> Aqui procura-se velocidade, resistência e precisão, mas em leitores a sério: programas que abrem o PDF que lhes atirarem e o desenham. Um código que só sabe despachar os nossos monstros não é um leitor, por muito que corra. Por isso o básico não soma, multiplica: quem desenha bem as páginas normais e os PDFs reais conserva a nota toda, quem desenha bem metade fica com metade, e quem não desenha nenhuma leva um zero, mesmo que brilhe nos monstros.",
+    notaFormula: "Nota = média de Desempenho, Interatividade, Fidelidade, Estabilidade e Conformidade × média de Correntes e Reais",
     resumenRend: tot => `<a href="#rendimiento"><strong>Desempenho</strong></a>: velocidade e resistência contra os <em>monstros</em>, PDFs válidos gigantescos feitos para torturar o visualizador. Conta quantas páginas desenha bem e a tempo (de ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interatividade</strong></a>: toda a razão de ser deste projeto, <em>scroll e zoom fluidos em PDFs enormes</em>. Mede a latência ao passar páginas, saltar para outro sítio, ampliar e abrir um documento gigante; os motores com 20 anos não brilham propriamente aqui.`,
     resumenFid: '<strong>Fidelidade</strong>: nas páginas com resposta calculável, quão perto dela chega o desenho. O que não desenha (erro, queda, falta de tempo) ou desenha mal vale zero. Premeia quem <em>acerta no desenho</em>, não quem corre; muitos motores maduros aproximam estes monstros e tiram nota baixa.',
@@ -99,7 +104,7 @@
       + (o.I ? `; o mais fluido tira <strong>${o.maxInter}</strong> em interatividade` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'leitor desenha' : 'leitores desenham'} todas as ${o.CTOT} features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'sobrevive' : 'sobrevivem'} a todos os ${o.ETOT} casos hostis` : '')
-      + `. Ordenado pela <strong>Média</strong> dos ${o.nEjes === 7 ? 'sete' : o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'quatro' : o.nEjes === 3 ? 'três' : o.nEjes} eixos; clique no nome de uma coluna para ordenar por ela, ou num número para ir à sua tabela completa.`,
+      + `. Ordenado pela <strong>Nota</strong>, que é a média dos outros cinco eixos multiplicada pelo básico (Correntes e Reais); clique no nome de uma coluna para ordenar por ela, ou num número para ir à sua tabela completa.`,
     radarExplica: ejes => `Cada concorrente é um polígono com um eixo por dimensão (${ejes}), cada um do 0 no centro aos 100 % do seu total na ponta. Quanto maior o polígono, melhor o motor; a sua forma denuncia os pontos fracos. Clique num nome da legenda para o ocultar, ou filtre leitores na barra lateral.`,
     radarAria: 'Gráfico radar dos eixos por leitor',
     radarLeyendaTitulo: 'Clique para mostrar ou ocultar no gráfico',
@@ -113,7 +118,7 @@
     leyResumenFid: '<strong>Fidelidade</strong>: proximidade à resposta correta, em percentagem; o que não desenha ou desenha mal vale zero',
     leyResumenInter: '<strong>Interatividade</strong>: nota de fluidez ao passar páginas, saltar, ampliar e abrir um documento gigante (mais é melhor)',
     leyResumenReal: '<strong>Reais</strong>: percentagem de páginas de PDFs alheios que desenha como os leitores maduros',
-    leyResumenMedia: n => `<strong>Média</strong>: média dos ${n === 7 ? 'sete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'quatro' : n === 3 ? 'três' : n} eixos normalizados a 0-100 %; um guia aproximado, já que cada eixo mede algo diferente`,
+    leyResumenMedia: "<strong>Nota</strong>: a média de Desempenho, Interatividade, Fidelidade, Estabilidade e Conformidade, multiplicada pelo básico (a média de Correntes e Reais). Correr muito não compensa desenhar mal uma página normal",
 
     // Desempenho
     rendIntro1: (lado, lim, gb) => `Cada teste arranca o leitor num processo novo, abre um dos PDFs e desenha uma página com o lado maior a ${lado} px.
@@ -196,7 +201,7 @@
     corrIntro2: 'A resposta calcula-se a partir da mesma cena, sem nenhum motor, e compara-se a página inteira. A suavização das margens não conta, mas cada página é sorteada de forma a notar-se se falta qualquer um dos três elementos. A velocidade também não conta.',
     leyCorr: 'Cada coluna é um elemento: em quantas das páginas que o levam o leitor acerta (✓, em todas). Uma página falhada conta nas suas três colunas, por isso o que um motor não sabe fazer é o que tem a coluna mais baixa.',
     corrMuestraTitulo: 'Umas quantas, para veres',
-    corrMuestraIntro: n => `As mesmas ${n} páginas para todos. Entre elas estão os quinze elementos.`,
+    corrMuestraIntro: n => `As mesmas ${n} páginas para todos. Entre elas estão todos os elementos.`,
     corrTipos: {
       relleno: "formas",
       trazo: "traços",
@@ -213,6 +218,12 @@
       form: "forms",
       mosaico: "mosaicos",
       tabla: "tabelas",
+      trama: "tramas",
+      puntos: "pontilhados",
+      heredado: "símbolos",
+      fusion: "forms com fusão",
+      funcion: "funções",
+      escaneo: "digitalizações grandes",
     },
 
     // PDFs reales
@@ -598,6 +609,12 @@
       form: "Form XObjects aninhados, com matriz e recorte.",
       mosaico: "Padrões de mosaico.",
       tabla: "Tabelas: células, linhas e números.",
+      trama: "Tramas finas (quadrados, riscas, grelhas) que deixam ver a cor de baixo.",
+      puntos: "Linhas de pontos redondos.",
+      heredado: "Símbolos que tomam a cor e a espessura de quem os chama.",
+      fusion: "Forms longos com modos de fusão lá dentro.",
+      funcion: "Sombreados de função com contas inteiras e domínio recortado.",
+      escaneo: "Digitalizações de mais de 64 megapíxeis.",
     },
 
     subpruebas: {

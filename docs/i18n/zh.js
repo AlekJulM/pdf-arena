@@ -31,7 +31,8 @@
     tituloDibujos: '各家阅读器到底画了个啥',
 
     lector: '阅读器',
-    media: '平均',
+    media: '总分',
+    notaTitulo: (a, b) => `其他五个维度平均 ${a} × 基本功 ${b}（普通和真实）`,
     bien: '画对',
     dibujar: '渲染',
     abrir: '打开',
@@ -86,6 +87,10 @@
     ejeReal: '真实',
     ejeEstab: '稳定性',
     resumenIntro: n => `竞技场从 <strong>${n === 7 ? '七' : n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个不同维度</strong>考察每款 PDF 阅读器，而且它们互不相干：一个引擎完全可能这项封神、那项拉胯。`,
+    resumenBasico: "<strong>先看基本功：这到底是不是 PDF 阅读器？</strong>这两项分量最重，因为其他各项都要乘以它们。",
+    resumenResto: "<strong>再看其他：它有多好？</strong>速度、耐力和精度，高手在这里拉开差距。",
+    notaExplica: "<strong>各项的分量并不相同。</strong>我们追求速度、耐力和精度，但前提是真正的阅读器：不管扔给它什么 PDF，都能打开并画出来的程序。只会对付我们这些怪兽的代码，跑得再快也不算阅读器。所以基本功不是相加，而是相乘：普通页面和真实 PDF 都画得好，总分全部保留；只画对一半，总分就剩一半；一页都画不对，就算把怪兽收拾得服服帖帖也是零分。",
+    notaFormula: "总分 = 性能、交互性、保真度、稳定性、符合度的平均值 × 普通和真实的平均值",
     resumenRend: tot => `<a href="#rendimiento"><strong>性能</strong></a>：面对<em>怪兽</em>时的速度和耐力——那些专门为折磨阅读器而设计的巨型合法 PDF。统计它能按时画对多少页（共 ${tot} 页）。`,
     resumenInter: '<a href="#interactividad"><strong>交互性</strong></a>：本项目存在的意义——<em>在大 PDF 里丝滑地滚动和缩放</em>。测量翻页、跳到别处、放大以及打开巨型文档时的延迟；在这一项上，20 岁高龄的老牌引擎可风光不起来。',
     resumenFid: '<strong>保真度</strong>：在有可计算答案的页面上，画得离正确答案有多近。没画出来（报错、崩溃、超时）或画错的一律算零分。奖励的是<em>画得对</em>，不是跑得快；不少成熟引擎对这些怪兽只求“差不多得了”，分数自然难看。',
@@ -97,7 +102,7 @@
       + (o.I ? `；最丝滑的那位交互性拿到 <strong>${o.maxInter}</strong>` : '')
       + (o.C && o.confPlenos ? `；<strong>${o.confPlenos}</strong> 款阅读器把 ${o.CTOT} 项特性全部画出` : '')
       + (o.E && o.estPlenos ? `；<strong>${o.estPlenos}</strong> 款扛住了全部 ${o.ETOT} 个恶意用例` : '')
-      + `。按${o.nEjes === 7 ? '七' : o.nEjes === 6 ? '六' : o.nEjes === 5 ? '五' : o.nEjes === 4 ? '四' : ' ' + o.nEjes + ' '}个维度的<strong>平均</strong>排序；点列名按该列排序，点数字直达完整表格。`,
+      + `。按<strong>总分</strong>排序：其他五个维度的平均值乘以基本功（普通和真实）；点列名按该列排序，点数字直达完整表格。`,
     radarExplica: ejes => `每位选手都是一个多边形，每个维度一条轴（${ejes}），从中心到顶点代表该项满分的 0 到 100 %。多边形越大，引擎越强；形状一眼暴露短板。点图例里的名字可以把它藏起来，也可以在侧边栏筛选阅读器。`,
     radarAria: '各阅读器的维度雷达图',
     radarLeyendaTitulo: '点击在图中显示或隐藏',
@@ -111,7 +116,7 @@
     leyResumenFid: '<strong>保真度</strong>：与正确答案的接近百分比；没画出来或画错的算零分',
     leyResumenInter: '<strong>交互性</strong>：翻页、跳转、放大和打开巨型文档的流畅度评分（越高越好）',
     leyResumenReal: '<strong>真实</strong>：别人的 PDF 中，与成熟阅读器画得一样的页面所占百分比',
-    leyResumenMedia: n => `<strong>平均</strong>：${n === 7 ? '七' : n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个维度各自归一化到 0-100 % 后取平均；仅供参考，每个维度测的东西都不一样`,
+    leyResumenMedia: "<strong>总分</strong>：性能、交互性、保真度、稳定性和符合度五项的平均值，乘以基本功（普通和真实的平均值）。跑得再快，也弥补不了把一张普通页面画错",
 
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `每项测试都在一个全新进程里启动阅读器，打开一个 PDF，按长边 ${lado} px 渲染一页。
@@ -194,7 +199,7 @@
     corrIntro2: '答案由同一个场景直接计算得出，不借助任何引擎，并且整页比较。边缘的平滑不算差异，但每一页都经过挑选，三个元素少了哪一个都看得出来。速度同样不计。',
     leyCorr: '每一列是一种元素：在含有它的页面中，阅读器画对了多少页（✓ 表示全对）。画错的页面会同时计入它的三列，所以引擎不会的，就是数字最低的那一列。',
     corrMuestraTitulo: '挑几页给你看看',
-    corrMuestraIntro: n => `所有阅读器都是同样的 ${n} 页，合起来包含全部十五种元素。`,
+    corrMuestraIntro: n => `所有阅读器都是同样的 ${n} 页，合起来包含全部元素。`,
     corrTipos: {
       relleno: "形状",
       trazo: "描边",
@@ -211,6 +216,12 @@
       form: "表单对象",
       mosaico: "平铺图案",
       tabla: "表格",
+      trama: "细密图案",
+      puntos: "点线",
+      heredado: "符号",
+      fusion: "混合表单",
+      funcion: "函数",
+      escaneo: "大幅扫描",
     },
 
     // PDFs reales
@@ -606,6 +617,12 @@
       form: "嵌套的 Form XObject，带矩阵和裁剪。",
       mosaico: "平铺图案。",
       tabla: "表格：单元格、线条和数字。",
+      trama: "细密图案（方块、线、网格），能透出下面的颜色。",
+      puntos: "由圆点组成的点线。",
+      heredado: "符号：颜色和线宽由调用者决定。",
+      fusion: "内部带混合模式的长 Form。",
+      funcion: "函数着色：整数运算，定义域被裁小。",
+      escaneo: "超过 6400 万像素的扫描图。",
     },
 
     subpruebas: {

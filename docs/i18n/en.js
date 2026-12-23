@@ -31,7 +31,8 @@
     tituloDibujos: 'What each reader draws',
 
     lector: 'Reader',
-    media: 'Average',
+    media: 'Score',
+    notaTitulo: (a, b) => `${a} on average across the other five axes × ${b} on the basics (Everyday and Real)`,
     bien: 'Good',
     dibujar: 'Render',
     abrir: 'Open',
@@ -88,6 +89,10 @@
     ejeReal: 'Real',
     ejeEstab: 'Stability',
     resumenIntro: n => `The arena measures <strong>${n === 7 ? 'seven' : n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} different things</strong> about every PDF reader, and they are not the same thing at all: an engine can shine in one and faceplant in another.`,
+    resumenBasico: "<strong>First, the basics: is this a PDF reader at all?</strong> These two tests weigh the most, because they multiply all the others.",
+    resumenResto: "<strong>Then, everything else: how good is it?</strong> Speed, endurance and precision, where the good ones pull away from the rest.",
+    notaExplica: "<strong>Not everything counts the same.</strong> We're after speed, endurance and precision, but in real readers: programs that open whatever PDF you throw at them and draw it. Code that only knows how to polish off our monsters is not a reader, however fast it runs. That's why the basics don't add, they multiply: draw ordinary pages and real PDFs well and you keep your whole score, draw half of them well and you keep half, draw none and you get a zero, even if you ace the monsters.",
+    notaFormula: "Score = average of Performance, Interactivity, Fidelity, Stability and Conformance × average of Everyday and Real",
     resumenRend: tot => `<a href="#rendimiento"><strong>Performance</strong></a>: speed and stamina against the <em>monsters</em>, gigantic valid PDFs designed to torture the viewer. Counts how many pages it draws right and on time (out of ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interactivity</strong></a>: the whole reason this project exists, <em>smooth scrolling and zooming in huge PDFs</em>. Measures the latency of flipping pages, jumping somewhere else, zooming in and opening a giant document; the 20-year-old engines don't exactly shine here.`,
     resumenFid: '<strong>Fidelity</strong>: on the pages with a computable answer, how close the drawing gets. Whatever it fails to draw (error, crash, out of time) or draws wrong is worth zero. It rewards whoever <em>gets the picture right</em>, not whoever sprints; plenty of mature engines approximate these monsters and score low.',
@@ -99,7 +104,7 @@
       + (o.I ? `; the smoothest gets <strong>${o.maxInter}</strong> on interactivity` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'reader draws' : 'readers draw'} all ${o.CTOT} features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'survives' : 'survive'} all ${o.ETOT} hostile cases` : '')
-      + `. Sorted by the <strong>Average</strong> of the ${o.nEjes === 7 ? 'seven' : o.nEjes === 6 ? 'six' : o.nEjes === 5 ? 'five' : o.nEjes === 4 ? 'four' : o.nEjes === 3 ? 'three' : o.nEjes} axes; click a column name to sort by it, or a number to jump to its full table.`,
+      + `. Sorted by <strong>Score</strong>, the average of the other five axes multiplied by the basics (Everyday and Real); click a column name to sort by it, or a number to jump to its full table.`,
     radarExplica: ejes => `Each contender is a polygon with one axis per dimension (${ejes}), each running from 0 at the center to 100 % of its total at the tip. The bigger the polygon, the better the engine; its shape gives away the weak spots. Click a name in the legend to hide it, or filter readers in the sidebar.`,
     radarAria: 'Radar chart of the axes per reader',
     radarLeyendaTitulo: 'Click to show or hide on the chart',
@@ -113,7 +118,7 @@
     leyResumenFid: '<strong>Fidelity</strong>: closeness to the correct answer, in percent; anything not drawn or drawn wrong is worth zero',
     leyResumenInter: '<strong>Interactivity</strong>: smoothness score for flipping pages, jumping, zooming and opening a giant document (more is better)',
     leyResumenReal: '<strong>Real</strong>: percentage of pages from other people\'s PDFs drawn the way the mature readers do',
-    leyResumenMedia: n => `<strong>Average</strong>: mean of the ${n === 7 ? 'seven' : n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} axes normalized to 0-100 %; a rough guide, since each axis measures something different`,
+    leyResumenMedia: "<strong>Score</strong>: the average of Performance, Interactivity, Fidelity, Stability and Conformance, multiplied by the basics (the average of Everyday and Real). Being fast doesn't make up for botching an ordinary page",
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Every test starts the reader in a fresh process, opens one of the PDFs and draws a page with its longest side at ${lado} px.
@@ -196,7 +201,7 @@
     corrIntro2: 'The answer is computed from the very same scene, with no engine involved, and the whole page is compared. Edge smoothing doesn\'t count, but every page is drawn so that you can tell if any of its three elements is missing. Speed doesn\'t count either.',
     leyCorr: 'Each column is an element: on how many of the pages that have it the reader gets it right (✓, all of them). A failed page counts in its three columns, so what an engine can\'t do is whatever has the lowest column.',
     corrMuestraTitulo: 'A few of them, so you can see',
-    corrMuestraIntro: n => `The same ${n} pages for everyone. Between them they carry all fifteen elements.`,
+    corrMuestraIntro: n => `The same ${n} pages for everyone. Between them they carry every element.`,
     corrTipos: {
       relleno: "shapes",
       trazo: "strokes",
@@ -213,6 +218,12 @@
       form: "forms",
       mosaico: "tilings",
       tabla: "tables",
+      trama: "fine patterns",
+      puntos: "dotted lines",
+      heredado: "symbols",
+      fusion: "blended forms",
+      funcion: "functions",
+      escaneo: "large scans",
     },
 
     // PDFs reales
@@ -598,6 +609,12 @@
       form: "Nested Form XObjects, with matrix and clipping.",
       mosaico: "Tiling patterns.",
       tabla: "Tables: cells, lines and numbers.",
+      trama: "Fine patterns (squares, lines, grids) that let the color underneath show through.",
+      puntos: "Lines of round dots.",
+      heredado: "Symbols that take their color and width from whoever calls them.",
+      fusion: "Long Forms with blend modes inside.",
+      funcion: "Function shadings with integer arithmetic and a clipped domain.",
+      escaneo: "Scans of more than 64 megapixels.",
     },
 
     subpruebas: {

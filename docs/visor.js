@@ -346,17 +346,19 @@ function seccionResumen() {
   const celdaReal = v => v == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro media"><a href="#reales" title="${esc(t('realTitulo', v.bien, v.tot))}">${pct(v.media)}</a></td>`;
-  // Media: promedio de los ejes que SÍ miden al lector, cada uno normalizado a 0..1.
-  const media = (r, e, c, fn, iv, v, co) => {
-    const p = [r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT,
-               fn == null ? null : fn.media, iv == null ? null : iv, v == null ? null : v.media,
-               co == null ? null : co / PTOT].filter(x => x != null);
-    return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null;
+  // Nota: la media de los ejes de lucimiento, multiplicada por lo básico (la media de páginas corrientes y PDFs reales).
+  // Dibujar una página normal es la condición para que lo demás cuente, no un mérito más que se compense corriendo.
+  const promedio = xs => { const p = xs.filter(x => x != null); return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null; };
+  const nota = (r, e, c, fn, iv, v, co) => {
+    const luce = promedio([r == null ? null : r / RTOT, e == null ? null : e / ETOT, c == null ? null : c / CTOT,
+                           fn == null ? null : fn.media, iv]);
+    const basico = promedio([v == null ? null : v.media, co == null ? null : co / PTOT]);
+    return luce == null ? { m: null } : { m: luce * (basico == null ? 1 : basico), luce, basico };
   };
   const filas = ls.map((l, indice) => {
     const r = l.emoji ? null : rendBien(l);
     const e = estBien(l), c = confBien(l), fn = fidBien(l), iv = interBien(l), v = realBien(l), co = corrBien(l);
-    const m = media(r, e, c, fn, iv, v, co);
+    const { m, luce, basico } = nota(r, e, c, fn, iv, v, co);
     const claves = {
       lector: l.nombre,
       media: m == null ? 2 : -m,
@@ -370,18 +372,18 @@ function seccionResumen() {
     };
     const frac = { rend: (r || 0) / RTOT, estab: E ? (e || 0) / ETOT : 0, conf: C ? (c || 0) / CTOT : 0,
                    fid: fn ? fn.media : 0, inter: iv != null ? iv : 0, real: v ? v.media : 0, corr: P ? (co || 0) / PTOT : 0 };
-    return { l, r, e, c, fn, iv, v, co, m, frac, claves, indice };
+    return { l, r, e, c, fn, iv, v, co, m, luce, basico, frac, claves, indice };
   });
   const ordenadas = ordenar(id, filas, { col: 'media', asc: true });
   const sm = t('sinMedir');
   const cuerpo = ordenadas.map(f => `<tr>
       <td class="izq lector fija">${conAutor(f.l)}</td>
-      ${f.m == null ? celdaEmoji(f.l, sm) : `<td class="centro media">${pct(f.m)}</td>`}
+      ${f.m == null ? celdaEmoji(f.l, sm) : `<td class="centro media"${f.basico == null ? '' : ` title="${esc(t('notaTitulo', pct(f.luce), pct(f.basico)))}"`}>${pct(f.m)}</td>`}
+      ${P ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaEje(f.co, PTOT, '#corrientes')) : ''}
+      ${V ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaReal(f.v)) : ''}
       ${f.l.emoji ? celdaEmoji(f.l, sm) : celdaEje(f.r, RTOT, '#rendimiento')}
       ${I ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaInter(f.iv)) : ''}
       ${f.l.emoji ? celdaEmoji(f.l, sm) : celdaFid(f.fn)}
-      ${P ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaEje(f.co, PTOT, '#corrientes')) : ''}
-      ${V ? (f.l.emoji ? celdaEmoji(f.l, sm) : celdaReal(f.v)) : ''}
       ${E ? celdaEje(f.e, ETOT, '#estabilidad') : ''}
       ${C ? celdaEje(f.c, CTOT, '#conformidad') : ''}
     </tr>`).join('');
@@ -399,12 +401,18 @@ function seccionResumen() {
     ${metaRonda()}
     <div class="entrada">
       <p>${t('resumenIntro', nEjes)}</p>
+      <p>${t('notaExplica')}</p>
+      <p class="formula">${t('notaFormula')}</p>
+      ${P || V ? `<p>${t('resumenBasico')}</p>
+      <ul>
+        ${P ? `<li>${t('resumenCorr', PTOT)}</li>` : ''}
+        ${V ? `<li>${t('resumenReal', V.juzgadas)}</li>` : ''}
+      </ul>` : ''}
+      <p>${t('resumenResto')}</p>
       <ul>
         <li>${t('resumenRend', RTOT)}</li>
         ${I ? `<li>${t('resumenInter')}</li>` : ''}
         <li>${t('resumenFid')}</li>
-        ${P ? `<li>${t('resumenCorr', PTOT)}</li>` : ''}
-        ${V ? `<li>${t('resumenReal', V.juzgadas)}</li>` : ''}
         ${E ? `<li>${t('resumenEstab', ETOT)}</li>` : ''}
         ${C ? `<li>${t('resumenConf', CTOT)}</li>` : ''}
       </ul>
@@ -453,11 +461,11 @@ function seccionResumen() {
         <tr>
           ${cabeceraOrdenable(id, 'lector', t('lector'), 'izq fija')}
           ${cabeceraOrdenable(id, 'media', t('media'), 'centro')}
+          ${P ? cabeceraOrdenable(id, 'corr', t('ejeCorr'), 'centro') : ''}
+          ${V ? cabeceraOrdenable(id, 'real', t('ejeReal'), 'centro') : ''}
           ${cabeceraOrdenable(id, 'rend', t('ejeRend'), 'centro')}
           ${I ? cabeceraOrdenable(id, 'inter', t('ejeInter'), 'centro') : ''}
           ${cabeceraOrdenable(id, 'fid', t('ejeFid'), 'centro')}
-          ${P ? cabeceraOrdenable(id, 'corr', t('ejeCorr'), 'centro') : ''}
-          ${V ? cabeceraOrdenable(id, 'real', t('ejeReal'), 'centro') : ''}
           ${E ? cabeceraOrdenable(id, 'est', t('ejeEstab'), 'centro') : ''}
           ${C ? cabeceraOrdenable(id, 'conf', t('ejeConf'), 'centro') : ''}
         </tr>
@@ -469,7 +477,7 @@ function seccionResumen() {
       <li>${t('leyResumenFid')}</li>
       ${I ? `<li>${t('leyResumenInter')}</li>` : ''}
       ${V ? `<li>${t('leyResumenReal')}</li>` : ''}
-      <li>${t('leyResumenMedia', nEjes)}</li>
+      <li>${t('leyResumenMedia')}</li>
     </ul>`;
 }
 
@@ -677,6 +685,8 @@ function seccionMetodo() {
   return `
     <h1>${t('navMetodo')}</h1>
     <div class="entrada">
+      <p>${t('notaExplica')}</p>
+      <p class="formula">${t('notaFormula')}</p>
       <p>${t('metodo1', esc(A.maquina), A.lados, fmtLim(A.limite).slice(2), A.memoria_gb)}</p>
       <p>${t('metodo2', A.semilla, aparte)}</p>
       <p>${t('metodo3', veredictos)}</p>
@@ -939,7 +949,7 @@ function seccionCorrientes() {
       <p>${t('corrIntro1', P.paginas)}</p>
       <p>${t('corrIntro2')}</p>
     </div>
-    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad">
+    ${ls.length ? `<div class="desliza"><table class="resumen estabilidad corrientes">
       <thead><tr>
         <th scope="col" class="izq fija">${t('lector')}</th>
         <th scope="col">${t('ejeCorr')}</th>

@@ -292,3 +292,10 @@ dl.est-fallos dd { margin: 3px 0 0; padding-left: 12px; border-left: 3px solid v
 .tira button { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; max-width: 100%; }
 .tira img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
 .tira.buena { padding-bottom: 10px; border-bottom: 2px solid var(--mejor); }
+
+/* La fórmula de la nota, en el Resumen y en «Cómo se mide». */
+.entrada .formula { padding: .6em .9em; border-left: 3px solid var(--acento); font-weight: 600; }
+
+/* Veintiún elementos: las cabeceras parten línea para que quepan. */
+table.corrientes th.est-col { white-space: normal; font-size: 10.5px; padding-left: 4px; padding-right: 4px; vertical-align: bottom; }
+table.corrientes td.centro { padding-left: 4px; padding-right: 4px; }

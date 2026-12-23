@@ -16,6 +16,7 @@ contrincantes. Si mandas uno, tu código entra bajo la [licencia MIT](LICENSE) d
 El bench es un `generar.py` que escupe unos cuantos PDFs (ver más abajo para detalles). Tu lector los tiene que poder
 abrir, hacer zoom y saltar por las páginas. Medimos:
 
+* que sepa dibujar un PDF normal y corriente, que es lo primero (ver [Cómo se puntúa](#cómo-se-puntúa))
 * tiempo que tarda en abrir
 * tiempo que tarda en saltar a una página aleatoria
 * CPU y RAM que usa
@@ -24,6 +25,39 @@ abrir, hacer zoom y saltar por las páginas. Medimos:
 Correr mucho está muy bien, pero el que se cae en la primera curva no gana la carrera.
 
 Los PDFs no están en el repositorio (algunos pesan varios GB): se generan en local con `generar.py`.
+
+## Cómo se puntúa
+
+No todo vale lo mismo, y conviene que lo sepas antes de mandar nada. Aquí buscamos velocidad, aguante y precisión, pero en
+**lectores de verdad**: programas a los que les echas un PDF cualquiera y te lo dibujan. Un código que solo sabe
+ventilarse los monstruos no es un lector, es un truco de magia, y no queremos magos.
+
+Así que vamos por partes:
+
+1. **Lo básico: ¿esto es un lector?** [Páginas corrientes](#páginas-corrientes), con lo que lleva cualquier documento, y
+   [PDFs reales](#pdfs-reales), que no hemos escrito nosotros. No hay nada difícil: solo hay que saber dibujar.
+2. **Lo demás: ¿cómo de bueno es?** Rendimiento con los [monstruos](#los-monstruos), [Interactividad](#interactividad),
+   Fidelidad (cuánto se acerca el dibujo de los monstruos a la respuesta exacta), [Estabilidad](#estabilidad) y
+   [Conformidad](#conformidad).
+
+Y lo básico no suma, **multiplica**:
+
+```
+nota = media(Rendimiento, Interactividad, Fidelidad, Estabilidad, Conformidad)
+       × media(Páginas corrientes, PDFs reales)
+```
+
+Con un 90 % en lo demás, la nota queda así:
+
+| Lo básico | Nota |
+|---|---|
+| lo dibuja todo bien | 90 % |
+| dibuja bien la mitad | 45 % |
+| no dibuja bien nada | 0 % |
+
+¿Por qué? Porque con una media de toda la vida, el que bordaba los monstruos y no sabía pintar un triángulo acababa por
+encima de lectores que llevan veinte años abriendo PDFs. Correr mucho no compensa dibujar mal una página normal. Primero
+aprende a dibujar, y luego hablamos de velocidad.
 
 ## Uso
 
@@ -172,9 +206,9 @@ python3 medir/interactividad.py tabla         # resumen en texto
 
 ## Páginas corrientes
 
-Un motor puede bordar los monstruos y no saber pintar un triángulo: basta con hacerle un dibujante a medida a cada uno. Así que hay un examen con todo lo contrario, páginas pequeñas y sin malicia. `corrientes.py` escribe 96, cada una con tres elementos de los quince que lleva cualquier documento (formas, trazos, guiones, texto, degradados, imágenes, transparencia, máscaras, recortes, forms, mosaicos, tablas), colocados al azar y distintos en cada ronda. Y como las escribe a partir de una escena, sabe también cómo tienen que salir: calcula la respuesta con numpy, sin ningún motor.
+Un motor puede bordar los monstruos y no saber pintar un triángulo: basta con hacerle un dibujante a medida a cada uno. Así que hay un examen con todo lo contrario, páginas pequeñas y sin malicia. `corrientes.py` escribe 144, cada una con tres de los veintiún elementos que lleva cualquier documento (formas, trazos, guiones, texto, degradados, imágenes, transparencia, máscaras, recortes, forms, mosaicos, tablas, tramas finas, líneas de puntos, escaneos grandes...), colocados al azar y distintos en cada ronda. Y como las escribe a partir de una escena, sabe también cómo tienen que salir: calcula la respuesta con numpy, sin ningún motor.
 
-Se compara la página entera, en bloques de 8×8 píxeles, y está bien si no se ven distintos más del 2,5 % (4,5 % con mosaicos). El suavizado de los bordes cabe de sobra; que falte un elemento, no, porque cada página se sortea hasta que se nota. La velocidad no cuenta.
+Se compara la página entera, en bloques de 8×8 píxeles, y está bien si no se ven distintos más del 2,5 % (4,5 % con mosaicos o tramas). El suavizado de los bordes cabe de sobra; que falte un elemento, no, porque cada página se sortea hasta que se nota. La velocidad no cuenta.
 
 ```sh
 python3 corrientes.py                         # el corpus y sus respuestas, en ./out/corrientes (--semilla N)

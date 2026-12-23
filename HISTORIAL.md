@@ -281,6 +281,29 @@ Thorpedf (PR n.º 41) sacó 11 de 16 monstruos y 55 de 68 features con un dibuja
 - **Ghostscript no giraba**: con `-dPDFFitPage` y un lienzo cuadrado, no aplicaba `/Rotate` 90 ni 270. Era culpa de nuestro adaptador, que ahora elige la resolución de cada página (`HWResolution`) y deja que el tamaño y el giro los ponga él. Se quitaron los recortes del centro que compensaban el lienzo cuadrado, y se midió otra vez en todos los ejes: PDFs reales, de 91,4 a 92,6 %; el oráculo y el firmamento, que salían en blanco al instante, agotan ahora el tiempo (sigue sin dar ninguno).
 - **Primera medición** (semilla 657764918): 21 de 35 lectores dan las 96. Con otras cuatro semillas, cada lector se mueve como mucho 9 páginas. Thorpedf, 0 de 96: del puesto 26 al 34. Mirados a ojo los fallos de ocho lectores: todos lo son de verdad (texto como recorte, máscaras, `/CropBox`, LZW a medias, guiones descolocados).
 
+### Cuarenta y ocho páginas más (24-12-2026)
+
+Solstice 0.2.1 (PR n.º 64) sacaba 96 de 96 y fallaba nueve de diez PDFs sencillos escritos a mano: sus rutas rápidas no comprobaban sus condiciones, y ninguna página pasaba por ellas. Se añadieron seis tipos, uno por cada clase de fallo, en 48 páginas nuevas; las 96 primeras no cambian (byte a byte, con la misma semilla).
+
+- **Los seis**: `trama` (patrones de celda diminuta que dejan ver el fondo), `puntos` (guiones de longitud cero con remate redondo), `heredado` (un Form, o un grupo aislado, que toma el color y el grosor de quien lo llama), `fusion` (un Form largo con modos de fusión dentro), `funcion` (tipo 4 con cadenas de `and` y `mod`, y un `/Domain` menor que el de la función) y `escaneo` (imágenes de más de 64 megapíxeles, JPEG con reinicios o Flate).
+- **Lo que discutían los maduros**, y cómo quedó:
+  - Con medidas partidas, cada motor suaviza a su manera los bordes de una celda de 4 px, y cambia el color de toda la forma. La celda y sus marcas caen ahora en píxeles enteros.
+  - Ghostscript deja un halo blanco alrededor de los *trazos* de una celda, y Poppler deforma las rayas en las de 4 px: las rayas son rectángulos rellenos y van solo en celdas de 8.
+  - Poppler no pinta los puntos de remate cuadrado. Con un guion sin longitud la norma no es tajante en su dirección: solo redondos.
+  - Poppler pierde el grosor de línea dentro de un grupo de transparencia. La norma sí lo decide (§11.6.6: el grupo solo reinicia la mezcla, el alfa y la máscara), y los demás lo hacen bien: cuenta como fallo suyo.
+- **Un fallo nuestro, corregido antes de publicar**: la variante de cada tipo se elegía con el número de página, y como los tipos nuevos se repiten cada seis, salía siempre la misma (las tramas, todas de cuadros; ningún grupo aislado; ningún JPEG). Se vio porque Solstice sacaba 8 de 8 en `heredado` cuando se sabía que fallaba. **Un tipo hecho por un fallo tiene que suspender a quien tiene ese fallo.**
+- **Contraste**: de seis a ocho semillas por tipo. MuPDF, PDFium, Xpdf, Ghostscript, pdf.js y KriptaPDF, todas bien; Poppler, el grosor y dos páginas sueltas; PDFKit, solo sus máscaras de luminosidad de siempre.
+- **Medición** (semilla 298685910): 16 de 35 lectores dan las 144. Solstice, 110; PDFinitivo, 120; Centollo 1.3.0, 111 (sus diez fallos en las páginas nuevas son errores limpios); LaminaPDF y goPDF, 125, con las mismas 19 páginas porque ninguno recorta con texto; Cota PDF y ONLYOFFICE, 0 de 8 en `funcion`: pierden los escalones.
+
+### La nota: lo básico multiplica (24-12-2026)
+
+Hasta entonces la clasificación era la media simple de los siete ejes. El usuario notó que había lectores con notas altísimas en rendimiento y features que no sabían pintar un PDF normal, y que la media se lo perdonaba. Desde entonces: **nota = media(Rendimiento, Interactividad, Fidelidad, Estabilidad, Conformidad) × media(Páginas corrientes, PDFs reales)**.
+
+- **Por qué multiplicar.** En una suma, cada eje vale como mucho un séptimo: quien no dibuja nada normal solo pierde dos. Multiplicando, no saber dibujar no se compensa con nada.
+- **Descartado**: dar peso doble a lo básico (seguía compensándose con lo demás), la media geométrica de los siete (hunde a los maduros, que tienen un 0 legítimo en Fidelidad) y un aprobado mínimo para clasificar (un corte arbitrario, con saltos de una ronda a otra).
+- **Lo que cambió**, con las páginas nuevas a la vez: Solstice, del 2.º al 8.º (84 %); Thorpedf, 8 %. Los cinco primeros, de 92 a 97 %: KriptaPDF, Parrocha, Legio, ZigZagPdf y Colibrí.
+- La explicación para el público está en «Cómo se puntúa» del `README.md`, en el Resumen de la web y en «Cómo se mide».
+
 ## Interactividad (cuarto eje, decidido el 20-12-2026)
 
 Desde el 22-12-2026 se comprueba también el dibujo (`ref_pergamino`, testigos del abismo) y se mide al lado de la ronda; ver «Semillas para todo».

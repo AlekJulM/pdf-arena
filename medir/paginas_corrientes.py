@@ -7,7 +7,7 @@ Es la prueba que un lector no puede pasar sin saber dibujar: los monstruos pregu
 por un color liso. Aquí, quien pinta el rectángulo que envuelve un triángulo suspende.
 
 Cada página se reduce a la media de sus bloques de 8x8 píxeles y se cuentan los que se ven distintos (más de 32 niveles en
-algún canal). Está `bien` si no pasan de su `umbral` (2,5 %; 4,5 % con mosaicos): sobra para los bordes, y no llega para
+algún canal). Está `bien` si no pasan de su `umbral` (2,5 %; 4,5 % con mosaicos o tramas): sobra para los bordes, y no llega para
 perder un elemento, porque corrientes.py sortea cada página hasta que cualquiera que falte cambia bastante más.
 
   python3 corrientes.py [--semilla N]              # el corpus, en out/corrientes
@@ -45,13 +45,13 @@ MINI = 240              # y su lado, en píxeles
 
 
 def muestra():
-    """Las páginas que se enseñan: las primeras que, entre todas, tienen los quince tipos."""
-    faltan, sale = set(corrientes.TIPOS), []
-    for i, (t, _) in enumerate(corrientes.plan()):
-        if len(faltan & set(t)) >= (3 if len(faltan) > 6 else 1) and len(sale) < MUESTRA:
-            sale.append(i)
-            faltan -= set(t)
-    return sale
+    """Las páginas que se enseñan: en cada paso, la que lleva más tipos de los que aún faltan. Salen los 21."""
+    faltan, sale, plan = set(corrientes.TIPOS), [], corrientes.plan()
+    while len(sale) < MUESTRA:
+        i = max((i for i in range(len(plan)) if i not in sale), key=lambda i: (len(faltan & set(plan[i][0])), i))
+        sale.append(i)
+        faltan -= set(plan[i][0])
+    return sorted(sale)
 
 
 def dibujar(lector, i, umbral, corpus):

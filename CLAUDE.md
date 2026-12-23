@@ -4,7 +4,7 @@
 
 El usuario está desarrollando un **lector de PDF** cuyo objetivo es abrir PDFs gigantescos con un desplazamiento y un zoom fluidos. Este proyecto genera la «arena»: PDFs válidos según ISO 32000 diseñados para torturar visores, y mide con ellos a los lectores que mandan sus autores por PR y a los de siempre. Su lema: *quien no pueda renderizarlos no es digno de la competición*. Se publica en `https://pdf-arena.com/`.
 
-Hay **siete ejes**, y la clasificación es su media simple: Rendimiento (16 pruebas de 13 monstruos), Interactividad, Fidelidad, Páginas corrientes, PDFs reales, Estabilidad y Conformidad.
+Hay **siete ejes**, y no pesan igual (decidido por el usuario el 24-12-2026): **nota = media de los otros cinco × media de lo básico** (Páginas corrientes y PDFs reales). Buscamos velocidad, pero en lectores de verdad. Son: Rendimiento (16 pruebas de 13 monstruos), Interactividad, Fidelidad, Páginas corrientes, PDFs reales, Estabilidad y Conformidad.
 
 **Dónde está el resto** (no se carga en cada sesión; leerlo cuando haga falta):
 - [`HISTORIAL.md`](HISTORIAL.md): cómo se llegó a cada decisión, con las cifras, las comprobaciones y las rondas de entonces. Antes de cambiar un monstruo, un testigo, una referencia o la Pluma, leer ahí su punto: casi todo lo raro del código está explicado.
@@ -192,10 +192,11 @@ El protocolo dibuja la página entera a una escala fija por proceso, así que no
 
 ## Páginas corrientes (séptimo eje, 23-12-2026)
 
-Nace de Thorpedf, que dibuja bien 11 monstruos y 55 features sin saber pintar un triángulo: tiene un dibujante por monstruo. `corrientes.py` escribe 96 páginas de 488 a 512 px con tres de 15 elementos (`TIPOS`) y un envoltorio (`ENVOLTORIOS`), y calcula su respuesta con numpy.
+Nace de Thorpedf, que dibuja bien 11 monstruos y 55 features sin saber pintar un triángulo: tiene un dibujante por monstruo. `corrientes.py` escribe 144 páginas de 488 a 512 px con tres de 21 elementos (`TIPOS`) y un envoltorio (`ENVOLTORIOS`), y calcula su respuesta con numpy.
 
 - **El reparto es fijo (`plan`)**: con cualquier semilla hay las mismas páginas de cada tipo. La semilla cambia formas, colores, sitio, palabras y escritura.
-- **Cada elemento se tiene que notar**: la página se sortea hasta que, si falta uno cualquiera, cambia al menos 2 puntos más de lo que se perdona (`umbral`: 2,5 % de los bloques, 4,5 % con mosaicos).
+- **Las 96 primeras páginas** llevan los 15 tipos de siempre; las 48 siguientes (24-12-2026, por las rutas rápidas de Solstice), uno nuevo cada una. La variante de un tipo nuevo se elige con `self.vez`, no con `self.i`: se repiten cada seis páginas.
+- **Cada elemento se tiene que notar**: la página se sortea hasta que, si falta uno cualquiera, cambia al menos 2 puntos más de lo que se perdona (`umbral`: 2,5 % de los bloques, 4,5 % con mosaicos o tramas).
 - **La respuesta tiene que cuadrar con los maduros** (MuPDF, PDFium, Poppler, Xpdf, pdf.js y Ghostscript). Al tocar un elemento, repetirlo con varias semillas. Lo que se evita, y por qué, en `HISTORIAL.md`.
 - La velocidad no cuenta, así que se puede medir con el Mac ocupado.
 - Para repetir: `python3 corrientes.py --semilla N`, `python3 medir/paginas_corrientes.py medir` y `web`.

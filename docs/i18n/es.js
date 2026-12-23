@@ -33,7 +33,8 @@
     tituloDibujos: 'Lo que dibuja cada lector',
 
     lector: 'Lector',
-    media: 'Media',
+    media: 'Nota',
+    notaTitulo: (a, b) => `${a} de media en los otros cinco ejes × ${b} en lo básico (Corrientes y Reales)`,
     bien: 'Bien',
     dibujar: 'Dibujar',
     abrir: 'Abrir',
@@ -90,6 +91,10 @@
     ejeReal: 'Reales',
     ejeEstab: 'Estabilidad',
     resumenIntro: n => `La arena mide <strong>${n === 7 ? 'siete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
+    resumenBasico: "<strong>Primero, lo básico: ¿esto es un lector de PDF?</strong> Son las dos pruebas que más pesan, porque multiplican a todas las demás.",
+    resumenResto: "<strong>Y después, lo demás: ¿cómo de bueno es?</strong> Velocidad, aguante y precisión, donde los buenos se separan de los normales.",
+    notaExplica: "<strong>No todo puntúa igual.</strong> Aquí se busca velocidad, aguante y precisión, pero en lectores de verdad: programas que abren el PDF que les eches y lo dibujan. Un código que solo sabe ventilarse nuestros monstruos no es un lector, por mucho que corra. Por eso lo básico no suma, multiplica: quien dibuja bien las páginas normales y los PDFs reales conserva toda su nota, quien dibuja bien la mitad se queda con la mitad, y quien no dibuja ninguna tiene un cero, aunque borde los monstruos.",
+    notaFormula: "Nota = media de Rendimiento, Interactividad, Fidelidad, Estabilidad y Conformidad × media de Corrientes y Reales",
     resumenRend: tot => `<a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${tot}).`,
     resumenInter: '<a href="#interactividad"><strong>Interactividad</strong></a>: la razón de ser del proyecto, <em>scroll y zoom fluidos en PDFs grandes</em>. Mide la latencia al pasar páginas, saltar a otra zona, ampliar y abrir un documento gigante; los motores de 20 años no destacan aquí.',
     resumenFid: '<strong>Fidelidad</strong>: en las páginas con respuesta calculable, cómo de cerca de ella dibuja. Lo que no dibuja (error, cierre, falta de tiempo) o dibuja mal vale cero. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.',
@@ -101,7 +106,7 @@
       + (o.I ? `; el más fluido saca un <strong>${o.maxInter}</strong> de interactividad` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${o.CTOT} features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> aguantan los ${o.ETOT} casos hostiles` : '')
-      + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 7 ? 'siete' : o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
+      + `. Ordenado por la <strong>Nota</strong>, que es la media de los otros cinco ejes multiplicada por lo básico (Corrientes y Reales); pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
     radarExplica: ejes => `Cada contrincante es un polígono con un eje por dimensión (${ejes}), cada uno de centro a vértice del 0 al 100 % de su total. Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.`,
     radarAria: 'Radar de los ejes por lector',
     radarLeyendaTitulo: 'Pulsa para mostrar u ocultar en el gráfico',
@@ -115,7 +120,7 @@
     leyResumenFid: '<strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta; lo que no dibuja o dibuja mal vale cero',
     leyResumenInter: '<strong>Interactividad</strong>: nota de fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante (más es mejor)',
     leyResumenReal: '<strong>Reales</strong>: porcentaje de páginas de PDFs ajenos que dibuja como los lectores maduros',
-    leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 7 ? 'siete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
+    leyResumenMedia: "<strong>Nota</strong>: la media de Rendimiento, Interactividad, Fidelidad, Estabilidad y Conformidad, multiplicada por lo básico (la media de Corrientes y Reales). Correr mucho no compensa dibujar mal una página normal",
 
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `Cada prueba arranca el lector en un proceso nuevo, abre uno de los PDFs y dibuja una página con el lado mayor a ${lado} px.
@@ -198,7 +203,7 @@
     corrIntro2: 'La respuesta se calcula a partir de la misma escena, sin ningún motor, y se compara la página entera. El suavizado de los bordes no cuenta, pero cada página está sorteada para que se note si falta cualquiera de sus tres elementos. La velocidad tampoco cuenta.',
     leyCorr: 'Cada columna es un elemento: en cuántas de las páginas que lo llevan acierta el lector (✓, en todas). Una página que falla cuenta en sus tres columnas, así que lo que un motor no sabe hacer es lo que tiene la columna más baja.',
     corrMuestraTitulo: 'Unas cuantas, para que lo veas',
-    corrMuestraIntro: n => `Las mismas ${n} páginas en todos. Entre ellas están los quince elementos.`,
+    corrMuestraIntro: n => `Las mismas ${n} páginas en todos. Entre ellas están todos los elementos.`,
     corrTipos: {
       relleno: "formas",
       trazo: "trazos",
@@ -215,6 +220,12 @@
       form: "forms",
       mosaico: "mosaicos",
       tabla: "tablas",
+      trama: "tramas",
+      puntos: "puntos",
+      heredado: "símbolos",
+      fusion: "forms con fusión",
+      funcion: "funciones",
+      escaneo: "escaneos grandes",
     },
 
     // PDFs reales

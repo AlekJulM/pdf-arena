@@ -31,7 +31,8 @@
     tituloDibujos: 'Was jeder Reader zeichnet',
 
     lector: 'Reader',
-    media: 'Durchschnitt',
+    media: 'Note',
+    notaTitulo: (a, b) => `${a} im Schnitt der fünf anderen Achsen × ${b} bei den Grundlagen (Alltag und Echt)`,
     bien: 'Gut',
     dibujar: 'Zeichnen',
     abrir: 'Öffnen',
@@ -88,6 +89,10 @@
     ejeReal: 'Echt',
     ejeEstab: 'Stabilität',
     resumenIntro: n => `Die Arena misst <strong>${n === 7 ? 'sieben' : n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} verschiedene Dinge</strong> an jedem PDF-Reader, und das sind ganz unterschiedliche Dinge: eine Engine kann in einem glänzen und im anderen auf die Nase fallen.`,
+    resumenBasico: "<strong>Zuerst die Grundlagen: Ist das überhaupt ein PDF-Reader?</strong> Diese zwei Prüfungen wiegen am schwersten, denn mit ihnen wird alles andere multipliziert.",
+    resumenResto: "<strong>Dann der Rest: Wie gut ist er?</strong> Tempo, Ausdauer und Genauigkeit, wo sich die Guten vom Rest absetzen.",
+    notaExplica: "<strong>Nicht alles zählt gleich viel.</strong> Gesucht werden Tempo, Ausdauer und Genauigkeit, aber bei echten Readern: Programmen, die jedes PDF öffnen, das man ihnen vorsetzt, und es zeichnen. Code, der nur unsere Monster erledigen kann, ist kein Reader, egal wie schnell er rennt. Deshalb werden die Grundlagen nicht addiert, sondern multipliziert: Wer normale Seiten und echte PDFs richtig zeichnet, behält seine ganze Note, wer nur die Hälfte richtig zeichnet, behält die Hälfte, und wer keine richtig zeichnet, bekommt eine Null, auch wenn er bei den Monstern glänzt.",
+    notaFormula: "Note = Durchschnitt aus Leistung, Interaktivität, Treue, Stabilität und Konformität × Durchschnitt aus Alltag und Echt",
     resumenRend: tot => `<a href="#rendimiento"><strong>Leistung</strong></a>: Geschwindigkeit und Durchhaltevermögen gegen die <em>Monster</em>, gigantische gültige PDFs, gebaut um den Viewer zu quälen. Zählt, wie viele Seiten er richtig und rechtzeitig zeichnet (von ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interaktivität</strong></a>: der eigentliche Daseinsgrund dieses Projekts, <em>flüssiges Scrollen und Zoomen in riesigen PDFs</em>. Misst die Latenz beim Umblättern, beim Springen an eine andere Stelle, beim Hineinzoomen und beim Öffnen eines riesigen Dokuments; die 20 Jahre alten Engines glänzen hier nicht gerade.`,
     resumenFid: '<strong>Treue</strong>: auf den Seiten mit berechenbarer Antwort, wie nah die Zeichnung herankommt. Was er nicht zeichnet (Fehler, Absturz, Zeit abgelaufen) oder falsch zeichnet, zählt null. Belohnt wird, wer <em>das Bild richtig hinbekommt</em>, nicht wer sprintet; viele reife Engines nähern diese Monster nur an und schneiden schlecht ab.',
@@ -99,7 +104,7 @@
       + (o.I ? `; der flüssigste holt <strong>${o.maxInter}</strong> bei der Interaktivität` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'Reader zeichnet' : 'Reader zeichnen'} alle ${o.CTOT} Features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'übersteht' : 'überstehen'} alle ${o.ETOT} feindseligen Fälle` : '')
-      + `. Sortiert nach dem <strong>Durchschnitt</strong> der ${o.nEjes === 7 ? 'sieben' : o.nEjes === 6 ? 'sechs' : o.nEjes === 5 ? 'fünf' : o.nEjes === 4 ? 'vier' : o.nEjes === 3 ? 'drei' : o.nEjes} Achsen; klick einen Spaltennamen, um danach zu sortieren, oder eine Zahl, um zu ihrer vollständigen Tabelle zu springen.`,
+      + `. Sortiert nach der <strong>Note</strong>, dem Durchschnitt der fünf anderen Achsen mal den Grundlagen (Alltag und Echt); klick einen Spaltennamen, um danach zu sortieren, oder eine Zahl, um zu ihrer vollständigen Tabelle zu springen.`,
     radarExplica: ejes => `Jeder Kandidat ist ein Polygon mit einer Achse pro Dimension (${ejes}), jede von 0 in der Mitte bis 100 % ihres Gesamtwerts an der Spitze. Je größer das Polygon, desto besser die Engine; seine Form verrät die Schwachstellen. Klick einen Namen in der Legende, um ihn auszublenden, oder filtere die Reader in der Seitenleiste.`,
     radarAria: 'Radardiagramm der Achsen pro Reader',
     radarLeyendaTitulo: 'Klicken, um im Diagramm ein- oder auszublenden',
@@ -113,7 +118,7 @@
     leyResumenFid: '<strong>Treue</strong>: Nähe zur korrekten Antwort, in Prozent; was er nicht oder falsch zeichnet, zählt null',
     leyResumenInter: '<strong>Interaktivität</strong>: Flüssigkeitsnote für Umblättern, Springen, Zoomen und Öffnen eines riesigen Dokuments (mehr ist besser)',
     leyResumenReal: '<strong>Echt</strong>: Anteil der Seiten fremder PDFs, die er so zeichnet wie die reifen Reader',
-    leyResumenMedia: n => `<strong>Durchschnitt</strong>: Mittel der ${n === 7 ? 'sieben' : n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} auf 0-100 % normierten Achsen; nur ein grober Anhaltspunkt, da jede Achse etwas anderes misst`,
+    leyResumenMedia: "<strong>Note</strong>: der Durchschnitt aus Leistung, Interaktivität, Treue, Stabilität und Konformität, multipliziert mit den Grundlagen (dem Durchschnitt aus Alltag und Echt). Tempo macht eine falsch gezeichnete normale Seite nicht wett",
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Jeder Test startet den Reader in einem frischen Prozess, öffnet eines der PDFs und zeichnet eine Seite mit ihrer längsten Seite bei ${lado} px.
@@ -196,7 +201,7 @@
     corrIntro2: 'Die Antwort wird aus derselben Szene berechnet, ganz ohne Engine, und verglichen wird die ganze Seite. Kantenglättung zählt nicht, aber jede Seite ist so ausgelost, dass es auffällt, wenn eines ihrer drei Elemente fehlt. Geschwindigkeit zählt auch nicht.',
     leyCorr: 'Jede Spalte ist ein Element: auf wie vielen der Seiten, die es enthalten, der Reader richtig liegt (✓: auf allen). Eine misslungene Seite zählt in ihren drei Spalten, also ist das, was eine Engine nicht kann, das mit der niedrigsten Spalte.',
     corrMuestraTitulo: 'Ein paar davon, zum Ansehen',
-    corrMuestraIntro: n => `Für alle dieselben ${n} Seiten. Zusammen enthalten sie alle fünfzehn Elemente.`,
+    corrMuestraIntro: n => `Für alle dieselben ${n} Seiten. Zusammen enthalten sie alle Elemente.`,
     corrTipos: {
       relleno: "Formen",
       trazo: "Striche",
@@ -213,6 +218,12 @@
       form: "Forms",
       mosaico: "Kachelmuster",
       tabla: "Tabellen",
+      trama: "feine Muster",
+      puntos: "Punktlinien",
+      heredado: "Symbole",
+      fusion: "gemischte Forms",
+      funcion: "Funktionen",
+      escaneo: "große Scans",
     },
 
     // PDFs reales
@@ -598,6 +609,12 @@
       form: "Verschachtelte Form XObjects mit Matrix und Beschneidung.",
       mosaico: "Kachelmuster.",
       tabla: "Tabellen: Zellen, Linien und Zahlen.",
+      trama: "Feine Muster (Kästchen, Streifen, Gitter), die die Farbe darunter durchscheinen lassen.",
+      puntos: "Linien aus runden Punkten.",
+      heredado: "Symbole, die Farbe und Strichstärke vom Aufrufer übernehmen.",
+      fusion: "Lange Forms mit Mischmodi im Inneren.",
+      funcion: "Funktionsverläufe mit Ganzzahlrechnung und verkleinertem Definitionsbereich.",
+      escaneo: "Scans mit mehr als 64 Megapixeln.",
     },
 
     subpruebas: {
