@@ -54,12 +54,13 @@
  "asscii:enigma:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
  "asscii:guiones:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
  "asscii:ovillo:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
- "tinta:guiones:1": "Fondo negro: el adaptador (tinta --arena) dibuja con canal alfa y al escribir el PPM lo descarta, así que lo que la página no pinta sale negro. Su motor sí calcula el tono del guion (el ciclo de trabajo), pero el fondo entre líneas sale negro en vez de blanco y se pierde el dibujo",
+ "tinta:guiones:1": "Pinta las líneas continuas y se pierde el dibujo: con guiones más gruesos sí respeta la proporción de guion y hueco",
  "tinta:firmamento:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: las estrellas salen deformadas y cerca de la punta del cardioide hay zonas sin estrellas",
  "tinta:enigma:1": "Evalúa la función en una rejilla más gruesa que los píxeles e interpola: en vez del ruido sale un degradado (diferencia media 70,4)",
  "darkline:oraculo:1": "No abre el PDF: su lector no admite un comentario entre el número de generación y la R de una referencia (3 0 %… R), que la especificación trata como un espacio",
  "cotapdf:malla:1": "Franjas verticales y formas que no existen donde se componen las dos mallas (la de encima lleva BM Hue y la de debajo como SMask): un 10 % de los píxeles se aleja más de 30 (diferencia media 14,7 de MuPDF y 14,0 de kret; los demás, unos 3)",
  "darkline:helipuerto:1": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el sector, y a rayas",
  "cotapdf:helipuerto:1": "Solo dibuja el sector: faltan el polígono y el disco rojo con la «H» (diferencia media 6,0 de la respuesta calculada; los que lo dibujan bien, menos de 3)",
- "asscii:helipuerto:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella"
+ "asscii:helipuerto:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
+ "tinta:malla:1": "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)"
 }

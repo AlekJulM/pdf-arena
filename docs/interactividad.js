@@ -196,7 +196,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "tinta",
-   "nombre": "tinta 0.3.1",
+   "nombre": "tinta 0.4.0",
    "nota": "visor minimalista en Rust, motor propio y MuPDF",
    "autor": "ivanheral",
    "emoji": null
@@ -822,21 +822,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "tinta": {
-   "inter": 0.5017,
+   "inter": 0.4039,
    "ms": {
-    "scroll": 8.88,
-    "salto": 17.75,
-    "zoom": 53.25,
-    "gigante": 18374.51
+    "scroll": 9.13,
+    "salto": 63.38,
+    "zoom": 54.89,
+    "gigante": 20220.97
    },
    "notas": {
-    "scroll": 0.5369,
-    "salto": 0.8313,
-    "zoom": 0.6387,
+    "scroll": 0.5283,
+    "salto": 0.4571,
+    "zoom": 0.63,
     "gigante": 0.0
    },
-   "abrir": 11.03,
-   "zoom1000": 13.48,
+   "abrir": 2.51,
+   "zoom1000": 12.86,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

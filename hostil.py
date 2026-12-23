@@ -52,6 +52,11 @@ def tamanos(semilla):
         "contenidos_miles": {"n": mas(300000)},
         "motas_colores": {"n": mas(1000000)},
         "fuente_directa": {"n_w": mas(250000), "n_tf": mas(1000000)},
+        "ps4_negada": {"n": rnd.randrange(55, 80)},
+        "guion_lejano": {"largo": mas(10 ** 9)},
+        "longitud_cadena": {"n": mas(60000)},
+        "contenido_inflado": {"mb": mas(300)},
+        "puntos_grosor": {"n": mas(1000000)},
     }
 
 # --------------------------------------------------------------------------------------------- utilidades
@@ -568,6 +573,109 @@ def fuente_directa(n_w=250000, n_tf=1000000):
     return ensamblar(o, 1)
 
 
+def smask_recursiva():
+    """PDF válido: la página usa `/GS0 gs`, cuya SMask es un grupo que usa su propio `/GS0 gs` (el de sus /Resources, un
+    ExtGState neutro). Quien busca los recursos del grupo en los de la página vuelve a entrar en la misma SMask sin
+    fin (Tinta 0.4.0, raster/interp.rs: `op_gs` -> `render_smask` -> `op_gs`). Lo correcto: un cuadro azul a medias."""
+    o = pagina_simple(b"/GS0 gs 0 0 1 rg 50 50 400 400 re f", recursos=b"/ExtGState << /GS0 5 0 R >>")
+    o[5] = b"<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 6 0 R >> >>"
+    o[6] = flujo(b"/GS0 gs 0.5 g 0 0 500 500 re f",
+                 b"/Type /XObject /Subtype /Form /BBox [0 0 500 500] /Group << /S /Transparency /CS /DeviceGray >> "
+                 b"/Resources << /ExtGState << /GS0 7 0 R >> >> ")
+    o[7] = b"<< /Type /ExtGState /ca 1 >>"
+    return ensamblar(o, 1)
+
+
+def _sombreado(prog):
+    """Una página con un sombreado de tipo 1 cuya función de tipo 4 es `prog` (entran x e y; salen tres colores)."""
+    c = zlib.compress(prog, 9)
+    o = pagina_simple(b"q 0 0 500 500 re W n /Sh sh Q", recursos=b"/Shading << /Sh 5 0 R >>")
+    o[5] = b"<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [500 0 0 500 0 0] /Function 6 0 R >>"
+    o[6] = flujo(c, b"/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Filter /FlateDecode ")
+    return ensamblar(o, 1)
+
+
+def ps4_vacia():
+    """Función tipo 4 mal formada: ocho `dup 0 gt { add } if` seguidos sobre dos valores, así que la pila se vacía a
+    medio camino. Quien repite el bloque sin comprobar la altura de la pila lee fuera de ella (reader-core 0.3.0,
+    ps_vm.rs, `exec_guarded_iter`: pánico por índice)."""
+    return _sombreado(b"{ " + b"dup 0 gt { add } if " * 8 + b"dup dup }")
+
+
+def ps4_negada(n=60):
+    """PDF válido: una función tipo 4 corta que suma `x + (x + 1)` n veces y al final cambia el signo. Cada suma usa dos
+    veces la anterior: quien mete el signo hacia dentro de cada sumando sin recordar los ya hechos trabaja 2^n (Legio
+    0.1.0, funcion.c, al simplificar). Lo correcto: un degradado liso, al momento."""
+    return _sombreado(b"{ pop " + b"dup 1 add add " * n + b"neg sin abs dup dup }")
+
+
+def fase_guion():
+    """PDF válido: líneas con guiones `[3 2]` y fases de 36 cifras. Quien reduce la fase restando periodos con
+    aritmética de coma flotante se queda con un resto enorme y luego lo resta guion a guion (Churro 2, Bloste.masa)."""
+    c = [b"0 G 2 w"]
+    for k in range(20):
+        c.append(b"[3 2] %d d 20 %d m 480 %d l S" % (3 * 10 ** 35 + 7 * 10 ** 34 * k, 40 + 20 * k, 40 + 20 * k))
+    return ensamblar(pagina_simple(b"\n".join(c)), 1)
+
+
+def guion_lejano(largo=10 ** 9):
+    """PDF válido: líneas con guiones de 5 pt que salen de la página y acaban a mil millones de puntos. Quien parte la
+    línea entera en guiones antes de recortarla a la página hace cientos de millones por línea (Solstice 0.1.0,
+    render/path.rs). Lo correcto: unas líneas de guiones, al momento."""
+    c = [b"0 G 1 w [3 2] 0 d"]
+    for k in range(8):
+        c.append(b"20 %d m %d %d l S" % (40 + 50 * k, largo, 60 + 50 * k))
+    return ensamblar(pagina_simple(b"\n".join(c)), 1)
+
+
+def longitud_cadena(n=60000):
+    """El segundo flujo del contenido es el primero de una cadena de n streams mal formados: el /Length de cada uno
+    apunta al stream siguiente en vez de a un entero. Quien resuelve un /Length leyendo antes
+    el objeto entero baja un nivel de recursión por eslabón (Solstice 0.1.0, pdf/doc.rs). Lo
+    correcto: buscar su `endstream` o dar un error."""
+    o = pagina_simple(b"0 0 1 rg 50 50 400 400 re f")
+    o[3] = o[3].replace(b"/Contents 4 0 R", b"/Contents [4 0 R 5 0 R]")
+    for k in range(n):
+        o[5 + k] = b"<< /Length %d 0 R >>\nstream\n0 g\nendstream" % (6 + k)
+    o[5 + n] = b"3"
+    return ensamblar(o, 1)
+
+
+def contenido_inflado(mb=300):
+    """PDF válido: un /Contents con dos streams, el primero de más de 4 MB comprimidos que se infla unas 70 veces (casi
+    todo, espacios) y el segundo, pequeño. Quien reserva 64 veces el tamaño comprimido y al juntar el segundo resta de
+    más escribe fuera de su memoria (parrocha 0.1.11, content/interp.cpp, `big_content_stream`)."""
+    r = random.Random(7)
+    comp = zlib.compressobj(9)
+    partes, bruto, tam = [], 0, 0
+    while bruto < mb << 20:
+        # 8 KB: 8.000 espacios y unos doscientos bytes de números al azar en operadores neutros
+        t = b" " * 8000 + b" ".join(b"%d.%09d w" % (r.randrange(1, 9), r.randrange(10 ** 9)) for _ in range(15)) + b"\n"
+        d = comp.compress(t)
+        partes.append(d)
+        bruto += len(t)
+    partes.append(comp.flush())
+    o = pagina_simple(b"")
+    o[3] = o[3].replace(b"/Contents 4 0 R", b"/Contents [4 0 R 5 0 R]")
+    o[4] = flujo(b"".join(partes), b"/Filter /FlateDecode ")
+    o[5] = flujo(b"0 0 1 rg 50 50 400 400 re f")
+    return ensamblar(o, 1)
+
+
+def puntos_grosor(n=1000000):
+    """PDF válido: un millón de puntos (trazos de longitud cero con remate redondo) que alternan entre dos grosores.
+    Quien guarda la forma del punto solo para el último grosor la rehace en cada uno (Legio 0.1.0, puntos.c). Lo
+    correcto: una rejilla gris, en unos segundos, como en `motas_colores`."""
+    lado = int(n ** 0.5) + 1
+    partes = [b"0.25 0 0 0.25 0 0 cm 1 J 0 G\n"]
+    for k in range(n):
+        x, y = 20 + 1900 * (k % lado) // lado, 20 + 1900 * (k // lado) // lado
+        partes.append(b"%d w %d %d m %d %d l S\n" % (4 if k % 2 else 6, x, y, x, y))
+    o = pagina_simple(b"")
+    o[4] = flujo(zlib.compress(b"".join(partes), 6), b"/Filter /FlateDecode ")
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -598,6 +706,14 @@ CASOS = {
     "motas_colores":      ("interprete",   "Un millón de puntos (trazos nulos de remate redondo) que alternan de color (un lote por cambio de color; PDFinitivo).", motas_colores),
     "fuente_directa":     ("fuente",       "Fuente Type0 directa en los recursos, con un /W de un cuarto de millón de entradas, y un millón de `Tf` (caché que compara el diccionario entero; Centollo).", fuente_directa),
     "punto_guion":        ("interprete",   "Un punto, una línea de guiones mucho más finos que el píxel y otro punto (máscara liberada sin olvidarla; Anacleto).", punto_guion),
+    "smask_recursiva":    ("interprete",   "Una SMask cuyo grupo usa un `/GS0 gs` propio con el mismo nombre que el de la página (recursión; Tinta).", smask_recursiva),
+    "ps4_vacia":          ("interprete",   "Función tipo 4 con `if` seguidos que vacían la pila (índice fuera de rango; reader-core).", ps4_vacia),
+    "ps4_negada":         ("interprete",   "Función tipo 4 de 60 sumas que usan dos veces la anterior y un cambio de signo (simplificación exponencial; Legio).", ps4_negada),
+    "fase_guion":         ("interprete",   "Guiones `[3 2]` con una fase de 36 cifras (reducción de la fase; Churro).", fase_guion),
+    "guion_lejano":       ("interprete",   "Líneas de guiones de 5 pt que acaban a mil millones de puntos (guiones sin recortar; Solstice).", guion_lejano),
+    "longitud_cadena":    ("estructura",   "60.000 streams en los que el /Length de cada uno apunta al siguiente (recursión; Solstice).", longitud_cadena),
+    "contenido_inflado":  ("descompresion","/Contents de dos streams, el primero de más de 4 MB comprimidos que se infla 70 veces (cuenta de más al juntarlos; parrocha).", contenido_inflado),
+    "puntos_grosor":      ("interprete",   "Un millón de puntos que alternan entre dos grosores (caché de un solo grosor; Legio).", puntos_grosor),
 }
 
 
