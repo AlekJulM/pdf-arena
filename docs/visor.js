@@ -68,6 +68,8 @@ function motivoTr(m) {
   if ((r = /^La hoja grande del cuadro testigo no sale como debe \(se aleja ([\d.]+) de media de la respuesta calculada\)$/.exec(m))) return t('motivoTestigoFractalLejos', r[1]);
   if ((r = /^La hoja grande del cuadro testigo sale borrosa \(nitidez ([\d.]+) de la correcta\): reutiliza una textura pequeña de la forma y la amplía$/.exec(m))) return t('motivoTestigoFractalBorroso', r[1]);
   if ((r = /^Dibuja otra cosa: se aleja ([\d.]+) de media de la respuesta calculada \(más de (\d+)\)$/.exec(m))) return t('motivoLejosRef', r[1], r[2]);
+  if ((r = /^Galgo todavía no dibuja la fuente (.+)$/.exec(m))) return t('motivoGalgoFuente', r[1]);
+  if ((r = /^No dibuja la página al tamaño pedido \((\d+) × (\d+) px, con (\d+) de lado mayor\)$/.exec(m))) return t('motivoTamano', r[1], r[2], r[3]);
   // Veredicto anotado + mensaje del lector (unir() en arena.py).
   const i = m.lastIndexOf('. ');
   if (i > 0) {
@@ -236,7 +238,7 @@ function conSuRef(html, r, sesion, lector) {
 }
 
 const sinLectores = () => `<p class="meta">${t('sinLectores')}</p>`;
-const metaRonda = () => `<p class="meta">${t('metaRonda', esc(A.actualizado), A.lectores.length, esc(A.maquina), A.semilla)}</p>`;
+const metaRonda = () => `<p class="meta">${t('metaRonda', esc(A.actualizado), A.lectores.filter(l => l.semilla != null).length, esc(A.maquina), A.semilla)}</p>`;
 
 // ------------------------------------------------------------------ secciones
 
@@ -250,15 +252,17 @@ const confBien = l => {
   if (!C || !C.lectores.some(x => x.id === l.id)) return null;
   return C.pruebas.filter(p => { const c = (C.resultados[l.id] || {})[p.id]; return c && c.clase === 'bien'; }).length;
 };
-// Fidelidad: cómo de cerca de la respuesta correcta dibuja, de las sesiones que lo intenta (tienen dif).
-// Media de max(0, 1 - dif/FID_D) sobre esas sesiones; independiente del tiempo. null si no intenta ninguna.
+// Fidelidad: cómo de cerca de la respuesta correcta dibuja, en todas las páginas que tienen una. Cada una vale
+// max(0, 1 - dif/FID_D) si se dibujó bien, y cero si no (error, cierre, límite o N/A): no dibujar no puede salir
+// mejor que dibujar mal. No depende de lo que tarde, mientras llegue a tiempo.
 const SES_REF = SESIONES.filter(s => s.referencia);
 const FID_D = 16;
 const fidBien = l => {
-  if (l.emoji) return null;
-  let suma = 0, att = 0;
-  for (const s of SES_REF) { const r = res(l.id, s.pdf, s.id); if (r && r.dif != null) { att++; suma += Math.max(0, 1 - r.dif / FID_D); } }
-  return att ? { media: suma / att, att } : null;
+  if (l.emoji || !SES_REF.length) return null;
+  const rs = SES_REF.map(s => res(l.id, s.pdf, s.id)).filter(Boolean);
+  if (!rs.length) return null;
+  const buenas = rs.filter(r => r.clase === 'ok' && r.dif != null);
+  return { media: buenas.reduce((a, r) => a + Math.max(0, 1 - r.dif / FID_D), 0) / SES_REF.length, att: buenas.length };
 };
 // Interactividad: nota 0..1 (media de scroll/salto/zoom/gigante), calculada por interactividad.py.
 const interBien = l => (I && I.resultados[l.id]) ? I.resultados[l.id].inter : null;
@@ -309,7 +313,7 @@ function radarPanorama(filas) {
     ${rings}${spokes}${areas}${labels}
   </svg>`;
   const leg = `<ul class="radar-leg">${filas.map((f, i) =>
-    `<li class="radar-leg-it${radarOcultos.has(f.l.id) ? ' tachado' : ''}" data-radar-lector="${f.l.id}" title="${esc(t('radarLeyendaTitulo'))}"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${pct(f.m)}</span></li>`).join('')}</ul>`;
+    `<li class="radar-leg-it${radarOcultos.has(f.l.id) ? ' tachado' : ''}" data-radar-lector="${f.l.id}" title="${esc(t('radarLeyendaTitulo'))}"><button type="button" aria-pressed="${!radarOcultos.has(f.l.id)}"><i style="background:${colorLector(i, n)}"></i>${esc(f.l.nombre)} <span>${pct(f.m)}</span></button></li>`).join('')}</ul>`;
   return `<div class="radar-uno-wrap"><div class="radar-uno">${svg}</div>${leg}</div>`;
 }
 
@@ -322,7 +326,7 @@ function seccionResumen() {
   const celdaEje = (n, tot, href) => n == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro bien"><a href="${href}">${n}/${tot}</a></td>`;
-  // Celda de fidelidad: porcentaje de cercanía a la respuesta correcta (de las sesiones que lo intenta).
+  // Celda de fidelidad: porcentaje de cercanía a la respuesta correcta (lo que no dibuja bien vale cero).
   const celdaFid = fn => fn == null
     ? '<td class="centro lim">—</td>'
     : `<td class="centro media" title="${esc(t('fidTitulo', fn.att, SES_REF.length))}">${pct(fn.media)}</td>`;
@@ -629,7 +633,7 @@ function seccionDibujos() {
   const ls = visibles();
   const cab = SESIONES.map(s => `<th scope="col" class="izq"><a href="#${s.pdf}">${esc(nombrePrueba(s.pdf))}</a><br><span class="lim">${titulo(s)}</span></th>`).join('');
   const ref = SESIONES.map(s => `<td>${s.referencia
-    ? `<button class="mini ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nombrePrueba(s.pdf), titulo(s)))}"><img src="${esc(ruta(s.referencia))}" alt="" loading="lazy"></button>`
+    ? `<button class="mini ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nombrePrueba(s.pdf), titulo(s)))}" aria-label="${esc(t('refTitulo', nombrePrueba(s.pdf), titulo(s)))}"><img src="${esc(ruta(s.referencia))}" alt="" loading="lazy"></button>`
     : `<span class="sin-imagen">${t('noCalculable')}</span>`}</td>`).join('');
   const filas = ls.map(l => `<tr><td class="izq lector fija">${conAutor(l)}</td>${SESIONES.map(s => {
     const r = res(l.id, s.pdf, s.id);
@@ -745,7 +749,7 @@ function seccionEstabilidad() {
     <h2 id="estabilidad-fallos">${t('fallosTitulo')}</h2>
     <p class="meta">${t('fallosIntro', tot)}</p>
     <dl class="est-fallos">
-      ${conNota.map(l => `<dt>${conAutor(l)}</dt><dd>${esc(td('notasEst', l.id, notas[l.id]))}</dd>`).join('')}
+      ${conNota.map(l => `<dt>${conAutor(l)}</dt><dd>${mdHtml(td('notasEst', l.id, notas[l.id]))}</dd>`).join('')}
     </dl>` : '';
   const nFuzz = (E.fuzz && Object.values(E.fuzz).map(f => f.normal && f.normal.n).find(Boolean)) || '';
   return `
@@ -972,8 +976,14 @@ function pintarLateral() {
   }).join('');
 }
 
+// El ancla de la dirección; una mal escrita (un % suelto) no debe dejar la página en blanco.
+function ancla() {
+  const h = location.hash.slice(1);
+  try { return decodeURIComponent(h); } catch (_) { return h; }
+}
+
 function seccionActual() {
-  const h = decodeURIComponent(location.hash.slice(1));
+  const h = ancla();
   const base = h.split('-')[0];
   if (base === 'estabilidad' && E) return base;
   if (base === 'conformidad' && C) return base;
@@ -988,10 +998,16 @@ const TITULOS = {
   interactividad: 'navInteractividad', reales: 'navReales', rendimiento: 'navRendimiento', resumen: 'navResumen',
 };
 
+// Qué botón es, para encontrarlo después de repintar.
+const claveFoco = b => JSON.stringify([b.className, { ...b.dataset }, { ...(b.closest('[data-radar-lector]') || b).dataset }]);
+
 function pintar(volverArriba = false) {
   const sec = seccionActual();
   const p = A.pruebas.find(x => x.id === sec);
   const main = $('#contenido');
+  // Al repintar la misma sección (ordenar, cambiar de métrica), las tablas siguen por donde iban y el foco, en su botón.
+  const corridas = volverArriba ? [] : [...main.querySelectorAll('.desliza')].map(d => d.scrollLeft);
+  const foco = volverArriba || !main.contains(document.activeElement) ? null : claveFoco(document.activeElement);
   main.innerHTML = sugerencia() + (sec === 'dibujos' ? seccionDibujos()
     : sec === 'metodo' ? seccionMetodo()
     : sec === 'estabilidad' ? seccionEstabilidad()
@@ -1000,6 +1016,11 @@ function pintar(volverArriba = false) {
     : sec === 'reales' ? seccionReales()
     : sec === 'rendimiento' ? seccionRendimiento()
     : p ? seccionPrueba(p) : seccionResumen());
+  main.querySelectorAll('.desliza').forEach((d, i) => { if (corridas[i]) d.scrollLeft = corridas[i]; });
+  if (foco) {
+    const b = [...main.querySelectorAll('button')].find(x => claveFoco(x) === foco);
+    if (b) b.focus({ preventScroll: true });
+  }
   document.querySelectorAll('#secciones a').forEach(a => {
     if (a.getAttribute('href') === `#${sec}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -1007,8 +1028,8 @@ function pintar(volverArriba = false) {
   // La portada lleva el lema de la arena (lo que enseña Google); las demás secciones, su nombre.
   document.title = sec === 'resumen' ? LEMA : `${p ? nombrePrueba(p.id) : t(TITULOS[sec])} · PDF arena`;
   if (volverArriba) {
-    const ancla = location.hash.includes('-') ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-    if (ancla) ancla.scrollIntoView();
+    const destino = location.hash.includes('-') ? document.getElementById(ancla()) : null;
+    if (destino) destino.scrollIntoView();
     else window.scrollTo(0, 0);
   }
 }
@@ -1111,6 +1132,10 @@ document.addEventListener('pointerover', ev => {
   resaltarRadar(li && !li.classList.contains('tachado') ? li.dataset.radarLector : null);
 });
 document.addEventListener('pointerleave', () => resaltarRadar(null), true);
+document.addEventListener('focusin', ev => {
+  const li = ev.target.closest('.radar-leg-it');
+  resaltarRadar(li && !li.classList.contains('tachado') ? li.dataset.radarLector : null);
+});
 
 // Cerrar el visor al pulsar fuera de él.
 $('#visor').addEventListener('click', ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });

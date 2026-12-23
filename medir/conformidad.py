@@ -121,6 +121,7 @@ def una(lector, prueba, objetivo, pdf, limite, semilla=None):
     cmd = arena.comando(lector, pdf, prefijo, [1])
     if cmd is None:
         return None
+    ctx = arena.contexto(cmd)
     estado, senal, real, cpu, rss, stderr = estabilidad.ejecutar(cmd, limite)
     dif, medio, clase, casillas = None, None, None, None
     if estado in ("cierre", "cuelgue", "memoria"):
@@ -151,7 +152,7 @@ def una(lector, prueba, objetivo, pdf, limite, semilla=None):
             "lector": lector, "prueba": prueba, "semilla": semilla, "lado": arena.LADO, "limite": limite,
             "clase": clase, "dif": dif, **({"casillas": casillas} if casillas else {}),
             "medio": medio, "objetivo": objetivo and list(objetivo), "estado": estado, "senal": senal,
-            "real": real, "rss_mb": rss, "stderr": stderr[-4:]}
+            "real": real, "rss_mb": rss, "stderr": stderr[-4:], **ctx}
 
 
 def cargar():

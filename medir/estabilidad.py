@@ -121,6 +121,10 @@ def ejecutar(cmd, limite):
     hilo.join()
     codigo = os.waitstatus_to_exitcode(estado_proc)
     stderr = [arena.limpiar(l.rstrip()) for l in err_lineas if l.strip()]
+    informe = next((l for l in stderr if RE_SAN.search(l)), None)  # puede quedar lejos del final, tras una pila larga
+    stderr = stderr[-6:]
+    if informe and informe not in stderr:
+        stderr.insert(0, informe)
     senal = None
     if sin_memoria.is_set():
         estado = "memoria"
@@ -133,7 +137,7 @@ def ejecutar(cmd, limite):
         estado = "aguanta"  # rc 0 (dibujó) o rc>0 (error limpio): las dos cosas son aguantar
     rss = round(uso.ru_maxrss / 2**20, 1)
     cpu = round(uso.ru_utime + uso.ru_stime, 3)
-    return estado, senal, round(real, 3), cpu, rss, stderr[-6:]
+    return estado, senal, round(real, 3), cpu, rss, stderr
 
 
 def una(lector, caso, pdf, limite, asan):
@@ -141,6 +145,7 @@ def una(lector, caso, pdf, limite, asan):
     cmd = (comando_asan if asan else arena.comando)(lector, pdf, prefijo, [1])
     if cmd is None:
         return None
+    ctx = arena.contexto(cmd)
     estado, senal, real, cpu, rss, stderr = ejecutar(cmd, limite)
     san = bool(asan and any(RE_SAN.search(l) for l in stderr))
     if san and estado == "aguanta":
@@ -155,7 +160,7 @@ def una(lector, caso, pdf, limite, asan):
     return {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
             "lector": lector, "caso": caso, "semilla": semilla_corpus(), "asan": asan, "limite": limite,
             "estado": estado, "senal": senal,
-            "sanitizer": san, "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr}
+            "sanitizer": san, "real": real, "cpu": cpu, "rss_mb": rss, "stderr": stderr, **ctx}
 
 
 def medir(args):
@@ -164,6 +169,7 @@ def medir(args):
         HOSTIL = os.path.abspath(args.corpus)
     casos = importar_casos()
     pedidos = args.casos or list(casos)
+    arena.avisar_carga()
     if args.asan:
         # Que el sanitizer aborte al primer fallo (SIGABRT, lo clasificamos como 'cierre') y escriba su informe;
         # LeakSanitizer no existe en macOS, así que detect_leaks=0.
@@ -202,6 +208,7 @@ def medir_fuzz(lector, limite, asan):
     ficheros = sorted(f for f in os.listdir(carpeta) if f.endswith(".pdf"))
     cuenta = {"aguanta": 0, "cierre": 0, "cuelgue": 0, "memoria": 0, "sanitizer": 0}
     peores = []
+    ctx = arena.contexto((comando_asan if asan else arena.comando)(lector, "", "/tmp/x", [1]))
     for fich in ficheros:
         estado, senal, real, cpu, rss, stderr = ejecutar(
             (comando_asan if asan else arena.comando)(lector, os.path.join(carpeta, fich),
@@ -217,7 +224,7 @@ def medir_fuzz(lector, limite, asan):
                            "detalle": (stderr[0] if san and stderr else "")})
     r = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
          "lector": lector, "caso": "fuzz", "semilla": semilla_corpus(), "asan": asan, "n": len(ficheros),
-         "cuenta": cuenta, "peores": peores}
+         "cuenta": cuenta, "peores": peores, **ctx}
     with open(RESULTADOS, "a") as f:
         f.write(json.dumps(r, ensure_ascii=False) + "\n")
     print("%-14s %-20s aguanta %d/%d  (cierres %d, cuelgues %d, memoria %d, sanitizer %d)" % (

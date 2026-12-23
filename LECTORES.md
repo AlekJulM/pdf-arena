@@ -54,6 +54,16 @@ Las copias de versiones anteriores (`lectores/bin/<lector>-<versión>`, y las de
   - **Fallo de memoria confirmado** (Guard Malloc, con un PDF válido de páginas de distinto tamaño): `new_opaque_white_rgb8_reused` (`blend.rs`) vacía el vector y reserva `byte_len - capacity`, que con el vector vacío no llega; si una página ocupa más que la anterior del mismo proceso, escribe fuera del búfer. En release pasa callado. No tiene caso en `hostil.py`: el arnés dibuja una sola página.
   - Los patrones solo tienen ruta rápida con rectángulos alineados (babel, al límite, por el disco y el triángulo de los gemelos), y el Enigma se pasa por las rondas con `and`.
 
+## Correcciones de la revisión general (23-12-2026)
+
+Mandan sobre lo que digan los puntos de cada lector:
+
+- **GoodhartPDF**: su N/A en los guiones era un veredicto a mano equivocado. Dibuja bien 2 de 16, no 1.
+- **Xpdf**: se cae (SIGSEGV) en `arbol_hondo`; nuestro adaptador se tragaba la señal. Estabilidad, 39/41.
+- **kret**: la prueba `bx_ex` la suspendía por un path que dejábamos abierto; la dibuja bien. Conformidad, 39/68.
+- **BoquitaPDF 3.0.0**: con ASan, `ps4_vacia` lee fuera de la pila (`eval_from_pc`, `pgb_ps.c:3102`). En la versión normal no se nota. Estabilidad, 40/41.
+- **Tinta, Darkline y ONLYOFFICE**: fuera cinco veredictos a mano (firmamento y enigma; oráculo; oráculo y firmamento) que ya no correspondían a lo que hacen. Siguen sin dibujar bien esas páginas.
+
 ## Examen de sobreajuste de los cinco primeros (22-12-2026)
 
 El usuario preguntó si los cinco primeros hacían trampas o estaban sobreajustados. Se les pasaron 12 gemelos de los monstruos (los que luego dieron lugar a los de `generar.py`; límite de 90 s, 1000 px) y la primera página de 849 PDFs del corpus de pdf.js (sin los 75 de JBIG2), con el consenso de MuPDF, PDFium, Poppler y PDFKit. Ninguno reconoce la semilla ni el fichero; todos tienen rutas hechas a la medida de los monstruos.

@@ -1016,7 +1016,7 @@ def enumerate_trozos(lado, prm, filas=128):
 def lado_gigapixel(ruta):
     """El lado de la imagen del gigapixel, del principio del PDF."""
     with open(ruta, 'rb') as f:
-        m = re.search(rb'/Width (\d+)', f.read(1 << 16))
+        m = re.search(rb'/Width\s+(\d+)', f.read(1 << 16))
     return int(m.group(1)) if m else 46341
 
 

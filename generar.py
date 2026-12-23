@@ -265,7 +265,7 @@ class Pluma:
         registrar_gemelos(semilla)  # antes de que nadie pida los parámetros del dibujo
         self.r = random.Random(f"{semilla}:{monstruo}")
         letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-        usados = set(RECURSOS)
+        usados = set(RECURSOS) | {"T0", "H"}  # los de los cuadros testigo del abismo y del fractal, que no llevan alias
         self.alias = {}
         for n in RECURSOS:
             while True:

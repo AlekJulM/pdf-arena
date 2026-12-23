@@ -8,7 +8,7 @@ escala logarítmica); la Interactividad es la media de las cuatro notas:
   scroll    pasar páginas: la mediana de la latencia por página al dibujar páginas seguidas del pergamino
             (un PDF SANO de 1000 páginas normales); lo que se siente al desplazarse de forma continua.
   salto     ir a una zona nueva: la latencia de la primera página (fría), con la cenefa compartida sin
-            cachear todavía; lo que se siente al saltar a otra parte del documento.
+            cachear todavía (la menor de dos muestras); lo que se siente al saltar a otra parte del documento.
   zoom      ampliar: la latencia de dibujar una página del pergamino a 4000 px (4 veces el lado de la
             ronda: rasterizar a más resolución); quien no escala bien se atasca al hacer zoom.
   gigante   un documento gigante: la latencia de dibujar la página 1 del abismo (381 km, millones de
@@ -172,7 +172,10 @@ def dif_pergamino(ppm, k, semilla, reducir=1):
     ref = arena.ruta_referencia("pergamino", k, semilla)
     if ref is None or not os.path.exists(ppm):
         return None
-    a = arena.leer_ppm(ppm).astype(np.float32)
+    try:
+        a = arena.leer_ppm(ppm).astype(np.float32)
+    except (ValueError, AttributeError):    # a medio escribir
+        return None
     if reducir > 1:
         h, w = a.shape[0] // reducir * reducir, a.shape[1] // reducir * reducir
         a = a[:h, :w].reshape(h // reducir, reducir, w // reducir, reducir, 3).mean(axis=(1, 3))
@@ -187,7 +190,7 @@ def dif_pergamino(ppm, k, semilla, reducir=1):
 def medir_lector(lector, limite):
     """Las cuatro subpruebas de un lector. Devuelve el registro o None si no está disponible."""
     reg = {"fecha": arena.datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(),
-           "lector": lector, "limite": limite}
+           "lector": lector, "limite": limite, **arena.contexto(arena.comando(lector, PERGAMINO, "/tmp/x", [1]))}
 
     sem_p, sem_a = arena.semilla_de_ruta(PERGAMINO), arena.semilla_de_ruta(ABISMO)
     reg["semilla"] = sem_p
@@ -196,8 +199,11 @@ def medir_lector(lector, limite):
     reg["lado"] = lado
     dibujo = reg["dibujo"] = {}
 
-    def mal(dif):
-        return dif is not None and dif > UMBRAL_DIBUJO
+    if arena.ruta_referencia("pergamino", 1, sem_p) is None:
+        raise SystemExit("falta la respuesta del pergamino: python3 medir/referencia.py pergamino")
+
+    def mal(dif):       # sin dibujo que comparar (no lo deja, o a otro tamaño) tampoco vale
+        return dif is None or dif > UMBRAL_DIBUJO
 
     # scroll + salto: un solo proceso con páginas seguidas del pergamino al lado de la ronda.
     estado, pasos, difs = correr(lector, PERGAMINO, SCROLL_PAGS, lado, limite, lambda pre: {
@@ -205,9 +211,10 @@ def medir_lector(lector, limite):
     if estado is None:
         return None
     reg["dif_paginas"] = difs
-    if mal(difs.get(1)):
+    if 1 in pasos and mal(difs.get(1)):
         dibujo["salto"] = {"pagina": 1, "dif": difs[1]}
-    peor = max((n for n in SCROLL_PAGS[1:] if mal(difs.get(n))), key=lambda n: difs[n], default=None)
+    peor = max((n for n in SCROLL_PAGS[1:] if n in pasos and mal(difs.get(n))),
+               key=lambda n: math.inf if difs[n] is None else difs[n], default=None)
     if peor is not None:
         dibujo["scroll"] = {"pagina": peor, "dif": difs[peor]}
     t = [pasos[n] * 1000 for n in SCROLL_PAGS if pasos.get(n) is not None]
@@ -222,7 +229,7 @@ def medir_lector(lector, limite):
     e4, p4, d4 = correr(lector, PERGAMINO, [1], 4 * lado, limite,
                         lambda pre: dif_pergamino(pre + "_p1.ppm", 1, sem_p, reducir=4))
     reg["dif_zoom"] = d4
-    if mal(d4):
+    if 1 in p4 and mal(d4):
         dibujo["zoom"] = {"pagina": 1, "dif": d4}
     reg["zoom1000_ms"] = round(p1[1] * 1000, 2) if p1.get(1) is not None else None
     reg["zoom_ms"] = round(p4[1] * 1000, 2) if p4.get(1) is not None else None
@@ -234,30 +241,41 @@ def medir_lector(lector, limite):
     #                                                       sin la fuente incrustada ni el cuadro testigo de texto
     def testigo(pre):
         ppm = pre + "_p1.ppm"
-        if sem_a is None or not con_texto or not os.path.exists(ppm):
+        if sem_a is None or not con_texto:
             return None
+        if not os.path.exists(ppm):
+            return "Dice que termina, pero no deja ningún dibujo"
         try:
             return arena.testigo_abismo(arena.leer_ppm(ppm), sem_a)
         except Exception as e:      # un dibujo de otras medidas, roto...
             return "testigo: %s" % e
     eg, pg, tg = correr(lector, ABISMO, [1], lado_a, limite, testigo)
-    if tg:
+    if tg and 1 in pg:
         dibujo["gigante"] = {"motivo": tg}
     reg["gigante_ms"] = round(pg[1] * 1000, 2) if pg.get(1) is not None else None
     reg["gigante_estado"] = eg
     return reg
 
 
+def latencias(reg):
+    """La latencia (ms) de cada subprueba. El salto (la primera página de un proceso recién abierto) se mide dos veces,
+    al empezar el scroll y al lado normal antes del zoom, y vale la menor: la primera de la sesión paga además leer del
+    disco el programa y el PDF, y a los motores que se cargan de golpe les salía hasta cinco veces más."""
+    return {"scroll": reg.get("scroll_ms"),
+            "salto": min((v for v in (reg.get("salto_ms"), reg.get("zoom1000_ms")) if v is not None), default=None),
+            "zoom": reg.get("zoom_ms"), "gigante": reg.get("gigante_ms")}
+
+
 def puntuar(reg):
     """Notas 0..1 de cada subprueba y la media (Interactividad)."""
-    med = {"scroll": reg.get("scroll_ms"), "salto": reg.get("salto_ms"),
-           "zoom": reg.get("zoom_ms"), "gigante": reg.get("gigante_ms")}
+    med = latencias(reg)
     mal = reg.get("dibujo") or {}
     notas = {k: 0.0 if k in mal else nota(med[k], SUBPRUEBAS[k][1], SUBPRUEBAS[k][2]) for k in SUBPRUEBAS}
     return notas, sum(notas.values()) / len(notas)
 
 
 def medir(args):
+    arena.avisar_carga()
     for lector in args.lectores:
         if not os.path.exists(PERGAMINO):
             raise SystemExit("falta %s: python3 generar.py pergamino --semilla <la de la ronda>" % PERGAMINO)
@@ -270,7 +288,7 @@ def medir(args):
         notas, inter = puntuar(reg)
         print("%-16s inter=%4.2f  scroll=%-8s salto=%-8s zoom=%-9s gigante=%-10s" % (
             lector, inter,
-            _ms(reg["scroll_ms"]), _ms(reg["salto_ms"]), _ms(reg["zoom_ms"]), _ms(reg["gigante_ms"])),
+            _ms(reg["scroll_ms"]), _ms(latencias(reg)["salto"]), _ms(reg["zoom_ms"]), _ms(reg["gigante_ms"])),
             flush=True)
 
 
@@ -303,7 +321,7 @@ def tabla(_args):
     print("  %-16s %5s | %-9s %-9s %-9s %-9s" % ("lector", "INTER", "scroll", "salto", "zoom", "gigante"))
     for inter, l, r, notas in filas:
         print("  %-16s %5.2f | %-9s %-9s %-9s %-9s" % (
-            l, inter, _ms(r["scroll_ms"]), _ms(r["salto_ms"]), _ms(r["zoom_ms"]), _ms(r["gigante_ms"])))
+            l, inter, _ms(r["scroll_ms"]), _ms(latencias(r)["salto"]), _ms(r["zoom_ms"]), _ms(r["gigante_ms"])))
 
 
 def web(_args):
@@ -324,7 +342,7 @@ def web(_args):
                          "autor": arena.AUTORES.get(l), "emoji": arena.EMOJI.get(l)})
         resultados[l] = {
             "inter": round(inter, 4),
-            "ms": {k: r.get(k + "_ms") for k in SUBPRUEBAS},
+            "ms": latencias(r),
             "notas": {k: round(notas[k], 4) for k in SUBPRUEBAS},
             "abrir": r.get("abrir"), "zoom1000": r.get("zoom1000_ms"),
             "estados": {"scroll": r.get("scroll_estado"), "zoom": r.get("zoom_estado"), "gigante": r.get("gigante_estado")},

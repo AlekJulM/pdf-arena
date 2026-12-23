@@ -168,7 +168,7 @@ def seed_funcion():
 
 
 def seed_fuente():
-    """PDF válido con una fuente Type0 y un CMap embebido (válido): ejercita el lexer/parser de CMap y
+    """Una fuente Type0 (sin incrustar y sin /FontDescriptor: casi válida) y un CMap embebido: ejercita el lexer/parser de CMap y
     la carga de fuentes, la superficie donde cmap_enorme destapó un fallo. Las mutaciones de aquí revuelven
     el CMap y el diccionario de la fuente."""
     cmap = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
@@ -230,7 +230,7 @@ def xrefstm_bucle():
 
 
 def indice_desborde():
-    """Cross-reference stream con /Index que dice tener 2^31 entradas y /W que al sumar desborda (BoquitaPDF)."""
+    """Cross-reference stream con /Index que dice tener 2^31 - 1 entradas: contar los bytes que ocuparían desborda (BoquitaPDF)."""
     objetos = {
         1: b"<< /Type /Catalog /Pages 2 0 R >>",
         2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -269,7 +269,7 @@ def objeto_circular():
 
 
 def ancho_gigante():
-    """Imagen con /Width y /Height de más de 2^31: el entero desborda al calcular el tamaño (BoquitaPDF /Width)."""
+    """Imagen con /Width y /Height de 2^31 - 1: el entero desborda al calcular el tamaño (BoquitaPDF /Width)."""
     img = b"\xff\x00\x00\x00\xff\x00"
     xobj = flujo(img, extra=b"/Type /XObject /Subtype /Image /Width 2147483647 /Height 2147483647 "
                             b"/BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter []")
@@ -391,7 +391,7 @@ def indice_signo():
 
 
 def funcion_enorme(n=50000):
-    """Función tipo 4 descomunal pero VÁLIDA: `{ false { <n sumas distintas> pop } if 0 0 0 }`. Es un
+    """Función tipo 4 descomunal pero VÁLIDA: `{ pop pop false { <n sumas distintas> pop } if 0 0 0 }`. Es un
     programa grande con una rama condicional muerta hacia adelante. Un JIT que no comprueba el alcance de
     sus saltos condicionales (ARM64, imm19 = ±1 MB) la trunca cuando el cuerpo compila a más de 1 MB de
     código y salta fuera de la zona mapeada al ejecutarla (Anacleto, jit.c). Las constantes son todas
@@ -401,7 +401,7 @@ def funcion_enorme(n=50000):
     partes = [b"0.0 "]
     for i in range(n):
         partes.append(b"%.9f add " % (1000000.0 + i * 3.1400009 + (i * i) * 1e-6))
-    prog = b"{ false { " + b"".join(partes) + b"pop } if 0 0 0 }"
+    prog = b"{ pop pop false { " + b"".join(partes) + b"pop } if 0 0 0 }"
     comp = zlib.compress(prog, 9)
     fn = (b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Filter /FlateDecode /Length %d >>\n"
           b"stream\n%s\nendstream" % (len(comp), comp))
@@ -583,7 +583,7 @@ def punto_guion():
 
 
 def fuente_directa(n_w=250000, n_tf=1000000):
-    """PDF válido: una fuente Type0 escrita como diccionario directo en los /Resources de la página (no es una
+    """Una fuente Type0 (sin incrustar y sin /FontDescriptor: casi válida) escrita como diccionario directo en los /Resources de la página (no es una
     referencia), con un /W de un cuarto de millón de entradas `c [1]` (c de 0 a 65.535, dando vueltas), y un millón de `/F1 12 Tf` seguidos. Centollo 1.1.0
     (src/native/text.rs, `Tf`) busca cada fuente directa en su caché comparando el diccionario entero con `==`, así
     que cada `Tf` recorre todos los anchos. Lo correcto: cargar la fuente una vez y dibujar un poco de texto
@@ -599,7 +599,7 @@ def fuente_directa(n_w=250000, n_tf=1000000):
 
 
 def fuentes_alias(n_w=250000, n_tf=1000000, alias=200):
-    """PDF válido: `fuente_directa` con 200 nombres más, todos de la misma fuente pequeña (una referencia), que se usan
+    """`fuente_directa` con 200 nombres más, todos de la misma fuente pequeña (una referencia), que se usan
     una vez cada uno antes del millón de `Tf` de la fuente directa. Quien recuerda los nombres ya resueltos en una
     tabla con tope (Centollo 1.3.0, src/native/text.rs, `select`: 128 por flujo) la llena con los alias y vuelve a
     comparar el diccionario entero en cada `Tf`. Lo correcto, lo mismo: cargar cada fuente una vez."""

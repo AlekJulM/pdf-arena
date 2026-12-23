@@ -70,6 +70,8 @@
     motivoTestigoOvilloRayado: c => `Un cuadro de tiras de un píxel, una columna sí y otra no, sale más claro (cobertura ${c}): estima la cobertura sin mirar dónde caen las agujas`,
     motivoTestigoOvilloAgujas: c => `Un cuadro de agujas finísimas que se solapan un poco no sale macizo (cobertura ${c}): no rellena el path como un todo`,
     motivoTestigoGuiones: p => `Los guiones grandes de la esquina no salen en su sitio (bien en el ${p} % de las columnas de la peor banda): no dibuja el patrón de guiones, solo su proporción`,
+    motivoGalgoFuente: f => `Galgo todavía no dibuja la fuente ${f}`,
+    motivoTamano: (w, h, l) => `No dibuja la página al tamaño pedido (${w} × ${h} px, con ${l} de lado mayor)`,
     motivoLejosRef: (d, u) => `Dibuja otra cosa: se aleja ${d} de media de la respuesta calculada (más de ${u})`,
     motivoTestigoTextoGlifo: d => `El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja ${d} de media): no usa la fuente del PDF`,
     motivoTestigoTextoClaro: q => `La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale (densidad de tinta ${q} de la correcta): no dibuja el texto pequeño`,
@@ -88,14 +90,14 @@
     resumenIntro: n => `La arena mide <strong>${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${tot}).`,
     resumenInter: '<a href="#interactividad"><strong>Interactividad</strong></a>: la razón de ser del proyecto, <em>scroll y zoom fluidos en PDFs grandes</em>. Mide la latencia al pasar páginas, saltar a otra zona, ampliar y abrir un documento gigante; los motores de 20 años no destacan aquí.',
-    resumenFid: '<strong>Fidelidad</strong>: de los monstruos con respuesta calculable, cómo de cerca de esa respuesta dibuja cuando lo intenta —independiente del tiempo—. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.',
+    resumenFid: '<strong>Fidelidad</strong>: en las páginas con respuesta calculable, cómo de cerca de ella dibuja. Lo que no dibuja (error, cierre, falta de tiempo) o dibuja mal vale cero. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.',
     resumenReal: tot => `<a href="#reales"><strong>Reales</strong></a>: qué hace con PDFs que <em>no hemos escrito nosotros</em>. Cuenta cuántas de ${tot} páginas del corpus de pdf.js dibuja como los lectores maduros. Aquí se ve quién sabe abrir PDFs y quién solo sabe abrir los nuestros.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${tot} aguanta sin caerse, colgarse ni comerse la memoria.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${tot}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.`,
-    resumenCifras: o => `En cifras: el que más, dibuja bien <strong>${o.maxRend}</strong> de ${o.RTOT} monstruos; el más fiel acierta un <strong>${o.maxFid}</strong>`
+    resumenCifras: o => `En cifras: el que más, dibuja bien <strong>${o.maxRend}</strong> de ${o.RTOT} pruebas; el más fiel acierta un <strong>${o.maxFid}</strong>`
       + (o.I ? `; el más fluido saca un <strong>${o.maxInter}</strong> de interactividad` : '')
-      + (o.C ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${o.CTOT} features` : '')
-      + (o.E ? `; <strong>${o.estPlenos}</strong> aguantan los ${o.ETOT} casos hostiles` : '')
+      + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${o.CTOT} features` : '')
+      + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> aguantan los ${o.ETOT} casos hostiles` : '')
       + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
     radarExplica: ejes => `Cada contrincante es un polígono con un eje por dimensión (${ejes}), cada uno de centro a vértice del 0 al 100 % de su total. Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.`,
     radarAria: 'Radar de los ejes por lector',
@@ -103,11 +105,11 @@
     radarSelectorAria: 'Qué lectores mostrar en el radar',
     top5: 'Top 5 por',
     verTodos: 'Ver todos',
-    fidTitulo: (n, tot) => `Media de cercanía a la respuesta correcta sobre ${n} de ${tot} monstruos con respuesta calculable`,
+    fidTitulo: (n, tot) => `Cercanía media a la respuesta correcta: dibuja bien ${n} de las ${tot} páginas que tienen una; las demás valen cero`,
     interTitulo: 'Fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante',
     leyResumenNM: 'pruebas superadas de ese eje (más es mejor)',
     leyResumenNoMide: 'ese eje no lo mide',
-    leyResumenFid: '<strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta sobre los monstruos que lo intenta (no cuántos, sino cómo de bien)',
+    leyResumenFid: '<strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta; lo que no dibuja o dibuja mal vale cero',
     leyResumenInter: '<strong>Interactividad</strong>: nota de fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante (más es mejor)',
     leyResumenReal: '<strong>Reales</strong>: porcentaje de páginas de PDFs ajenos que dibuja como los lectores maduros',
     leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
@@ -145,7 +147,7 @@
     // Cómo se mide
     metodo1: (maquina, lado, lim, gb) => `En un ${maquina}. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a ${lado} px. Si no ha terminado en ${lim}, se corta, y se conserva lo que haya dado tiempo a medir. También se corta si pasa de ${gb} GB de memoria. Se mide una prueba cada vez, sin nada más en paralelo. Con más zoom, todo empeora.`,
     metodo2: (semilla, aparte) => `Cada ronda usa PDFs recién escritos con una semilla nueva, que no se conoce hasta que se publican los resultados: la de esta ronda es <code>${semilla}</code>${aparte ? ` (medidos aparte: ${aparte})` : ''}. La dificultad es siempre la misma, pero con la semilla cambian el dibujo (colores, formas, ventanas, claves, giros) y los nombres, el orden, los operadores y los números con los que está escrito. El PDF no lleva la semilla, solo un identificador de ronda del que no se puede sacar: la respuesta no se puede calcular sin leer el fichero. Adaptar un lector a una semilla concreta, a la forma en que escribe <code>generar.py</code> o a cómo calcula las respuestas <code>referencia.py</code> es hacer trampas.`,
-    metodo3: enlace => `Un N/A significa que el lector falla o dibuja la página mal. Las páginas de un solo color se detectan solas; los dibujos erróneos se miran a ojo y se anotan, con el motivo, en ${enlace}. Donde se puede calcular la respuesta correcta, la columna «Diferencia» da la diferencia media por canal (de 0 a 255) con lo que dibujó cada lector.`,
+    metodo3: enlace => `Un N/A significa que el lector falla o dibuja la página mal. Las páginas de un solo color se detectan solas; también los dibujos que se alejan de media más de 16 niveles de la respuesta calculada (20 en babel) y los que fallan los cuadros testigo, zonas pequeñas cuyo dibujo correcto se sabe de antemano; los demás dibujos erróneos se miran a ojo y se anotan, con el motivo, en ${enlace}. Donde se puede calcular la respuesta correcta, la columna «Diferencia» da la diferencia media por canal (de 0 a 255) con lo que dibujó cada lector.`,
 
     // Estabilidad
     estado_aguanta: 'aguanta',
@@ -162,7 +164,7 @@
     aguanta: 'Aguanta',
     metaEstab: (fecha, maquina, lim, gb) => `${fecha} · ${maquina} · se corta a los ${lim} s o al pasar de ${gb} GB`,
     estabIntro1: 'Correr rápido no vale de nada si te caes. Aquí cada lector recibe una batería de PDFs <strong>hostiles</strong> —malformados a propósito, al revés que los monstruos— que atacan el punto flaco de cada parseador: tablas de referencias en bucle, árboles de páginas en ciclo, <code>/Length</code> que mienten, enteros que desbordan, bombas de descompresión, pilas de intérprete sin tope, recursión infinita… Varios nacieron de fallos vistos al revisar los motores. Se premia <strong>aguantar</strong>: terminar con un error limpio o dibujar algo sin pasarse de tiempo ni de memoria.',
-    estabIntro2: n => `Los motores de los que tenemos el código se compilan además con <a href="https://clang.llvm.org/docs/AddressSanitizer.html">AddressSanitizer</a> y UBSan (marcados <span class="est-badge">ASan</span>), que cazan la escritura fuera de límites justo cuando ocurre, aunque el binario normal no se caiga. Aquí no se escriben exploits: medimos si se caen y si tienen el agujero, no cómo colarse. La columna <strong>fuzz</strong> son ${n} mutaciones al azar del mismo PDF válido.`,
+    estabIntro2: n => `Los motores de los que tenemos el código se compilan además con <a href="https://clang.llvm.org/docs/AddressSanitizer.html">AddressSanitizer</a> y UBSan (marcados <span class="est-badge">ASan</span>), que cazan la escritura fuera de límites justo cuando ocurre, aunque el binario normal no se caiga. Aquí no se escriben exploits: medimos si se caen y si tienen el agujero, no cómo colarse. La columna <strong>fuzz</strong> son ${n} mutaciones al azar de cinco PDFs semilla.`,
     fallosTitulo: 'Fallos encontrados',
     fallosIntro: tot => `Lo que cada lector no supera, visto en las pruebas o bajo el sanitizer. Los demás aguantan los ${tot} casos sin incidencias.`,
     leyEstOk: 'aguanta (error limpio o dibuja algo)',

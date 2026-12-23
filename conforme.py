@@ -471,7 +471,7 @@ def color_separation():
     c = _lit("_SEP", b"0.902 0.471 0.078")
     fn = b"<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>" % (c, c)
     cs = b"[/Separation /Naranja /DeviceRGB 6 0 R]"
-    return pagina(b"/CS0 cs 1 sc 0 0 %d %d re f" % (W, H),
+    return pagina(b"/CS0 cs 1 scn 0 0 %d %d re f" % (W, H),
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs, 6: fn})
 
 
@@ -484,7 +484,7 @@ def color_devicen():
     fn = b"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Length %d >>\nstream\n%s\nendstream" % (
         len(prog), prog)
     cs = b"[/DeviceN [/C1 /C2] /DeviceRGB 6 0 R]"
-    return pagina(b"/CS0 cs 1 1 sc 0 0 %d %d re f" % (W, H),
+    return pagina(b"/CS0 cs 1 1 scn 0 0 %d %d re f" % (W, H),
                   recursos=b"/ColorSpace << /CS0 5 0 R >>", extra_obj={5: cs, 6: fn})
 
 
@@ -1616,7 +1616,7 @@ def bx_ex():
     c = (_rect(_BX_ANTES) + b"\nBX 1 2.5 -3 /Nombre (cadena (anidada)) <414243> [1 [2] (x) /N] "
          b"<< /K [1 2] /V (v) >> arenaDesconocido\n"
          b"BX true false null otroOperador EX\n"
-         b"0 0 1 rg 0 0 %d %d re 3 4 zzz EX\n" % (W, H)
+         b"0 0 1 rg 0 0 %d %d re n 3 4 zzz EX\n" % (W, H)
          + _rect(_BX_DESPUES))
     return pagina(c)
 
@@ -1824,15 +1824,24 @@ def _idct8(blq, q):
             for y in range(8)]
 
 
-def _jpeg_color_objetivo(solo_dc=False):
+def _jpeg_color_objetivo(mal=None):
     """Color medio de las filas 4-11 y columnas 8-23 (el 50 % central de la página) de la imagen decodificada:
-    IDCT, redondeo y recorte de cada componente, croma repetido (4:2:0) y YCbCr de JFIF a RGB. Con `solo_dc`, lo
-    que saca quien se salta los AC."""
+    IDCT, redondeo y recorte de cada componente, croma repetido (4:2:0) y YCbCr de JFIF a RGB. Con `mal`, lo
+    que saca un decodificador a medias: 'dc' (se salta los AC), 'gris' (no hace caso del croma) o 'rst' (no reinicia la
+    predicción del DC tras el marcador de reinicio: la segunda MCU arrastra los DC de la primera)."""
     acum, n = [0.0, 0.0, 0.0], 0
     lim = lambda v: min(255, max(0, round(v)))
-    for m, (ys, cbs, crs) in enumerate(_jpeg_color_mcus()):
-        if solo_dc:
+    mcus = _jpeg_color_mcus()
+    if mal == "rst":
+        for comp0, comp1 in zip(*mcus):
+            arrastre = comp0[-1][0][0]
+            for b in comp1:
+                b[0][0] += arrastre
+    for m, (ys, cbs, crs) in enumerate(mcus):
+        if mal == "dc":
             ys = [_bloque(b[0][0]) for b in ys]
+        elif mal == "gris":
+            cbs, crs = [_bloque(0)], [_bloque(0)]
         yb = [_idct8(b, _JPEG_QL) for b in ys]
         cb, cr = _idct8(cbs[0], _JPEG_QC), _idct8(crs[0], _JPEG_QC)
         for y in range(4, 12):
@@ -2131,7 +2140,8 @@ def _parametros(nombre, rnd):
     elif nombre == "ccitt_g3":
         g["_G3_SEMILLA"] = "g3:%d" % _SEMILLA
     elif nombre == "jpeg_color":
-        g["_JPEG_MCU"] = [(rnd.randrange(-16, 17), rnd.randrange(-16, 17), rnd.randrange(-3, 4)) for _ in range(2)]
+        croma = [*range(-24, -11), *range(12, 25)]      # con menos, quien no hace caso del croma o del RST pasaba
+        g["_JPEG_MCU"] = [(rnd.choice(croma), rnd.choice(croma), rnd.randrange(-3, 4)) for _ in range(2)]
         g["_JPEG_AC"] = (-rnd.randrange(18, 27), rnd.randrange(18, 27))
     elif nombre == "jpeg_cmyk":
         g["_CMYK_IZQ"] = tuple(rnd.random() < 0.5 for _ in range(4))
@@ -2158,7 +2168,9 @@ def _valida(nombre, colores):
     if nombre == "filtro_ccitt":        # ccitt_g3 usa los mismos colores con otro dibujo: que le valgan también
         return _valida("ccitt_g3", [])
     if nombre == "jpeg_color":
-        return _distancia(obj, _jpeg_color_objetivo(solo_dc=True)) >= 25
+        return all(_distancia(obj, _jpeg_color_objetivo(mal)) >= 25 for mal in ("dc", "gris", "rst"))
+    if nombre in ("trans_multiply", "grupo_no_aislado", "smask_tr"):    # quien no funde o no hace caso de la máscara
+        return all(_distancia(obj, c) >= 25 for c in colores)           # deja uno de los dos colores tal cual
     if nombre == "imagen_inline":
         return not set(_INLINE) & _RAROS
     if nombre == "grupo_knockout":      # sin knockout: 0,25·fondo + 0,25·P1 + 0,5·P2
@@ -2187,7 +2199,7 @@ def aplicar_semilla(semilla):
     for nombre in _pruebas():
         if nombre in _JBIG2:
             continue                # su azar está en jbig2_rejilla
-        for intento in range(10000):
+        for intento in range(200000):     # indexed_rango necesita unos mil de media
             rnd = random.Random("conforme:%d:%s:%d" % (semilla, nombre, intento))
             _parametros(nombre, rnd)
             colores = [tuple(rnd.randrange(15, 241) for _ in range(3)) for _ in _GRUPOS.get(nombre, [])]

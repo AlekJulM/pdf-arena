@@ -231,6 +231,7 @@ def medir(args):
     jueces = {j: cargar_bloques(j) for j in JUECES}
     for l in args.lectores:
         t0 = time.time()
+        ctx = arena.contexto(arena.comando(l, "", "/tmp/x", [1]))
         # los jueces ya están dibujados en `consenso`, pero hacen falta sus tiempos y errores: se repiten
         guardados = cargar_bloques(l) if l in JUECES else None
         cuadrado = arena.COMANDO.get(l) == "ghostscript"
@@ -253,7 +254,7 @@ def medir(args):
                 fallos[n] = [c, error] if error else [c]
         reg = {"fecha": datetime.datetime.now().isoformat(timespec="seconds"), "maquina": arena.maquina(), "lector": l,
                "corpus": PDFJS_COMMIT[:12], "lado": LADO, "juzgadas": sum(cuenta.values()), "cuenta": dict(cuenta),
-               "mediana_s": sorted(ts)[len(ts) // 2] if ts else None, "fallos": fallos}
+               "mediana_s": sorted(ts)[len(ts) // 2] if ts else None, "fallos": fallos, **ctx}
         datos = cargar()
         datos[l] = reg
         with open(RESULTADOS, "w") as f:

@@ -37,6 +37,14 @@ def ultimo_error(r):
     return lineas[-1] if lineas else f'termina con código {r.returncode}'
 
 
+def morir_como(r):
+    """Si el binario de Xpdf murió por una señal, este proceso muere con la misma: así el arnés ve el cierre, como en
+    los lectores que van en el propio proceso del adaptador, y no un error limpio."""
+    if r.returncode < 0:
+        signal.signal(-r.returncode, signal.SIG_DFL)
+        os.kill(os.getpid(), -r.returncode)
+
+
 def main():
     bindir, fichero, lado, prefijo, *paginas = sys.argv[1:]
     lado = int(lado)
@@ -48,6 +56,7 @@ def main():
     m = re.search(r'^Pages:\s+(\d+)', r.stdout, re.M)
     if r.returncode != 0 or not m:
         evento(paso='abrir', error=ultimo_error(r))
+        morir_como(r)
         return 1
     n = int(m.group(1))
     evento(paso='abrir', s=s, paginas=n)
@@ -72,6 +81,7 @@ def main():
         generado = f'{raiz}-{p:06d}.ppm'
         if r.returncode != 0 or not os.path.exists(generado):
             evento(paso='pagina', n=p, error=ultimo_error(r))
+            morir_como(r)
             fallos += 1
             continue
         os.replace(generado, raiz + '.ppm')

@@ -24,6 +24,7 @@ incompletos o erróneos que se ven a ojo se anotan en medir/veredictos.json.
 import argparse
 import ctypes
 import datetime
+import hashlib
 import glob
 import html
 import json
@@ -486,6 +487,35 @@ def maquina():
         return '?'
 
 
+CARGA_ALTA = 0.8  # carga media por núcleo a partir de la cual se avisa: con el Mac ocupado, los tiempos no valen
+
+
+def contexto(cmd=None):
+    """Lo que hay que saber de cada medición para fiarse de ella después: la carga de la máquina justo antes de medir
+    (media de un minuto; incluye lo que acabe de calcular la propia arena) y la huella del binario medido."""
+    carga = round(os.getloadavg()[0], 1)
+    c = {'carga': carga}
+    exe = next((a for a in cmd or [] if a.startswith(LECT + os.sep) and os.path.isfile(a)), None)
+    if exe:
+        clave = (exe, os.path.getmtime(exe))
+        if clave not in _HUELLAS:
+            with open(exe, 'rb') as f:
+                _HUELLAS[clave] = hashlib.file_digest(f, 'sha256').hexdigest()[:12]
+        c['binario'] = _HUELLAS[clave]
+    return c
+
+
+_HUELLAS = {}
+
+
+def avisar_carga():
+    """Antes de empezar a medir: avisa si la máquina ya está ocupada con otra cosa."""
+    carga = os.getloadavg()[0]
+    if carga > CARGA_ALTA * os.cpu_count():
+        print(f'OJO: la máquina está cargada (media de {carga:.1f} con {os.cpu_count()} núcleos): los tiempos no van a '
+              f'valer. Cerrar lo que esté calculando y volver a empezar.', file=sys.stderr, flush=True)
+
+
 def huella_grupo(pgid):
     """Memoria (bytes) de un grupo de procesos en macOS, contando la comprimida y la paginada a disco."""
     if sys.platform != 'darwin':
@@ -525,6 +555,32 @@ def semilla_de_ruta(ruta):
     return semilla
 
 
+def juzgar(ruta, pdf, semilla):
+    """Lo que se sabe del dibujo sin compararlo con la respuesta: si es de un solo color ('uniforme') o si suspende el
+    testigo del monstruo ('testigo': el motivo). Un paso que dice haber terminado y no deja un dibujo legible, o lo
+    deja a otro tamaño, tampoco vale; un píxel de más o de menos, sí (hay quien redondea hacia arriba), y se quita o se
+    repite el último para que los testigos, alineados con los píxeles de la ronda, lo juzguen igual."""
+    try:
+        img = leer_ppm(ruta)
+    except (OSError, ValueError, AttributeError):
+        return {'testigo': 'Dice que termina, pero no deja ningún dibujo'}
+    if not img.size:
+        return {'testigo': 'Dice que termina, pero no deja ningún dibujo'}
+    if (img == img[0, 0]).all():
+        return {'uniforme': True}
+    h, w = img.shape[:2]
+    if abs(max(h, w) - LADO) > 1:
+        return {'testigo': f'No dibuja la página al tamaño pedido ({w} × {h} px, con {LADO} de lado mayor)'}
+    if pdf not in TESTIGOS:
+        return {}
+    if abs(min(h, w) - LADO) > 1:  # todos los monstruos con testigo son cuadrados
+        return {'testigo': f'No dibuja la página al tamaño pedido ({w} × {h} px, con {LADO} de lado mayor)'}
+    if (h, w) != (LADO, LADO):
+        img = np.pad(img, ((0, max(0, LADO - h)), (0, max(0, LADO - w)), (0, 0)), mode='edge')[:LADO, :LADO]
+    motivo = TESTIGOS[pdf](img, semilla)
+    return {'testigo': motivo} if motivo else {}
+
+
 def sesion(lector, pdf, nombre, paginas, limite):
     fichero = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
     semilla = semilla_de(pdf)
@@ -535,6 +591,7 @@ def sesion(lector, pdf, nombre, paginas, limite):
     for p in paginas:  # que no quede una imagen de una medición anterior
         if os.path.exists(f'{prefijo}_p{p}.ppm'):
             os.remove(f'{prefijo}_p{p}.ppm')
+    ctx = contexto(cmd)
     log = f'{prefijo}_{nombre}.log'
     with open(log, 'w') as ferr:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=ferr, cwd=MEDIR, start_new_session=True)
@@ -603,15 +660,8 @@ def sesion(lector, pdf, nombre, paginas, limite):
     for p in pasos:
         if 'error' in p:
             p['error'] = limpiar(p['error'])
-        ruta = f'{prefijo}_p{p.get("n")}.ppm'
-        if p.get('paso') == 'pagina' and 's' in p and os.path.exists(ruta):
-            img = leer_ppm(ruta)
-            if (img == img[0, 0]).all():
-                p['uniforme'] = True
-            elif pdf in TESTIGOS and img.shape[0] == img.shape[1]:
-                motivo = TESTIGOS[pdf](img, semilla)
-                if motivo:
-                    p['testigo'] = motivo
+        if p.get('paso') == 'pagina' and 's' in p:
+            p.update(juzgar(f'{prefijo}_p{p.get("n")}.ppm', pdf, semilla))
     codigo = proc.returncode
     if sin_memoria.is_set():
         estado = 'memoria'
@@ -624,11 +674,11 @@ def sesion(lector, pdf, nombre, paginas, limite):
     return {
         'fecha': datetime.datetime.now().isoformat(timespec='seconds'),
         'maquina': maquina(), 'semilla': semilla_de(pdf), 'lector': lector, 'pdf': pdf, 'sesion': nombre, 'paginas': paginas,
-        'lado': LADO, 'limite': limite, 'estado': estado, 'codigo': codigo,
+        'lado': LADO, 'peso_pdf': os.path.getsize(fichero), 'limite': limite, 'estado': estado, 'codigo': codigo,
         'senal': signal.Signals(-codigo).name if codigo < 0 and estado == 'error' else None,
         'real': round(real, 3), 'cpu': round(uso.ru_utime + uso.ru_stime, 3),
         'rss_mb': round(uso.ru_maxrss / 2**20, 1),  # en macOS, ru_maxrss va en bytes
-        'motor': {k: v for k, v in motor.items() if k != 'paso'}, 'pasos': pasos, 'stderr': stderr,
+        'motor': {k: v for k, v in motor.items() if k != 'paso'}, 'pasos': pasos, 'stderr': stderr, **ctx,
     }
 
 
@@ -639,6 +689,7 @@ def medir(args):
     if None in semillas or len(semillas) > 1:
         raise SystemExit('los PDFs tienen que salir todos de la misma semilla: python3 generar.py todos')
     LADO = _generar().lado_ronda(next(iter(semillas)))  # 992 o 1008 (1000 en las rondas de antes)
+    avisar_carga()
     for lector in args.lectores:
         for pdf, nombre, paginas in SESIONES:
             if pdf not in args.pdfs or (args.sesiones and nombre not in args.sesiones):
@@ -708,7 +759,8 @@ MONSTRUOS = {
                   'iteraciones, en vez de calcular cada píxel, se queda sin estrellas. '
                   'La fórmula tampoco es la del Mandelbrot: cambia en cada ronda, como la del oráculo.',
     'enigma': 'Cada píxel cifra sus coordenadas con 100.000 rondas de una red de Feistel, con una clave distinta en '
-              'cada ronda: (x, y) → (y, (x + y² + k) mod 4093). Solo enteros por debajo de 2^24, así que la respuesta es '
+              'cada ronda: (x, y) → (y, (x + f(y) + k) mod p), con un primo p que cambia con la semilla y una f que, según '
+              'la ronda, es y² o un múltiplo de y. Solo enteros por debajo de 2^24, así que la respuesta es '
               'exacta incluso en float32. No hay ciclos que detectar, ni bloques repetidos que enrollar, ni parecido '
               'entre vecinos que interpolar: el dibujo es ruido, y hay que calcularlo entero. Un solo error en una '
               'ronda y el píxel sale de otro color. '
@@ -766,7 +818,8 @@ TEXTO_LECTORES = """\
 
 - **[GoodhartPDF](https://github.com/XMihura/GoodhartPDF)**: motor propio en C11 (sin MuPDF ni PDFium), que compilamos desde su código. Su nombre alude a la ley de Goodhart: nace con la intención de aprobar este benchmark. Tiene una ruta rápida por cada monstruo que lee la geometría y los colores del propio PDF, valida su forma y, si no encaja, cae a un intérprete general. Varias de esas rutas copiaban el modelo con que `referencia.py` calcula la respuesta (la cobertura del ovillo, el tono de los guiones, el muestreo de 4×4 de la cebolla, el helipuerto y babel) o reconocían las plantillas de PostScript del oráculo, el firmamento y el Enigma; desde el endurecimiento del 21-12-2026 (dibujo por semilla, semilla oculta, testigos y referencias más finas) ya no encajan, y su intérprete general no dibuja esos monstruos. Aproxima las curvas, los glifos sin incrustar y la cobertura subpíxel. Dibuja con todos los núcleos.
 - **PDFium y Xpdf**: binarios oficiales ([PDFium](https://github.com/bblanchon/pdfium-binaries), [Xpdf](https://www.xpdfreader.com/download.html)). Xpdf no tiene librería: cada paso es un proceso nuevo (`pdfinfo` para abrir y `pdftoppm` para cada página), que vuelve a abrir el documento.
-- **MuPDF y Ghostscript**: compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores.
+- **MuPDF y Ghostscript**: compilados desde su código fuente. Ghostscript dibuja con suavizado (`-dGraphicsAlphaBits=4`), como en los visores. Escribe la imagen en el mismo paso que la dibuja, así que su tiempo incluye esa escritura, unas centésimas de segundo.
+- **pdf.js, PDFKit y Poppler**: pdf.js es el paquete oficial de npm en Node, con el lienzo de @napi-rs/canvas (Skia); no se mide en un navegador. PDFKit es el de macOS, el motor de Vista Previa. Poppler se usa con su librería poppler-cpp.
 - **SumatraPDF**: solo existe para Windows. Se mide su motor, la copia modificada de MuPDF de su repositorio, compilada en macOS y con los mismos pasos que da la aplicación al abrir (medidas de todas las páginas e índice) y al dibujar (extraer antes el texto y los enlaces). No incluye su ventana, su caché ni las fuentes de Windows.
 - **Sioyek**: su versión publicada (2.0.0) usa MuPDF 1.20.0. Se mide con los pasos que da la aplicación al abrir (la página central, el índice) y, a la vez que dibuja, con sus hilos de fondo, que reabren el documento para medir todas las páginas y extraer todo el texto, y calculan el MD5 del fichero.
 - **[El Puntillista](medir/adaptadores/puntillista/README.md)**: no es un visor de uso general. Reconoce las construcciones concretas de estos PDFs, tal como los escribía `generar.py` antes de la semilla, y las dibuja con algoritmos propios; el resto se lo deja a MuPDF. Con los PDFs de semilla no reconoce ninguna y todo lo dibuja MuPDF.
@@ -775,7 +828,7 @@ TEXTO_LECTORES = """\
 - **[Quijote](https://github.com/DVerdeV/quijote)**: motor propio sobre MuPDF 1.28.7, que CMake descarga y compila desde su repositorio, en la versión fijada en su adaptador. Dibuja con motores propios lo que a un rasterizador corriente le cuesta minutos (geometría más fina que un píxel, patrones anidados, funciones larguísimas, imágenes y mallas enormes) y deja el resto a MuPDF. Reparte el trabajo entre todos los núcleos.
 - **[Churro](medir/adaptadores/churro/README.md)**: PHP sin librerías de dibujo (solo el zlib de PHP), con analizador, rasterizador e intérprete propios. Lo pesado lo compila él mismo a ARM64, con un compilador escrito en PHP, y lo ejecuta en un proceso aparte. Se mide con PHP 8.6.0 compilado desde su código fuente, con el JIT activado, y reparte los sombreados caros entre los núcleos con procesos (`pcntl_fork`).
 - **[Anacleto](medir/adaptadores/anacleto/README.md)**: motor propio en C11 desde cero, sin MuPDF, sin PDFium y sin dependencias externas: analizador, intérprete, descompresor Inflate paralelo, rasterizador, sombreados, transparencia y pool de hilos propios; se compila con `cc -std=c11 -O3 -pthread` desde su código fuente.
-- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**: MuPDF, pero divide cada página en 62.500 baldosas de 4 × 4 píxeles y abre un proceso nuevo por baldosa, que reabre el documento, dibuja la página entera y conserva su trozo. No se mide: con el límite de 90 segundos no terminaría ninguna página (la más rápida, la de los guiones, le llevaría unos 47).
+- **[vibe-pdf](medir/adaptadores/vibepdf/README.md)**: MuPDF, pero divide cada página en 62.500 baldosas de 4 × 4 píxeles y abre un proceso nuevo por baldosa, que reabre el documento, dibuja la página entera y conserva su trozo. No se mide: con el límite de 90 segundos no terminaría ninguna página (la más rápida, la de los guiones, le llevaría unos 47 minutos).
 - **[PDFinitivo](https://github.com/WinixRunFun/PDFinitivo)**: motor propio en Rust, sin MuPDF ni PDFium, que Cargo descarga y compila desde su repositorio, en la versión fijada en `medir/arena.py`. Dibuja con todos los núcleos.
 - **[Darkline](https://github.com/anomalyco/darkline)**: lector en Rust de Anomaly, de código abierto (MIT o Apache-2.0). Se mide su motor, el crate `reader-core` (hayro, de Linebender, con sus parches, dibujando en CPU con vello_cpu), compilado desde su repositorio en el commit fijado en `medir/arena.py` y con el adaptador como ejemplo del crate. Dibuja cada página entera como su orden `darkline render`, con los hilos del rasterizador (8 como mucho). Su motor deja de dibujar una página cuando pasa de su presupuesto de seguridad.
 - **[ONLYOFFICE](https://github.com/ONLYOFFICE/core)**: su motor de PDF (`PdfFile`, que lee el PDF con un Xpdf modificado y dibuja con su propio rasterizador, sobre AGG), el de las aplicaciones de escritorio y, compilado a WebAssembly, el del visor de ONLYOFFICE Docs. Se usan las librerías oficiales de ONLYOFFICE Desktop Editors 10.0.0 para Mac, con las cabeceras de su repositorio en la misma compilación. Dibuja cada página entera como su visor (`ConvertToPixels`); las fuentes del sistema se cargan antes de abrir el documento.
@@ -1530,7 +1583,9 @@ def web(_args):
     pruebas = []
     for pdf in PDFS:
         ruta_pdf = os.path.join(PDFS_DIR, f'singularidad_{pdf}.pdf')
-        peso = os.path.getsize(ruta_pdf) if os.path.exists(ruta_pdf) and semilla_de(pdf) == comun else None
+        # El de la ronda, si alguna medición lo apuntó; si no, el del PDF que haya en out/ (cambia poco con la semilla).
+        peso = next((r['peso_pdf'] for r in reg.values() if r['pdf'] == pdf and r['semilla'] == comun and r.get('peso_pdf')),
+                    os.path.getsize(ruta_pdf) if os.path.exists(ruta_pdf) else None)
         sesiones = []
         for p_, ses, pags in SESIONES:
             if p_ != pdf:
@@ -1573,7 +1628,9 @@ def web(_args):
 
     datos = {
         'repo': REPO, 'maquina': r0['maquina'], 'limite': r0['limite'], 'lados': lados(reg),
-        'memoria_gb': MEMORIA_GB, 'semilla': comun, 'actualizado': max(r['fecha'] for r in reg.values())[:10],
+        'memoria_gb': MEMORIA_GB, 'semilla': comun,
+        # la fecha de la ronda, no la de los lectores medidos después, aparte
+        'actualizado': max(r['fecha'] for r in reg.values() if r['semilla'] == comun)[:10],
         'metodo': md_bloques(TEXTO_LECTORES.format(semilla=comun)),
         'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'autor': AUTORES.get(l),
                       'repo': url_repo(l), 'emoji': EMOJI.get(l), 'semilla': semillas.get(l)}
