@@ -78,16 +78,19 @@ int main(int argc, char **argv) {
     }
 
     /* El motor informa la versión de su API (la 0.1.0 de kret-pdf-engine); la de KriptaPDF es la etiqueta
-     * fijada en el CMakeLists.txt (v1.0.0 -> 1.0.0). Si se compiló una copia local, se dice. */
+     * fijada en el CMakeLists.txt, sin la «v» inicial y con espacios donde la etiqueta lleva «_» (v1.0.0 -> 1.0.0,
+     * The_Fellowship_of_the_Ring -> The Fellowship of the Ring). Si se compiló una copia local, se dice. */
+    char version[160];
 #ifdef KRIPTAPDF_REF
-    const char *version = KRIPTAPDF_REF[0] == 'v' ? &KRIPTAPDF_REF[1] : KRIPTAPDF_REF;
+    snprintf(version, sizeof version, "%s", KRIPTAPDF_REF[0] == 'v' ? &KRIPTAPDF_REF[1] : KRIPTAPDF_REF);
+    for (char *c = version; *c; c++) {
+        if (*c == '_') *c = ' ';
+    }
 #else
-    const char *version = bp_version();
+    snprintf(version, sizeof version, "%s", bp_version());
 #endif
 #ifdef KRIPTAPDF_LOCAL
-    char version_local[160];
-    snprintf(version_local, sizeof version_local, "%s (copia local)", version);
-    version = version_local;
+    strncat(version, " (copia local)", sizeof version - strlen(version) - 1);
 #endif
     evento_motor("KriptaPDF", version);
 
