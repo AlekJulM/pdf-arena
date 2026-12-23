@@ -275,6 +275,7 @@
       teseo: "eigene Engine in Rust, null Abhängigkeiten",
       gopdf: "eigene Engine in reinem Go, kein cgo",
       zigzagpdf: "eigene Engine in Zig",
+      legio: "eigene Engine in C, mit MuPDF als Reserve",
       "reader-core": "reine Rust-Engine auf Basis von Hayro und Vello CPU",
       kriptapdf: "abgeleitet von kret-pdf-engine",
       cotapdf: "eigene Engine in Rust, ohne MuPDF oder PDFium",
@@ -315,6 +316,7 @@
         + "- **[reader-core](https://github.com/caviri/reader-core)** ([Web-Demo](https://caviri.github.io/reader-core/)): eine Engine in reinem Rust (AGPL-3.0, `#![forbid(unsafe_code)]`) auf Basis von Hayro und multithreaded Vello CPU, ohne MuPDF oder PDFium. Cargo lädt sie aus ihrem Repository herunter und baut sie am in `medir/arena.py` fixierten Tag; ihr Binary `reader-core` ist bereits der Adapter. Sie inflatet große Flate-Streams und Bilder in Bändern und wertet rekursive Patterns und Shadings auf allen Kernen aus.\n"
         + "- **[Cota PDF](https://github.com/robexe7/cotapdf)** (von [@Robexe_](https://x.com/Robexe_)): ein PDF-Reader und -Editor mit eigener Engine in Rust (MIT), ohne MuPDF oder PDFium (reine Rust-Crates nur für Codecs und Verschlüsselung). Cargo baut sein Beispiel `cota_arena` am in `medir/arena.py` fixierten Tag. Zeichnet mit allen Kernen, inflatet große Deflate-Streams parallel und kompiliert Type-4-PostScript-Funktionen zu einer SIMD-VM.\n"
         + "- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: eigene Engine in C++23 (MIT), ohne MuPDF oder PDFium und mit null Abhängigkeiten, die CMake aus ihrem Repository herunterlädt und baut, in der im Adapter fixierten Version; sie wird mit den Optionen jeder Architektur gebaut (AVX2 auf x86-64, `-mcpu=apple-m1` auf Apple Silicon). Sie dekomprimiert, parst und zeichnet mit allen Kernen, mit demselben Bild, egal wie viele es sind, und kompiliert PostScript-Funktionen (Type 4) in ein Registerprogramm mit vektorieller Ganzzahl-Arithmetik, wo die Bereichsanalyse es erlaubt.\n"
+        + "- **[Legio](https://github.com/CarlosCaoLopez/legio)** (AGPL-3.0): Engine in C mit MuPDF 1.28.7 als Reserve; von MuPDF nutzt sie auch das Lesen der Datei, die Objekte und die Schriften. Sie wird mit dem in `medir/arena.py` festgelegten Tag geklont, ihr `terceros/mupdf.sh` lädt MuPDF herunter und prüft den SHA-256, und gebaut wird mit `make`; ihr Binary `legio` ist schon der Adapter. Vor dem Start der Uhr legt sie nur Threads und Kontexte an. Sie entpackt und interpretiert parallel, liest den Inhalt schon während des Entpackens und zeichnet in Bändern. Ihre schnellen Wege (Punktserien, Runden modulo p, verkettete Kreis-Clips, kettenförmige Seitenbäume, Füllungen mit Unmengen von Kanten, Gitternetze, Kachelmuster, Striche weit feiner als ein Pixel) prüfen eine Eigenschaft der Daten und gehen, wenn sie nicht gilt, den normalen Weg. Ein Teil dieser Bedingungen ist in Lean 4 bewiesen; der Rest des C-Codes ist getestet, nicht bewiesen.\n"
         + "- **ASSCII** (von [@LarryWalters_](https://x.com/LarryWalters_)): ein Spaß-Reader in C, auf Basis von MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interpretiert die Seite und ein eigenes Device verwandelt sie in 80 × 40 ASCII-Zeichen mit je zwei ANSI-256-Farben; es rastert sie nie. Für die Arena wird jedes Zeichen mit seinem 8 × 8-Glyph gezeichnet und auf 1000 px aufgeblasen, daher kommt jeder seiner Tests als N/A heraus: es ist ASCII-Kunst, kein Bild der Seite.\n",
     },
 
@@ -448,6 +450,7 @@
       ghostscript: "Hängt bei fuente_directa (eine direkte Schrift mit einem /W von einer Viertelmillion Einträgen und einer Million `Tf`): Es liest die Schrift bei jedem `Tf` neu.",
       pdfium: "Hängt außerdem bei fase_guion.",
       pdfkit: "Hängt außerdem bei fase_guion. Stürzt außerdem ab bei longitud_cadena.",
+      legio: "Hält 35 der 37 Fälle aus, auch mit ASan und UBSan, und das Fuzzing, beide Male 150/150. Hängt bei den zwei auf es gezielten: ps4_negada (beim Vereinfachen einer Typ-4-Funktion schiebt es den Vorzeichenwechsel in jeden Summanden, ohne sich die erledigten zu merken: exponentieller Aufwand, funcion.c) und puntos_grosor (es merkt sich die Punktform nur für die letzte Strichstärke und baut sie bei jedem Wechsel neu, puntos.c). Seine interne Frist von 280 s gilt nur für MuPDF, seine Reserve. Aus dem Review, ohne eigenen Fall: Bei rund 20.000 kleinen Streams in /Contents lässt es stillschweigend einen Teil des Inhalts weg.",
     },
 
     conformes: {

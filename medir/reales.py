@@ -57,7 +57,7 @@ UMBRAL = 0.01          # y dos páginas, si lo son más de este tanto de sus blo
 JUECES = ("mupdf", "pdfium", "poppler", "pdfkit")
 # Motores hechos con el código de un juez: no se les juzga con él.
 FAMILIA = {"sumatrapdf": "mupdf", "sioyek": "mupdf", "puntillista": "mupdf", "quijote": "mupdf", "asscii": "mupdf",
-           "tinta": "mupdf", "xpdf": "poppler", "onlyoffice": "poppler", **{j: j for j in JUECES}}
+           "tinta": "mupdf", "legio": "mupdf", "xpdf": "poppler", "onlyoffice": "poppler", **{j: j for j in JUECES}}
 # Páginas que no se juzgan, y por qué (con * al final, todas las que empiezan así). Se miraron a ojo las que salen en
 # `sospechas`; las demás de esa lista son fallos de verdad.
 EXCLUIDOS = {n: por for por, nombres in {

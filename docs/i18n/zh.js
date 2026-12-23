@@ -273,6 +273,7 @@
       teseo: 'Rust 自研引擎，零依赖',
       gopdf: '纯 Go 自研引擎，不用 cgo',
       zigzagpdf: 'Zig 自研引擎',
+      legio: "自研 C 引擎，MuPDF 作后备",
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
       kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
@@ -320,6 +321,7 @@
         '- **[reader-core](https://github.com/caviri/reader-core)**（[网页演示](https://caviri.github.io/reader-core/)）：纯 Rust 引擎（AGPL-3.0，`#![forbid(unsafe_code)]`），构建在 Hayro 和多线程 Vello CPU 之上，不用 MuPDF 也不用 PDFium。Cargo 按 `medir/arena.py` 里钉死的标签从它的仓库下载并编译；它的 `reader-core` 二进制本身就是适配器。大的 Flate 流和图像按条带解压，递归图案和着色用上所有核心。',
         '- **[Cota PDF](https://github.com/robexe7/cotapdf)**（作者 [@Robexe_](https://x.com/Robexe_)）：PDF 阅读器兼编辑器，Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium（只在编解码和加密上用了纯 Rust 的 crate）。Cargo 从 `medir/arena.py` 里钉死的标签编译它的 `cota_arena` 示例。所有核心一起画，大 Deflate 流并行解压，PostScript 4 型函数编译成 SIMD 虚拟机。',
         '- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**：C++23 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 CMake 按其适配器里锁定的版本从它的仓库下载并编译；按各架构的选项编译（x86-64 上用 AVX2，Apple Silicon 上用 `-mcpu=apple-m1`）。解压、解析和绘制都用上全部核心，无论核心多少，画出的图都一样；并在范围分析允许时，把 PostScript（类型 4）函数编译成使用向量整数运算的寄存器程序。',
+        '- **[Legio](https://github.com/CarlosCaoLopez/legio)**（AGPL-3.0）：用 C 写的引擎，MuPDF 1.28.7 作后备；读文件、解析对象和字体也用 MuPDF。按 `medir/arena.py` 里锁定的标签克隆，它的 `terceros/mupdf.sh` 下载 MuPDF 并校验 SHA-256，再用 `make` 编译；它的 `legio` 二进制本身就是适配器。计时开始之前只创建线程和上下文。它并行解压和解释，边解压边读内容，并按条带绘制。它的快速路径（成串的点、模 p 的轮次、连环的圆形裁剪、链状的页面树、边数极多的填充、网格状的 mesh、平铺图案、比像素细得多的虚线）都会检查数据的某个性质，不满足就走普通路径。其中一部分条件用 Lean 4 证明过；其余的 C 代码只是测试过，没有证明。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),
@@ -455,6 +457,7 @@
       ghostscript: "在 fuente_directa（一个直接字体，/W 有二十五万个条目，外加一百万个 `Tf`）上卡死：每次 `Tf` 都重新读取字体。",
       pdfium: "另外，在 fase_guion 上卡死。",
       pdfkit: "另外，在 fase_guion 上卡死。另外，在 longitud_cadena 上崩溃。",
+      legio: "扛住 37 个用例中的 35 个，开着 ASan 和 UBSan 也一样，fuzzing 两种方式都是 150/150。在专门针对它的两个用例上卡死：ps4_negada（化简 Type 4 函数时把变号推进每个加数，却不记住已经算过的：开销指数爆炸，funcion.c）和 puntos_grosor（只保留最后一种线宽的点形状，每次切换都重做，puntos.c）。它内部的 280 秒期限只管后备的 MuPDF。审查中发现、但没有单独用例的：/Contents 里有大约两万个小流时，它会悄悄丢掉一部分内容。",
     },
 
     conformes: {

@@ -275,6 +275,7 @@
       teseo: "motore fatto in casa in Rust, zero dipendenze",
       gopdf: "motore fatto in casa in Go puro, senza cgo",
       zigzagpdf: "motore proprio in Zig",
+      legio: "motore proprio in C, con MuPDF di riserva",
       "reader-core": "motore in Rust puro sopra Hayro e Vello CPU",
       kriptapdf: "derivato da kret-pdf-engine",
       cotapdf: "motore fatto in casa in Rust, senza MuPDF né PDFium",
@@ -315,6 +316,7 @@
         + "- **[reader-core](https://github.com/caviri/reader-core)** ([demo web](https://caviri.github.io/reader-core/)): un motore in Rust puro (AGPL-3.0, `#![forbid(unsafe_code)]`) sopra Hayro e Vello CPU multithread, senza MuPDF né PDFium. Cargo lo scarica e lo compila dal suo repository al tag fissato in `medir/arena.py`; il suo binario `reader-core` è già l'adattatore. Decomprime grandi stream Flate e immagini a bande e valuta pattern e shading ricorsivi su ogni core.\n"
         + "- **[Cota PDF](https://github.com/robexe7/cotapdf)** (di [@Robexe_](https://x.com/Robexe_)): un lettore ed editor di PDF con un motore fatto in casa in Rust (MIT), senza MuPDF né PDFium (crate Rust puri solo per i codec e la crittografia). Cargo compila il suo esempio `cota_arena` dal tag fissato in `medir/arena.py`. Disegna con ogni core, decomprime grandi stream Deflate in parallelo e compila le funzioni PostScript di Tipo 4 in una VM SIMD.\n"
         + "- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: motore fatto in casa in C++23 (MIT), senza MuPDF né PDFium e zero dipendenze, che CMake scarica e compila dal suo repository, alla versione fissata nel suo adattatore; è compilato con le opzioni di ogni architettura (AVX2 su x86-64, `-mcpu=apple-m1` su Apple Silicon). Decomprime, analizza e disegna con tutti i core, con la stessa immagine qualunque sia il loro numero, e compila le funzioni PostScript (tipo 4) in un programma a registri con aritmetica intera vettoriale dove l'analisi dei range lo permette.\n"
+        + "- **[Legio](https://github.com/CarlosCaoLopez/legio)** (AGPL-3.0): motore in C con MuPDF 1.28.7 di riserva; di MuPDF usa anche la lettura del file, gli oggetti e i font. Si clona al tag fissato in `medir/arena.py`, il suo `terceros/mupdf.sh` scarica MuPDF e ne verifica lo SHA-256, e si compila con `make`; il suo binario `legio` è già l'adattatore. Prima del cronometro crea solo i thread e i contesti. Decomprime e interpreta in parallelo, leggendo il contenuto man mano che si decomprime, e disegna a bande. Le sue vie rapide (serie di punti, giri modulo p, ritagli circolari concatenati, alberi di pagine a catena, riempimenti con moltissimi lati, mesh a reticolo, mosaici, tratteggi molto più sottili di un pixel) verificano una proprietà dei dati e, se non vale, seguono la via normale. Una parte di queste condizioni è dimostrata in Lean 4; il resto del C è testato, non dimostrato.\n"
         + "- **ASSCII** (di [@LarryWalters_](https://x.com/LarryWalters_)): un lettore scherzo in C, sopra MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interpreta la pagina e un dispositivo custom la trasforma in 80 × 40 caratteri ASCII con due colori ANSI 256 ciascuno; non la rasterizza mai. Per l'arena, ogni carattere è disegnato con il suo glifo 8 × 8 e ingrandito a 1000 px, quindi ognuna delle sue prove esce N/A: è arte ASCII, non un'immagine della pagina.\n",
     },
 
@@ -448,6 +450,7 @@
       ghostscript: "Si blocca su fuente_directa (un font diretto con un /W di un quarto di milione di voci e un milione di `Tf`): rilegge il font a ogni `Tf`.",
       pdfium: "Inoltre si blocca su fase_guion.",
       pdfkit: "Inoltre si blocca su fase_guion. Inoltre si schianta su longitud_cadena.",
+      legio: "Regge 35 dei 37 casi, anche con ASan e UBSan, e il fuzzing, 150/150 in entrambi i modi. Si blocca sui due mirati a lui: ps4_negada (semplificando una funzione di tipo 4 spinge il cambio di segno in ogni addendo senza ricordare quelli già fatti: costo esponenziale, funcion.c) e puntos_grosor (conserva la forma del punto solo per l'ultimo spessore e la rifà a ogni cambio, puntos.c). La sua scadenza interna di 280 s copre solo MuPDF, la sua riserva. Dalla revisione, senza un caso proprio: con circa 20.000 piccoli stream in /Contents perde parte del contenuto senza avvisare.",
     },
 
     conformes: {

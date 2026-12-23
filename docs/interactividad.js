@@ -249,6 +249,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Zig",
    "autor": "Somaliadreams",
    "emoji": null
+  },
+  {
+   "id": "legio",
+   "nombre": "Legio 0.1.0",
+   "nota": "motor propio en C, con MuPDF de reserva",
+   "autor": "CarlosCaoLopez",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -994,6 +1001,29 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 1.02,
    "zoom1000": 3.14,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {}
+  },
+  "legio": {
+   "inter": 0.8962,
+   "ms": {
+    "scroll": 2.45,
+    "salto": 5.07,
+    "zoom": 13.48,
+    "gigante": 1189.84
+   },
+   "notas": {
+    "scroll": 0.937,
+    "salto": 1.0,
+    "zoom": 1.0,
+    "gigante": 0.6478
+   },
+   "abrir": 1.09,
+   "zoom1000": 3.48,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

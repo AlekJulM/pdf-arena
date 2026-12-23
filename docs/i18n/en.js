@@ -275,6 +275,7 @@
       teseo: "homegrown engine in Rust, zero dependencies",
       gopdf: "homegrown engine in pure Go, no cgo",
       zigzagpdf: "homegrown engine in Zig",
+      legio: "own engine in C, with MuPDF as backup",
       "reader-core": "pure Rust engine on top of Hayro and Vello CPU",
       kriptapdf: "derived from kret-pdf-engine",
       cotapdf: "homegrown engine in Rust, no MuPDF or PDFium",
@@ -315,6 +316,7 @@
         + "- **[reader-core](https://github.com/caviri/reader-core)** ([web demo](https://caviri.github.io/reader-core/)): an engine in pure Rust (AGPL-3.0, `#![forbid(unsafe_code)]`) on top of Hayro and multithreaded Vello CPU, no MuPDF or PDFium. Cargo downloads and builds it from its repository at the tag pinned in `medir/arena.py`; its `reader-core` binary already is the adapter. It inflates big Flate streams and images in bands and evaluates recursive patterns and shadings on every core.\n"
         + "- **[Cota PDF](https://github.com/robexe7/cotapdf)** (by [@Robexe_](https://x.com/Robexe_)): a PDF reader and editor with a homegrown engine in Rust (MIT), no MuPDF or PDFium (pure-Rust crates only for codecs and encryption). Cargo builds its `cota_arena` example from the tag pinned in `medir/arena.py`. Draws with every core, inflates big Deflate streams in parallel and compiles Type 4 PostScript functions to a SIMD VM.\n"
         + "- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: homegrown engine in C++23 (MIT), with no MuPDF or PDFium and zero dependencies, which CMake downloads and builds from its repository, at the version pinned in its adapter; it is built with each architecture's options (AVX2 on x86-64, `-mcpu=apple-m1` on Apple Silicon). It decompresses, parses and draws with all cores, with the same image whatever their number, and compiles PostScript (type 4) functions into a register program with vector integer arithmetic where range analysis allows it.\n"
+        + "- **[Legio](https://github.com/CarlosCaoLopez/legio)** (AGPL-3.0): an engine in C with MuPDF 1.28.7 as backup; it also uses MuPDF to read the file, the objects and the fonts. It is cloned at the tag pinned in `medir/arena.py`, its `terceros/mupdf.sh` downloads MuPDF and checks its SHA-256, and it is built with `make`; its `legio` binary is already the adapter. Before the clock starts it only creates the threads and the contexts. It decompresses and interprets in parallel, reading the content as it is inflated, and draws in bands. Its fast paths (runs of dots, rounds modulo p, chained circular clips, chain-shaped page trees, fills with a huge number of edges, lattice meshes, tilings, dashes far finer than a pixel) check a property of the data and, if it doesn't hold, follow the normal path. Some of those conditions are proven in Lean 4; the rest of the C is tested, not proven.\n"
         + "- **ASSCII** (by [@LarryWalters_](https://x.com/LarryWalters_)): a joke reader in C, on top of MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interprets the page and a custom device turns it into 80 × 40 ASCII characters with two ANSI 256 colors each; it never rasterizes it. For the arena, each character is drawn with its 8 × 8 glyph and blown up to 1000 px, so every one of its tests comes out N/A: it's ASCII art, not an image of the page.\n",
     },
 
@@ -448,6 +450,7 @@
       ghostscript: "Hangs on fuente_directa (a direct font with a /W of a quarter of a million entries and a million `Tf`): it reloads the font on every `Tf`.",
       pdfium: "It also hangs on fase_guion.",
       pdfkit: "It also hangs on fase_guion. It also crashes on longitud_cadena.",
+      legio: "It holds up on 35 of the 37 cases, with ASan and UBSan too, and on fuzzing, 150/150 both ways. It hangs on the two aimed at it: ps4_negada (when simplifying a type 4 function it pushes the sign change into every addend without remembering the ones already done: exponential cost, funcion.c) and puntos_grosor (it only keeps the dot shape for the last width and rebuilds it on every change, puntos.c). Its internal 280 s deadline only covers MuPDF, its backup. From the review, with no case of its own: with some 20,000 small streams in /Contents it silently drops part of the content.",
     },
 
     conformes: {
