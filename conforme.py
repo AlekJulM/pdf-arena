@@ -1992,6 +1992,85 @@ def texto_patron():
                   extra_obj={5: fuente, 6: fd, 7: ff, 8: pat})
 
 
+# --- 24 a 28. lo que manda la norma y muchos no hacen -----------------------------------------------------
+# Salen de los casos de https://github.com/pdf-association/pdf-differences, rehechos como color liso. Solo los
+# que el texto de ISO 32000-1 ya decidía, sin mirar qué hacen los demás lectores: lo que la norma deja abierto
+# o solo aclaró PDF 2.0 no está.
+_FT_FONDO, _FT_RELLENO, _FT_TRAZO = (240, 220, 60), (30, 60, 200), (220, 60, 90)
+_FT_CA, _FT_CA_RELLENO = 0.4, 0.9
+
+
+def relleno_trazo():
+    """`B` con transparencia (§11.7.4.4): el relleno y el trazo son un solo objeto, como en un grupo knockout no
+    aislado, así que donde se solapan solo se ve el trazo sobre el fondo. El borde derecho del rectángulo pasa por
+    x = 180 y la mitad interior de su trazo, de 200 pt, tapa todo el centro. Quien rellena y luego traza por
+    separado deja ver el relleno por debajo."""
+    c = _rect(_FT_FONDO) + b" /GS gs %s rg %s RG 400 w -2000 -2000 2180 4200 re B" % (_rgb(_FT_RELLENO), _rgb(_FT_TRAZO))
+    return pagina(c, recursos=b"/ExtGState << /GS << /CA %g /ca %g >> >>" % (_FT_CA, _FT_CA_RELLENO))
+
+
+_IR_BAJO, _IR_MEDIO, _IR_ALTO, _IR_OTRO = (200, 40, 30), (40, 150, 50), (30, 60, 220), (240, 200, 90)
+_IR_DISTANCIA = 75      # entre los colores, y al blanco y al negro: un cuarto de página mal ya pasa del umbral
+
+
+def _ir_objetivo():
+    return tuple(round((a + 2 * m + b) / 4) for a, m, b in zip(_IR_BAJO, _IR_MEDIO, _IR_ALTO))
+
+
+def indexed_rango():
+    """/Indexed con índices fuera de 0..hival (§8.6.6.3): se toma el más cercano. A la izquierda, el índice -3 (la
+    entrada 0); en medio, uno normal, el 4; a la derecha, el 17 (la 7, la última). Las demás entradas son de otro
+    color. El centro de la página coge un cuarto, la mitad y otro cuarto."""
+    paleta = bytes([*_IR_BAJO, *(_IR_OTRO * 3), *_IR_MEDIO, *(_IR_OTRO * 2), *_IR_ALTO]).hex().encode()
+    c = b"/CS0 cs -3 sc 0 0 75 200 re f 4 sc 75 0 50 200 re f 17 sc 125 0 75 200 re f"
+    return pagina(c, recursos=b"/ColorSpace << /CS0 [/Indexed /DeviceRGB 7 <%s>] >>" % paleta)
+
+
+_PR_FONDO, _PR_REDONDO, _PR_CUADRADO, _PR_PLANO = (230, 230, 80), (40, 130, 90), (200, 50, 60), (60, 60, 200)
+
+
+def punto_remate():
+    """Subpaths de un solo punto cerrado (`m h S`, §8.5.3.2): con remate redondo pintan un disco, que aquí tapa
+    la página; con remate cuadrado o plano, nada. En la mitad izquierda el punto va solo en su path, y en la derecha,
+    con otro al lado: hay quien falla una forma y no la otra."""
+    solo, dos = b"100 100 m h S", b"100 100 m h 110 100 m h S"
+    c = _rect(_PR_FONDO) + b" 600 w"
+    for remate, color in ((1, _PR_REDONDO), (2, _PR_CUADRADO), (0, _PR_PLANO)):
+        c += b" %d J %s RG q 0 0 100 200 re W n %s Q q 100 0 100 200 re W n %s Q" % (remate, _rgb(color), solo, dos)
+    return pagina(c)
+
+
+_RS_FONDO, _RS_TINTA = (230, 150, 40), (40, 70, 170)
+
+
+def recorte_solapado():
+    """Texto de recorte (7 Tr) con dos glifos solapados, de dos fuentes (§9.3.6): todos los contornos del objeto de
+    texto forman un solo path, con la regla no nula. La primera caja tapa la página y la segunda, solo x < 100: la
+    unión es la página entera. Con la regla par-impar se pierde la mitad izquierda; quien corta el recorte con
+    cada glifo, la derecha."""
+    c = (_rect(_RS_FONDO) + b" q BT 7 Tr /F1 200 Tf 0 0 Td (A) Tj /F2 200 Tf -140 0 Td (A) Tj ET "
+         + _rect(_RS_TINTA) + b" Q")
+    o = _fuente_truetype_objs(5)
+    o[8] = o[5]
+    return pagina(c, recursos=b"/Font << /F1 5 0 R /F2 8 0 R >>", extra_obj=o)
+
+
+_IL_FONDO, _IL_TRAZO, _IL_BISEL = (220, 230, 90), (150, 40, 130), (30, 120, 220)
+_IL_RAZON = 300
+
+
+def inglete_largo():
+    """Un inglete muy largo (§8.4.3.5): el único tope es el límite del fichero. Un trazo de 160 pt dobla en (-60, 100)
+    con un ángulo tan agudo que su punta mide _IL_RAZON veces el grosor; el límite (`M`) es el doble, así que sale y
+    tapa el centro. Después, el mismo trazo de otro color con el límite a la mitad de la razón: es un bisel, que
+    no entra en la página. Quien pone un tope suyo deja el fondo; quien no hace caso del límite, el otro color."""
+    dx = 2000
+    dy = dx * math.tan(math.asin(1 / _IL_RAZON))
+    v = b"%g %.4f m -60 100 l %g %.4f l S" % (-60 - dx, 100 + dy, -60 - dx, 100 - dy)
+    return pagina(_rect(_IL_FONDO) + b" 160 w 0 j 0 J %g M %s RG %s %g M %s RG %s" % (
+        2 * _IL_RAZON, _rgb(_IL_TRAZO), v, _IL_RAZON / 2, _rgb(_IL_BISEL), v))
+
+
 # --- semilla: otros colores y parámetros en cada ronda -----------------------------------------------------
 # Para cada prueba, las constantes que cambian. Las de color se sacan al azar (canales de 15 a 240) hasta que
 # todos los colores de la prueba se separan entre sí al menos _SEPARACION de media por canal y el objetivo
@@ -2019,6 +2098,9 @@ _GRUPOS = {
     "texto_patron": ["_TEXTO_PAT_A", "_TEXTO_PAT_B"], "patron_teselado": ["_TESELA"],
     "cropbox": ["_CB_DENTRO", "_CB_FUERA"], "bx_ex": ["_BX_ANTES", "_BX_DESPUES"],
     "cifrado_rc4": ["_RC4_COLOR"], "cifrado_aes": ["_AES_COLOR"], "union_inglete": ["_MIT_FONDO", "_MIT_TRAZO"],
+    "relleno_trazo": ["_FT_FONDO", "_FT_RELLENO", "_FT_TRAZO"], "indexed_rango": ["_IR_BAJO", "_IR_MEDIO", "_IR_ALTO", "_IR_OTRO"],
+    "punto_remate": ["_PR_FONDO", "_PR_REDONDO", "_PR_CUADRADO", "_PR_PLANO"],
+    "recorte_solapado": ["_RS_FONDO", "_RS_TINTA"], "inglete_largo": ["_IL_FONDO", "_IL_TRAZO", "_IL_BISEL"],
 }
 _RAROS = {9, 10, 12, 13, 32, 69, 73}     # bytes de la imagen en línea que podrían parecer un « EI»
 
@@ -2045,7 +2127,7 @@ def _parametros(nombre, rnd):
     elif nombre == "jpeg_progresivo":
         g["_JPEG_PROG"] = 128 + 2 * rnd.choice(list(range(-44, -20)) + list(range(20, 44)))
     elif nombre == "filtro_ccitt":
-        g["_G4_SEMILLA"] = "g4:%d" % _SEMILLA
+        g["_G4_SEMILLA"], g["_G3_SEMILLA"] = "g4:%d" % _SEMILLA, "g3:%d" % _SEMILLA
     elif nombre == "ccitt_g3":
         g["_G3_SEMILLA"] = "g3:%d" % _SEMILLA
     elif nombre == "jpeg_color":
@@ -2057,6 +2139,10 @@ def _parametros(nombre, rnd):
         g["_CMYK_CORTE"] = rnd.randrange(3 * W // 10, 7 * W // 10 + 1)
     elif nombre == "imagen_mask_color":
         g["_MK_BLOQUE"] = 4
+    elif nombre == "relleno_trazo":
+        g["_FT_CA"], g["_FT_CA_RELLENO"] = rnd.choice([0.35, 0.4, 0.45]), rnd.choice([0.8, 0.85, 0.9])
+    elif nombre == "inglete_largo":
+        g["_IL_RAZON"] = rnd.randrange(250, 351)
 
 
 def _valida(nombre, colores):
@@ -2066,8 +2152,11 @@ def _valida(nombre, colores):
             if _distancia(a, b) < _SEPARACION:
                 return False
     obj = _pruebas()[nombre][2]
-    if min(_distancia(obj, c) for c in ((255,) * 3, (0,) * 3, (128,) * 3)) < _LEJOS:
+    gris = 30 if nombre == "indexed_rango" else _LEJOS      # la media de tres colores nunca cae lejos del gris
+    if min(_distancia(obj, (255,) * 3), _distancia(obj, (0,) * 3)) < _LEJOS or _distancia(obj, (128,) * 3) < gris:
         return False
+    if nombre == "filtro_ccitt":        # ccitt_g3 usa los mismos colores con otro dibujo: que le valgan también
+        return _valida("ccitt_g3", [])
     if nombre == "jpeg_color":
         return _distancia(obj, _jpeg_color_objetivo(solo_dc=True)) >= 25
     if nombre == "imagen_inline":
@@ -2075,6 +2164,12 @@ def _valida(nombre, colores):
     if nombre == "grupo_knockout":      # sin knockout: 0,25·fondo + 0,25·P1 + 0,5·P2
         sin = tuple(round(0.25 * a + 0.25 * b + 0.5 * c) for a, b, c in zip(_KO_FONDO, _KO_P1, _KO_P2))
         return _distancia(obj, sin) >= 25
+    if nombre == "relleno_trazo":       # primero el relleno y luego el trazo, o al revés
+        rell, traz = (lambda b: _mezcla(b, _FT_RELLENO, _FT_CA_RELLENO)), (lambda b: _mezcla(b, _FT_TRAZO, _FT_CA))
+        return min(_distancia(obj, m) for m in (traz(rell(_FT_FONDO)), rell(traz(_FT_FONDO)))) >= 35
+    if nombre == "indexed_rango":       # quien no ajusta suele pintar de negro o de blanco
+        return all(_distancia(a, b) >= _IR_DISTANCIA for i, a in enumerate(colores)
+                   for b in [*colores[i + 1:], (0,) * 3, (255,) * 3])
     if nombre == "imagen_mask_color":
         return all(abs(a - b) > 6 for a, b in zip(_MK_CLAVE, _MK_VISIBLE))
     if nombre == "jpeg_cmyk":           # invertir una imagen, la otra o las dos (por su cuenta o sin /Decode)
@@ -2120,6 +2215,8 @@ def _pruebas():
     return {
         "base_devicergb":    ("base",     "Relleno DeviceRGB liso (prueba de cordura del arnés).", _BASE, base_devicergb),
         "union_inglete":     ("base",     "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.", _MIT_TRAZO, union_inglete),
+        "inglete_largo":     ("base",     "Inglete muy largo: sale si cabe en el límite del fichero (M) y se bisela si no.", _IL_TRAZO, inglete_largo),
+        "punto_remate":      ("base",     "Punto suelto (m h S): un disco con remate redondo y nada con los otros dos.", _PR_REDONDO, punto_remate),
         "filtro_asciihex":   ("filtro",   "Contenido comprimido con ASCIIHexDecode.", _HEX, filtro_asciihex),
         "filtro_ascii85":    ("filtro",   "Contenido comprimido con ASCII85Decode.", _A85, filtro_ascii85),
         "filtro_rle":        ("filtro",   "Contenido comprimido con RunLengthDecode.", _RLE, filtro_rle),
@@ -2135,6 +2232,7 @@ def _pruebas():
         "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", _SEP, color_separation),
         "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", _DEVN, color_devicen),
         "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", _IDX, color_indexed),
+        "indexed_rango":     ("color",    "/Indexed con índices fuera de la paleta: vale el más cercano.", _ir_objetivo(), indexed_rango),
         "color_lab":         ("color",    "Espacio /Lab (CIE), gris neutro (a*=b*=0).", _lab_objetivo(), color_lab),
         "sombra_axial":      ("sombreado","Sombreado tipo 2 (axial).", _AXIAL, sombra_axial),
         "sombra_radial":     ("sombreado","Sombreado tipo 3 (radial).", _RADIAL, sombra_radial),
@@ -2147,6 +2245,7 @@ def _pruebas():
         "sombra_type7":      ("sombreado","Sombreado tipo 7 (malla de parches tensor).", _T7SH, sombra_type7),
         "trans_alpha":       ("transparencia","Alfa constante (ca del ExtGState).", _mezcla(_ALFA_BASE, _ALFA_ARRIBA, _ALFA_CA), trans_alpha),
         "trans_multiply":    ("transparencia","Modo de fusión Multiply.", tuple(round(a * b / 255) for a, b in zip(_MUL_BASE, _MUL_ARRIBA)), trans_multiply),
+        "relleno_trazo":     ("transparencia","Rellenar y trazar a la vez (B) con alfa: un solo objeto.", _mezcla(_FT_FONDO, _FT_TRAZO, _FT_CA), relleno_trazo),
         "trans_grupo":       ("transparencia","Grupo de transparencia (/Group).", _GRUPO, trans_grupo),
         "trans_softmask":    ("transparencia","Máscara suave de luminancia (SMask).", _mezcla(_SM_BASE, _SM_ARRIBA, _SM_GRIS), trans_softmask),
         "imagen_smask":      ("transparencia","Imagen con máscara suave propia (/SMask de imagen).", _mezcla(_SMASK_FONDO, _SMASK_IMG, _SMASK_ALFA / 255), imagen_smask),
@@ -2164,6 +2263,7 @@ def _pruebas():
         "type0_cmap":        ("fuente",    "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).", _CMAP_COLOR, type0_cmap),
         "identity_v":        ("fuente",    "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).", _IV_TINTA, identity_v),
         "texto_recorte":     ("fuente",    "Texto en modo de recorte (7 Tr) con una fuente embebida.", _mezcla(_TR7_A, _TR7_B, 0.5), texto_recorte),
+        "recorte_solapado":  ("fuente",    "Recorte con texto (7 Tr) de dos glifos solapados: un solo path.", _RS_TINTA, recorte_solapado),
         "capa_oculta":       ("capas",     "Contenido opcional (OCG) con una capa marcada OFF.", _OC_BASE, capa_oculta),
         "ocmd":              ("capas",     "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).", _OCMD_VISIBLE, ocmd),
         "imagen_inline":     ("estructura","Imagen en línea BI/ID/EI.", _INLINE, imagen_inline),
