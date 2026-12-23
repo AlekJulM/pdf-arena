@@ -126,7 +126,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "kriptapdf",
-   "nombre": "KriptaPDF 1.0.0",
+   "nombre": "KriptaPDF The Fellowship of the Ring",
    "nota": "derivado de kret-pdf-engine",
    "autor": "Kripta-Studios",
    "emoji": null
@@ -590,21 +590,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "kriptapdf": {
-   "inter": 0.9801,
+   "inter": 1.0,
    "ms": {
-    "scroll": 1.42,
-    "salto": 4.98,
-    "zoom": 8.3,
-    "gigante": 409.82
+    "scroll": 1.3,
+    "salto": 4.87,
+    "zoom": 7.21,
+    "gigante": 265.12
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.9203
+    "gigante": 1.0
    },
-   "abrir": 0.85,
-   "zoom1000": 3.64,
+   "abrir": 1.16,
+   "zoom1000": 4.91,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

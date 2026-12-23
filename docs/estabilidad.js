@@ -190,6 +190,16 @@ window.ARENA_ESTABILIDAD = {
    "id": "puntos_grosor",
    "categoria": "interprete",
    "desc": "Un millón de puntos que alternan entre dos grosores (caché de un solo grosor; Legio)."
+  },
+  {
+   "id": "diccionario_ancho",
+   "categoria": "estructura",
+   "desc": "Un /XObject de 400.000 nombres en los recursos de la página (claves repetidas buscadas de una en una; kret y KriptaPDF)."
+  },
+  {
+   "id": "fuentes_alias",
+   "categoria": "fuente",
+   "desc": "`fuente_directa` después de usar otros 200 nombres de fuente (tabla de nombres con tope; Centollo)."
   }
  ],
  "lectores": [
@@ -299,7 +309,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "kriptapdf",
-   "nombre": "KriptaPDF 1.0.0",
+   "nombre": "KriptaPDF The Fellowship of the Ring",
    "nota": "derivado de kret-pdf-engine",
    "autor": "Kripta-Studios",
    "emoji": null,
@@ -718,6 +728,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 2.092,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.407,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.399,
+    "stderr": ""
    }
   },
   "mupdf": {
@@ -979,6 +1003,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.421,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.175,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.749,
+    "stderr": "syntax error: missing font descriptor"
    }
   },
   "asscii": {
@@ -1240,6 +1278,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.682,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.188,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.472,
+    "stderr": "error: syntax error: missing font descriptor"
    }
   },
   "sumatrapdf": {
@@ -1501,6 +1553,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.885,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.201,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 3.44,
+    "stderr": "syntax error: missing font descriptor"
    }
   },
   "pdfjs": {
@@ -1761,6 +1827,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 13.851,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.012,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 4.686,
     "stderr": ""
    }
   },
@@ -2023,6 +2103,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.673,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.254,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.235,
+    "stderr": ""
    }
   },
   "poppler": {
@@ -2284,6 +2378,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 2.996,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.208,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.04,
+    "stderr": "poppler/error: non-embedded font using identity encoding: Arial"
    }
   },
   "ghostscript": {
@@ -2545,6 +2653,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 3.843,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.576,
+    "stderr": "GPL Ghostscript 10.08.1: Unrecoverable error, exit code 1"
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.345,
+    "stderr": "GPL Ghostscript 10.08.1: Unrecoverable error, exit code 1"
    }
   },
   "xpdf": {
@@ -2806,6 +2928,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 2.26,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.39,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.49,
+    "stderr": "Syntax Error: Couldn't find a font for 'Arial'"
    }
   },
   "puntillista": {
@@ -3067,6 +3203,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.522,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.17,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.821,
+    "stderr": "syntax error: missing font descriptor"
    }
   },
   "laminapdf": {
@@ -3490,6 +3640,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.524,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.096,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.264,
+    "stderr": ""
    }
   },
   "kret-pdf-engine": {
@@ -3912,6 +4076,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.135,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.006,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.074,
     "stderr": ""
    }
   },
@@ -4342,231 +4520,24 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.111,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.095,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.198,
+    "stderr": ""
    }
   },
   "kriptapdf": {
    "arbol_ciclo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.003,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "arbol_hondo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.048,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "prev_bucle": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.003,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "xrefstm_bucle": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.004,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "indice_desborde": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.003,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "longitud_enorme": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.006,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "objeto_circular": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.004,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "ancho_gigante": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.038,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "bomba_flate": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 1.101,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "flate_roto": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.005,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "ps4_pila": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.008,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "clip_hondo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 2.929,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "contenidos_pegados": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.004,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "nombre_largo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.004,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "xobject_recursivo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.021,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "indice_signo": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.002,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "cmap_enorme": {
-    "estado": "aguanta",
-    "senal": null,
-    "sanitizer": false,
-    "real": 0.02,
-    "stderr": "",
-    "asan": {
-     "estado": "aguanta",
-     "senal": null,
-     "sanitizer": false,
-     "stderr": ""
-    }
-   },
-   "funcion_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
@@ -4579,11 +4550,11 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
-   "ccitt_gigante": {
+   "arbol_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.182,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4592,11 +4563,11 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
-   "jpeg_sin_huffman": {
+   "prev_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.011,
+    "real": 0.01,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4605,11 +4576,11 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
-   "guion_q": {
+   "xrefstm_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.008,
+    "real": 0.012,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4618,7 +4589,7 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
-   "longitud_propia": {
+   "indice_desborde": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
@@ -4631,11 +4602,232 @@ window.ARENA_ESTABILIDAD = {
      "stderr": ""
     }
    },
+   "longitud_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.012,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "objeto_circular": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.006,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "ancho_gigante": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.026,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "bomba_flate": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 5.031,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "flate_roto": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.022,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "ps4_pila": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.014,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "clip_hondo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.425,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "contenidos_pegados": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.015,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "nombre_largo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.023,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "xobject_recursivo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.124,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "indice_signo": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.0,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "cmap_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.035,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "funcion_enorme": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.025,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "ccitt_gigante": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.016,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "jpeg_sin_huffman": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.025,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "guion_q": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.018,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "longitud_propia": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.006,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
    "xref_negativa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.007,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4648,7 +4840,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.033,
+    "real": 0.09,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4661,7 +4853,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 4.22,
+    "real": 3.22,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4671,23 +4863,23 @@ window.ARENA_ESTABILIDAD = {
     }
    },
    "nombre_hex": {
-    "estado": "cierre",
-    "senal": "SIGBUS",
+    "estado": "aguanta",
+    "senal": null,
     "sanitizer": false,
-    "real": 0.014,
+    "real": 0.027,
     "stderr": "",
     "asan": {
-     "estado": "cierre",
-     "senal": "SIGKILL",
-     "sanitizer": true,
-     "stderr": "==57348==Hint: this fault was caused by a dereference of a high value address (see register values below).  Disassemble the provided pc to learn which register was used."
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
     }
    },
    "motas_colores": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.164,
+    "real": 1.254,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4700,14 +4892,20 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.091,
-    "stderr": ""
+    "real": 0.264,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.026,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -4720,57 +4918,131 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.021,
-    "stderr": ""
+    "real": 0.066,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "ps4_vacia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.014,
-    "stderr": ""
+    "real": 0.035,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "ps4_negada": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.017,
-    "stderr": ""
+    "real": 0.053,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "fase_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
-    "stderr": ""
+    "real": 0.015,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "guion_lejano": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 37.284,
-    "stderr": ""
+    "real": 0.017,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "longitud_cadena": {
-    "estado": "cierre",
-    "senal": "SIGSEGV",
+    "estado": "aguanta",
+    "senal": null,
     "sanitizer": false,
-    "real": 0.02,
-    "stderr": ""
+    "real": 0.025,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "contenido_inflado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.176,
-    "stderr": ""
+    "real": 0.742,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "puntos_grosor": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.204,
-    "stderr": ""
+    "real": 0.661,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.004,
+    "stderr": "",
+    "asan": {
+     "estado": "cuelgue",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.09,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    }
   },
   "quijote": {
@@ -5194,6 +5466,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.05,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.178,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 2.319,
+    "stderr": "syntax error: missing font descriptor"
    }
   },
   "sioyek": {
@@ -5455,6 +5741,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 2.57,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.343,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 4.477,
+    "stderr": "error: missing font descriptor"
    }
   },
   "churro": {
@@ -5715,6 +6015,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.862,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 1.042,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 16.769,
     "stderr": ""
    }
   },
@@ -6145,6 +6459,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.264,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.066,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.096,
+    "stderr": ""
    }
   },
   "pdfinitivo": {
@@ -6405,6 +6733,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.706,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.006,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.067,
     "stderr": ""
    }
   },
@@ -6667,6 +7009,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.206,
     "stderr": "darkline: página 1: el motor dejó de dibujar en su presupuesto de seguridad (truncated)"
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.061,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.004,
+    "stderr": ""
    }
   },
   "onlyoffice": {
@@ -6928,6 +7284,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 1.458,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.383,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.524,
+    "stderr": ""
    }
   },
   "galgo": {
@@ -7188,6 +7558,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.261,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.052,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.047,
     "stderr": ""
    }
   },
@@ -7711,6 +8095,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 45.007,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.657,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.923,
+    "stderr": ""
    }
   },
   "teseo": {
@@ -7971,6 +8369,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 1.532,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.006,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.118,
     "stderr": ""
    }
   },
@@ -8233,6 +8645,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.39,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.133,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.117,
+    "stderr": ""
    }
   },
   "reader-core": {
@@ -8494,6 +8920,20 @@ window.ARENA_ESTABILIDAD = {
     "sanitizer": false,
     "real": 0.24,
     "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.502,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.006,
+    "stderr": ""
    }
   },
   "cotapdf": {
@@ -8754,6 +9194,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.403,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.01,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "cuelgue",
+    "senal": null,
+    "sanitizer": false,
+    "real": 45.007,
     "stderr": ""
    }
   },
@@ -9238,6 +9692,20 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.161,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.079,
+    "stderr": ""
    }
   },
   "goodhartpdf": {
@@ -9666,6 +10134,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.401,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.07,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.166,
     "stderr": ""
    }
   },
@@ -10150,6 +10632,20 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.028,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.069,
+    "stderr": ""
    }
   },
   "legio": {
@@ -10633,6 +11129,20 @@ window.ARENA_ESTABILIDAD = {
      "sanitizer": false,
      "stderr": ""
     }
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.136,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.543,
+    "stderr": "syntax error: missing font descriptor"
    }
   },
   "solstice": {
@@ -10893,6 +11403,20 @@ window.ARENA_ESTABILIDAD = {
     "senal": null,
     "sanitizer": false,
     "real": 0.335,
+    "stderr": ""
+   },
+   "diccionario_ancho": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.114,
+    "stderr": ""
+   },
+   "fuentes_alias": {
+    "estado": "aguanta",
+    "senal": null,
+    "sanitizer": false,
+    "real": 0.16,
     "stderr": ""
    }
   }
@@ -11480,26 +12004,27 @@ window.ARENA_ESTABILIDAD = {
  "notas": {
   "pdfium": "Además, se cuelga en fase_guion.",
   "asscii": "Arnés: aguanta 14 de los casos (la cebolla da «clip/group nesting limit»). Asignador con tope de 512 MiB. Catalogado en la revisión: pages.c escribe estructuras internas de MuPDF (fwd_page_map, map_page_count) para recorrer árboles de más de 8192 páginas, correcto con la 1.28.7 pero peligroso con otra versión.",
-  "pdfjs": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), con los 200.000 recortes anidados (clip_hondo) con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q) y con un /Contents de 300.000 streams (contenidos_miles).",
+  "pdfjs": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), con los 200.000 recortes anidados (clip_hondo) con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q) y con un /Contents de 300.000 streams (contenidos_miles). Se cuelga además en diccionario_ancho (400.000 nombres en los recursos de la página).",
   "pdfkit": "Además, se cuelga en fase_guion. Además, se cae en longitud_cadena.",
   "poppler": "Arnés: se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q, sin tope de anidamiento.",
   "ghostscript": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",
   "xpdf": "Arnés: se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q, sin tope de anidamiento.",
   "laminapdf": "Arnés: se cuelga con la bomba de descompresión (bomba_flate), porque guarda el flujo entero en vez de leerlo poco a poco; se cae (SIGSEGV; ASan: stack-overflow en cmap.cpp:24) con un CMap de millones de llaves `{`, porque el lexer recursiona una vez por llave (caso dirigido cmap_enorme); bajo UBSan, un /Index de xref con la suma desbordada da UB en document.cpp:521 (indice_signo). Catalogados en la revisión: recursión infinita en objectAt (solo desde las firmas), Brotli sin tope de expansión, y en macOS vuelve a mapear el fichero con mmap(MAP_FIXED) sin comprobar el resultado; hay carreras de hilos en lp_view (la arena no lo usa). Solo debe abrir los PDFs de la arena. Además, se cae en longitud_cadena.",
-  "kret-pdf-engine": "Arnés: en caja negra aguanta todo salvo los 300.000 streams de /Contents (contenidos_miles), que se cuelgan: cada stream le cuesta en proporción al tamaño de la página (0,46 ms a 1000 px, 0,04 a 300 px), así que se va a unos 140 s. Catalogados en la revisión: un xref stream con un /Index cuya suma first+cnt desborda int64 esquiva el guarda >INT_MAX y lleva a una escritura fuera del array xref (caso dirigido indice_signo; bajo ASan/UBSan aborta en el desbordamiento con signo, bp_pdf.c:1829; en release pasa callada); y en x86-64, (int)NaN en un re con una cm infinita. El /Width>16 MiB de la v0.1.0 ya está endurecido. Solo debe abrir los PDFs de la arena. Además, se cae en longitud_cadena.",
+  "kret-pdf-engine": "Arnés: en caja negra aguanta todo salvo los 300.000 streams de /Contents (contenidos_miles), que se cuelgan: cada stream le cuesta en proporción al tamaño de la página (0,46 ms a 1000 px, 0,04 a 300 px), así que se va a unos 140 s. Catalogados en la revisión: un xref stream con un /Index cuya suma first+cnt desborda int64 esquiva el guarda >INT_MAX y lleva a una escritura fuera del array xref (caso dirigido indice_signo; bajo ASan/UBSan aborta en el desbordamiento con signo, bp_pdf.c:1829; en release pasa callada); y en x86-64, (int)NaN en un re con una cm infinita. El /Width>16 MiB de la v0.1.0 ya está endurecido. Solo debe abrir los PDFs de la arena. Además, se cae en longitud_cadena. Se cuelga además en diccionario_ancho (400.000 nombres en los recursos de la página).",
   "boquitapdf": "Arnés: la v3.0.0 (PR n.º 35) aguanta los 26 casos y el fuzzing (150/150), limpio bajo ASan/UBSan, y ya no se cae en la malla, el monstruo válido que tumbaba a la v2.0.0 (una lectura de NULL en su Inflate paralelo, al liberar tp_p1 antes de la fase de resolución). Catalogados en la revisión (solo con PDFs hostiles a medida, no en el corpus): lectura fuera de límites en el parser CFF cuando los offsets del INDEX no son monótonos ≤ last_off (cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict, con un FontFile3 malicioso); malla tipo 5 con /VerticesPerRow sin tope y malloc/realloc sin comprobar NULL (DoS); carrera en la init de la tabla del IDCT (jpeg_idct8x8); strtod sobre el buffer Type1 sin terminador (/FontMatrix); (int)NaN en try_fast_subpixel_fill con una CTM con NaN; y los del intérprete PostScript: tpool[18] y reg[64] desbordan con poca profundidad de pila, eval_prefix_to_pc repite la pila sin límites (tmp[32]/stk[128]), la xref sigue /XRefStm y /Prev a la vez con profundidad 32, y recursión sin límite en sim_epilogue_deps. Nuevos en la v3.0.0, solo sin memoria: pgb_path_grow_* sin comprobar el realloc y surf->clip sin comprobar el malloc.",
-  "kriptapdf": "Arnés: se cae con un nombre escrito con #xx (nombre_hex), el caso dirigido a él: el prefiltro de sus franjas fijas (FIJO_FRANJAS, kripta_fijo_franjas.inc) copia los nombres sin decodificar, encuentra un Form donde el intérprete encuentra una imagen y la pinta a tamaño de página sobre una superficie falsa de 16 floats; en caja negra, SIGSEGV o SIGBUS, y con ASan, una escritura fuera de límites (composite_straight_px, bp_rast.c:411). Corrige el /Index de kret: indice_signo aguanta, también con ASan. Catalogados en la revisión, sin caso en el corpus: lectura por un puntero arbitrario si el número de objeto de una xref stream, pasado a int, coincide con el centinela de las imágenes en línea; desbordamiento entero en los recortes por franjas (c1_tmp_asegurar) con 2^26 aristas; carrera entre A70 y C1 con recortes en contenidos de 16 MiB o más; un /VE de contenido opcional de coste exponencial; bombas Flate en fuentes y Type3; y el (int)NaN de kret en x86-64. Además, se cae en longitud_cadena.",
+  "kriptapdf": "«The Fellowship of the Ring» aguanta 38 de los 39 casos y el fuzzing, 150/150, también con ASan y UBSan. Corrige los fallos de la v1.0.0: nombre_hex, longitud_cadena y los de memoria que se le habían anotado. Se cuelga en diccionario_ancho (400.000 nombres en los recursos de la página): compara cada clave nueva con todas las anteriores (parse_dict_and_stream, bp_pdf.c), como kret, de donde viene ese código.",
   "quijote": "Arnés: aguanta los 24 casos estructurales. Bajo UBSan, el fuzzing destapa UB al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280). Además, se cuelga en guion_lejano.",
   "churro": "La v2 arregla los dos cuelgues de antes (arbol_ciclo y longitud_propia). Se cuelga en fase_guion, el caso dirigido a ella: su núcleo nativo reduce una fase de 36 cifras restando en coma flotante, y el resto que queda es enorme (Bloste.masa). El fuzzing, 149/150. En la revisión, sin caso propio: si un proceso ayudante muere pintando, el principal lo espera para siempre, y un Form que se llama dos veces a sí mismo crece sin tope. Al cortarla deja en el directorio temporal ficheros de 16 MB.",
   "anacleto": "Arnés: se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB, porque su JIT ARM64 (ar_parchear) no comprueba el alcance de los saltos (caso dirigido funcion_enorme); bajo UBSan, el fuzzing destapa UB al reparar la tabla de referencias (convierte 1e308 a unsigned long, pdf.c:2087). Catalogado en la revisión: un desbordamiento menor del heap al quedarse sin memoria (dispositivo.c:1557). Solo debe abrir los PDFs de la arena. La 0.3.0 (PR n.º 46) se cae con punto_guion, el caso dirigido a ella: un free suelto en trazar_guion_micro (dispositivo.c:2723) libera la máscara de los puntos sin olvidar el puntero, y el punto siguiente la usa (heap-use-after-free bajo ASan, dispositivo.c:3014; en caja negra, SIGABRT del malloc de macOS). El resto lo aguanta, y el fuzzing, 150/150, también con ASan.",
-  "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud). La v0.1.5 (PR n.º 48) aguanta ccitt_gigante y jpeg_sin_huffman, y se queda sin memoria en motas_colores, el caso dirigido a ella: junta los trazos de longitud cero seguidos en lotes y reserva unos 64 KB por cada cambio de color (8 GB con un millón de puntos que alternan). Catalogados en la revisión, sin caso en el corpus: juntar_guiones de coste cuadrático, mosaicos anidados hasta 192 niveles (pila o coste exponencial) y el flujo roto, cuadrático. Además, se cae en longitud_cadena.",
-  "darkline": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",
+  "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud). La v0.1.5 (PR n.º 48) aguanta ccitt_gigante y jpeg_sin_huffman, y se queda sin memoria en motas_colores, el caso dirigido a ella: junta los trazos de longitud cero seguidos en lotes y reserva unos 64 KB por cada cambio de color (8 GB con un millón de puntos que alternan). Catalogados en la revisión, sin caso en el corpus: juntar_guiones de coste cuadrático, mosaicos anidados hasta 192 niveles (pila o coste exponencial) y el flujo roto, cuadrático. Además, se cae en longitud_cadena. Se cuelga además en diccionario_ancho (400.000 nombres en los recursos de la página).",
+  "darkline": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`. Se cuelga además en fuentes_alias (lo mismo que fuente_directa, después de usar otros 200 nombres de fuente).",
   "onlyoffice": "Arnés: se cierra con SIGSEGV ante un árbol de páginas de 50.000 niveles (arbol_hondo), se cuelga con 200.000 recortes anidados sin cerrar (clip_hondo) y se queda sin memoria con 40.000 q sin Q y un patrón de guiones de 100.000 números (guion_q): copia el estado gráfico entero, guiones incluidos, en cada q. Además, se cuelga en guion_lejano.",
   "galgo": "Arnés: aguanta los 24 casos. Con PDFs hostiles solo provoca pánicos, abortos y crecimiento de memoria sin tope (zonas de Deflate, Trozos; desbordamiento del predictor en documento.rs:628), no corrupción.",
   "centollo": "Arnés: la v1.0.0 (motor propio, ya sin hayro ni vello) aguanta los 26 casos y el fuzzing (150/150); corrige los dos fallos de la v0.2.0, que se quedaba sin memoria con ancho_gigante (ahora el lado va acotado a 262.144) y abortaba (SIGABRT) con ccitt_gigante (ahora /Columns debe ser igual a /Width). Con PDFs hostiles solo provoca pánicos; topes por todas partes (try_reserve), nada iterativo sin límite y solo tres bloques unsafe (el mmap del clon APFS, pread64 en Linux y SIMD/FFI en scan-inflate). La v1.1.0 (PR n.º 50) se cuelga en fuente_directa, el caso dirigido a ella: busca cada fuente escrita como diccionario directo comparándola entera con las que ya tiene (src/native/text.rs, `select`), así que cada `Tf` recorre todo el /W. La v1.0.0 rechazaba las fuentes directas y aguantaba. Aguanta los otros 28 casos y el fuzzing (150/150). Anotado en la revisión, sin caso: con `cs` alternos entre dos perfiles ICC reconstruye la transformación de color en cada uno (colors.rs).",
   "tinta": "La v0.4.0 arregla guion_q y clip_hondo. Se cae (SIGABRT, desborde de pila) en smask_recursiva, el caso dirigido a ella: busca los recursos del grupo de una SMask en los de la página, y si los dos llaman igual a su ExtGState vuelve a entrar sin fin. Se queda sin memoria en guion_lejano (parte en guiones la línea entera, también lo que cae fuera de la página) y se cuelga en motas_colores y puntos_grosor, con un millón de puntos cada uno.",
-  "reader-core": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`. Además, se queda sin memoria en guion_lejano.",
-  "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams. Se cuelga además en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`).",
+  "teseo": "Se cuelga en diccionario_ancho (400.000 nombres en los recursos de la página).",
+  "reader-core": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`. Además, se queda sin memoria en guion_lejano. Se cuelga además en fuentes_alias (lo mismo que fuente_directa, después de usar otros 200 nombres de fuente).",
+  "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams. Se cuelga además en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`). Se cuelga además en diccionario_ancho (400.000 nombres en los recursos de la página). Se cuelga además en fuentes_alias (lo mismo que fuente_directa, después de usar otros 200 nombres de fuente).",
   "parrocha": "La v0.1.11 aguanta 36 de los 37 casos y el fuzzing (150/150). Se cae en longitud_cadena (60.000 streams cuyo /Length apunta al siguiente): baja un nivel de recursión por cada uno. Bajo ASan/UBSan, una de las 150 mutaciones destapa además un desbordamiento. Anotados en la revisión, sin que ningún caso los confirme (con contenido_inflado, hecho para el primero, no salta nada): escritura fuera de límites en big_content_stream y un uso tras liberar de lectura en ext_gstate (interp.cpp), y los registros u16 del compilador de funciones tipo 4 (type4.cpp).",
   "zigzagpdf": "La v0.1.2 aguanta los 37 casos y el fuzzing (150/150), también compilada en ReleaseSafe (Zig comprueba límites, desbordamientos y opcionales nulos; no es ASan). Corrige lo anotado en la v0.1.0: la escritura de más de Function.eval, el opcional nulo de las imágenes JPX, los números de 19 cifras, el bucle de las imágenes anchas, la recursión del compilador de PostScript y los topes de LZW, RunLength y Forms anidados. Queda, solo por coste: en un grupo knockout, los elementos con transparencia se dibujan dos veces, y anidados, el trabajo se dobla en cada nivel.",
   "legio": "Aguanta 35 de los 37 casos, también con ASan y UBSan, y el fuzzing, 150/150 en los dos. Se cuelga en los dos dirigidos a él: ps4_negada (al simplificar una función tipo 4 mete el cambio de signo en cada sumando sin recordar los ya hechos: coste exponencial, funcion.c) y puntos_grosor (solo guarda la forma del punto del último grosor y la rehace en cada cambio, puntos.c). Su plazo interno de 280 s solo cubre a MuPDF, su reserva. En la revisión, sin caso propio: con unos 20.000 flujos pequeños en /Contents se deja parte del contenido sin avisar.",

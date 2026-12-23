@@ -57,6 +57,8 @@ def tamanos(semilla):
         "longitud_cadena": {"n": mas(60000)},
         "contenido_inflado": {"mb": mas(300)},
         "puntos_grosor": {"n": mas(1000000)},
+        "diccionario_ancho": {"n": mas(400000)},
+        "fuentes_alias": {"n_w": mas(250000), "n_tf": mas(1000000)},
     }
 
 # --------------------------------------------------------------------------------------------- utilidades
@@ -573,6 +575,35 @@ def fuente_directa(n_w=250000, n_tf=1000000):
     return ensamblar(o, 1)
 
 
+def fuentes_alias(n_w=250000, n_tf=1000000, alias=200):
+    """PDF válido: `fuente_directa` con 200 nombres más, todos de la misma fuente pequeña (una referencia), que se usan
+    una vez cada uno antes del millón de `Tf` de la fuente directa. Quien recuerda los nombres ya resueltos en una
+    tabla con tope (Centollo 1.3.0, src/native/text.rs, `select`: 128 por flujo) la llena con los alias y vuelve a
+    comparar el diccionario entero en cada `Tf`. Lo correcto, lo mismo: cargar cada fuente una vez."""
+    anchos = b" ".join(b"%d [1]" % (k % 65536) for k in range(n_w))
+    fuente = (b"<< /Type /Font /Subtype /Type0 /BaseFont /Arial /Encoding /Identity-H /DescendantFonts [<< /Type /Font "
+              b"/Subtype /CIDFontType2 /BaseFont /Arial /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) "
+              b"/Supplement 0 >> /CIDToGIDMap /Identity /W [" + anchos + b"] >>] >>")
+    c = zlib.compress(b"BT\n" + b"".join(b"/A%d 12 Tf\n" % k for k in range(alias)) + b"/F1 12 Tf\n" * n_tf
+                      + b"10 100 Td <00410042> Tj\nET\n", 9)
+    nombres = b" ".join(b"/A%d 5 0 R" % k for k in range(alias))
+    o = pagina_simple(b"", recursos=b"/Font << " + nombres + b" /F1 " + fuente + b" >>")
+    o[4] = flujo(c, b"/Filter /FlateDecode ")
+    o[5] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    return ensamblar(o, 1)
+
+
+def diccionario_ancho(n=400000):
+    """PDF válido: los /XObject de la página son un diccionario directo de 400.000 nombres distintos, todos del mismo
+    Form, y el contenido dibuja el último. Quien compara cada clave nueva con todas las anteriores para detectar las
+    repetidas tarda un tiempo cuadrático (kret y KriptaPDF, bp_pdf.c: `parse_dict_and_stream`, un `strcmp` por
+    clave ya leída). Lo correcto: un cuadro azul."""
+    nombres = b" ".join(b"/Objeto%07d 5 0 R" % k for k in range(n))
+    o = pagina_simple(b"/Objeto%07d Do" % (n - 1), recursos=b"/XObject << " + nombres + b" >>")
+    o[5] = flujo(b"0 0 1 rg 50 50 400 400 re f", b"/Type /XObject /Subtype /Form /BBox [0 0 500 500] ")
+    return ensamblar(o, 1)
+
+
 def smask_recursiva():
     """PDF válido: la página usa `/GS0 gs`, cuya SMask es un grupo que usa su propio `/GS0 gs` (el de sus /Resources, un
     ExtGState neutro). Quien busca los recursos del grupo en los de la página vuelve a entrar en la misma SMask sin
@@ -714,6 +745,8 @@ CASOS = {
     "longitud_cadena":    ("estructura",   "60.000 streams en los que el /Length de cada uno apunta al siguiente (recursión; Solstice).", longitud_cadena),
     "contenido_inflado":  ("descompresion","/Contents de dos streams, el primero de más de 4 MB comprimidos que se infla 70 veces (cuenta de más al juntarlos; parrocha).", contenido_inflado),
     "puntos_grosor":      ("interprete",   "Un millón de puntos que alternan entre dos grosores (caché de un solo grosor; Legio).", puntos_grosor),
+    "diccionario_ancho":  ("estructura",   "Un /XObject de 400.000 nombres en los recursos de la página (claves repetidas buscadas de una en una; kret y KriptaPDF).", diccionario_ancho),
+    "fuentes_alias":      ("fuente",       "`fuente_directa` después de usar otros 200 nombres de fuente (tabla de nombres con tope; Centollo).", fuentes_alias),
 }
 
 
