@@ -419,7 +419,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "parrocha",
-   "nombre": "parrocha 0.1.8",
+   "nombre": "parrocha 0.1.11",
    "nota": "motor propio en C++23, sin dependencias",
    "autor": "jesus-seijas-sp",
    "emoji": null,
@@ -8746,7 +8746,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.019,
+    "real": 0.004,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8759,7 +8759,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.064,
+    "real": 0.076,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8772,7 +8772,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8785,7 +8785,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8798,7 +8798,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.006,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8811,7 +8811,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8824,7 +8824,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.003,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8850,7 +8850,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 3.179,
+    "real": 4.741,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8876,7 +8876,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8889,7 +8889,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.113,
+    "real": 0.098,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8902,7 +8902,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.006,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8915,7 +8915,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8928,7 +8928,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8941,7 +8941,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.003,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8954,7 +8954,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.058,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8967,7 +8967,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.016,
+    "real": 0.017,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8980,7 +8980,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -8993,7 +8993,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.033,
+    "real": 0.04,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9006,7 +9006,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.381,
+    "real": 0.386,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9019,7 +9019,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.005,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9032,7 +9032,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.006,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9045,7 +9045,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.005,
+    "real": 0.007,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9058,7 +9058,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 3.054,
+    "real": 1.173,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9071,7 +9071,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.063,
+    "real": 0.047,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9084,7 +9084,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.586,
+    "real": 0.624,
     "stderr": "",
     "asan": {
      "estado": "aguanta",
@@ -9097,8 +9097,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.081,
-    "stderr": ""
+    "real": 0.086,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "punto_guion": {
     "estado": "aguanta",
@@ -9117,57 +9123,105 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.023,
-    "stderr": ""
+    "real": 0.009,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "ps4_vacia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.009,
-    "stderr": ""
+    "real": 0.004,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "ps4_negada": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.02,
-    "stderr": ""
+    "real": 0.019,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "fase_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
-    "stderr": ""
+    "real": 0.004,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "guion_lejano": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 15.738,
-    "stderr": ""
+    "real": 21.915,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "longitud_cadena": {
     "estado": "cierre",
     "senal": "SIGSEGV",
     "sanitizer": false,
-    "real": 0.023,
-    "stderr": ""
+    "real": 0.027,
+    "stderr": "",
+    "asan": {
+     "estado": "cierre",
+     "senal": "SIGABRT",
+     "sanitizer": true,
+     "stderr": "==52425==ABORTING"
+    }
    },
    "contenido_inflado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.232,
-    "stderr": ""
+    "real": 0.25,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    },
    "puntos_grosor": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 9.53,
-    "stderr": ""
+    "real": 1.772,
+    "stderr": "",
+    "asan": {
+     "estado": "aguanta",
+     "senal": null,
+     "sanitizer": false,
+     "stderr": ""
+    }
    }
   },
   "goodhartpdf": {
@@ -10346,11 +10400,11 @@ window.ARENA_ESTABILIDAD = {
     },
     "peores": [
      {
-      "fichero": "fuzz_basico_0018.pdf",
+      "fichero": "fuzz_imagen_0049.pdf",
       "estado": "cierre",
       "senal": "SIGABRT",
       "sanitizer": true,
-      "detalle": "    #4 0x000102ae41ac in parrocha::Document::peek_node(long long, parrocha::NodeInfo*) document.cpp:1116"
+      "detalle": "    #4 0x000104a63870 in parrocha::(anonymous namespace)::Interp::run_page(parrocha::PageInfo const&, parrocha::Mat const&) interp.cpp:2895"
      }
     ]
    }
@@ -10416,7 +10470,7 @@ window.ARENA_ESTABILIDAD = {
   "tinta": "La v0.4.0 arregla guion_q y clip_hondo. Se cae (SIGABRT, desborde de pila) en smask_recursiva, el caso dirigido a ella: busca los recursos del grupo de una SMask en los de la página, y si los dos llaman igual a su ExtGState vuelve a entrar sin fin. Se queda sin memoria en guion_lejano (parte en guiones la línea entera, también lo que cae fuera de la página) y se cuelga en motas_colores y puntos_grosor, con un millón de puntos cada uno.",
   "reader-core": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`. Además, se queda sin memoria en guion_lejano.",
   "cotapdf": "Arnés: se cuelga con un /Contents de 300.000 streams pequeños (contenidos_miles), el caso dirigido a él: descomprime los streams de /Contents con un hilo del sistema por stream, sin tope (render/content.rs: page_contents). Catalogados en la revisión, solo DoS: CCITT sin tope de filas, presupuesto de Inflate que se comprueba tarde, funciones de costura exponenciales, predictor PNG de 2 GB, JBIG2 a un byte por píxel y un pánico por desbordamiento en las object streams. Se cuelga además en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`).",
-  "parrocha": "Fuzzing: bajo ASan/UBSan, una de las 150 mutaciones destapa un desbordamiento con signo al convertir un entero de más de 19 dígitos en un diccionario del árbol de páginas (fast_peek, document.cpp:942); en caja negra, 150/150, y aguanta los 26 casos. Anotados en la revisión, con un PDF hostil a medida (solo debe abrir los de la arena): escritura fuera de límites en los registros u16 del compilador de funciones tipo 4 (type4.cpp) y en big_content_stream (interp.cpp), un uso tras liberar de lectura en ext_gstate, SIGABRT en Type1 con /Encoding al final del cleartext, std::terminate si falla /Resources con el contenido en flujo, y DoS por Flate sin tope real, patrones directos exponenciales y subrs Type1 sin límite de pasos. Además, se cae en longitud_cadena.",
+  "parrocha": "La v0.1.11 aguanta 36 de los 37 casos y el fuzzing (150/150). Se cae en longitud_cadena (60.000 streams cuyo /Length apunta al siguiente): baja un nivel de recursión por cada uno. Bajo ASan/UBSan, una de las 150 mutaciones destapa además un desbordamiento. Anotados en la revisión, sin que ningún caso los confirme (con contenido_inflado, hecho para el primero, no salta nada): escritura fuera de límites en big_content_stream y un uso tras liberar de lectura en ext_gstate (interp.cpp), y los registros u16 del compilador de funciones tipo 4 (type4.cpp).",
   "zigzagpdf": "Arnés: la v0.1.0 (PR n.º 45) aguanta los 28 casos y el fuzzing (150/150), también compilada en ReleaseSafe (Zig comprueba límites, desbordamientos y opcionales nulos; no es ASan). Catalogados en la revisión, sin caso en el corpus: Function.eval escribe hasta 32 salidas en un búfer de una (la /TR de una SMask; no se consiguió que se cayera), un opcional nulo desenvuelto en una imagen JPX con /ImageMask (image.zig), conversiones @intCast que abortan con números de 19 cifras o un /W enorme (text.zig), un bucle sin fin con imágenes de más de 4096 de ancho reescaladas (image.zig:501), recursión sin tope en el compilador de PostScript (ps.zig, psc.zig), LZW y RunLength sin tope de salida, y Forms anidados con coste exponencial (hasta 48 niveles)."
  }
 };

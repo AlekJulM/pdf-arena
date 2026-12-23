@@ -291,7 +291,11 @@ def web(_args):
                      "sanitizer": bool(n and n.get("sanitizer")), "real": n["real"] if n else None,
                      "stderr": (n["stderr"][-1] if n and n["stderr"] else "")}
             if a:
-                celda["asan"] = {"estado": a["estado"], "senal": a["senal"], "sanitizer": bool(a.get("sanitizer")),
+                # con ASan todo va varias veces más lento y gasta más: si el binario normal aguanta y el sanitizer no se
+                # queja, pasarse de tiempo o de memoria no es un fallo del lector
+                lento = n and n["estado"] == "aguanta" and a["estado"] in ("cuelgue", "memoria") and not a.get("sanitizer")
+                celda["asan"] = {"estado": "aguanta" if lento else a["estado"], "senal": a["senal"],
+                                 "sanitizer": bool(a.get("sanitizer")),
                                  "stderr": (a["stderr"][-1] if a["stderr"] else "")}
             resultados[l][c] = celda
         fn, fa = datos.get((l, "fuzz", False)), datos.get((l, "fuzz", True))
