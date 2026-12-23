@@ -88,7 +88,7 @@ El usuario preguntó si los cinco primeros hacían trampas o estaban sobreajusta
   - **BoquitaPDF** (7): suspende la letra diminuta del testigo de texto del abismo y el agujero de babel p2.
   - **Darkline**: no abre el ovillo («invalid_pdf: the document has no pages the engine can read»), como le pasaba con el oráculo en la ronda anterior.
   - **Churro**: suspende el glifo grande del testigo de texto (37,2).
-  - **pdf.js**: deja los guiones en blanco salvo el cuadro testigo («Página en blanco» desde el arreglo de `_en_blanco_fuera`); aguanta la `bomba_flate` (41 s).
+  - **pdf.js**: deja los guiones en blanco salvo el cuadro testigo («Página en blanco» desde el arreglo de `_en_blanco_fuera`); aguanta la `bomba_flate` (41 s). Desde el 23-12-2026 su adaptador le da la ruta de sus decodificadores (CCITT, JBIG2, JPEG 2000, ICC y CMaps): 56/56 en Conformidad (antes, 54) y 96,4 % en PDFs reales (antes, 92,8).
   - **Poppler y Xpdf**: en el firmamento, «Unknown operator '+0'» (un número válido que escribe la Pluma), página en blanco; Ghostscript también la deja en blanco.
   - **GoodhartPDF** (3): da error también en el abismo, el fractal y el infinito.
 

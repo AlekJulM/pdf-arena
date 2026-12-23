@@ -1634,14 +1634,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.289,
+    "real": 0.301,
     "stderr": "Warning: Dependent image isn't ready yet"
    },
    "jpeg_sin_huffman": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.315,
+    "real": 0.29,
     "stderr": "Warning: Dependent image isn't ready yet"
    },
    "guion_q": {

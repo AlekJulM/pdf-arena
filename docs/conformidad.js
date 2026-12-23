@@ -2862,12 +2862,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "filtro_ccitt": {
-    "clase": "mal",
-    "dif": 23.7,
+    "clase": "bien",
+    "dif": 0.4,
     "medio": [
-     135,
-     68,
-     211
+     164,
+     87,
+     188
     ]
    },
    "filtro_dct": {
@@ -2880,12 +2880,12 @@ window.ARENA_CONFORMIDAD = {
     ]
    },
    "ccitt_g3": {
-    "clase": "mal",
-    "dif": 24.3,
+    "clase": "bien",
+    "dif": 0.3,
     "medio": [
-     135,
-     68,
-     211
+     166,
+     87,
+     187
     ]
    },
    "jpeg_progresivo": {
