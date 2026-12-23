@@ -9,7 +9,7 @@ medir/interactividad.jsonl  merge=union
 medir/reales.jsonl          merge=union
 
 # Ficheros generados: no se fusionan, se regeneran. En un conflicto se conserva el nuestro (merge=ours)
-# y luego se rehace con `arena.py web` / `tabla` / `hoja` (y los arneses `*.py web`).
+# y luego se rehace con `arena.py web` / `tabla` (y los arneses `*.py web`).
 # Necesita, una vez por clon: git config merge.ours.driver true   (fijado en el .git/config de esta máquina)
 docs/datos.js          merge=ours
 docs/estabilidad.js    merge=ours
@@ -23,4 +23,3 @@ docs/*/index.html      merge=ours
 
 # Imágenes y miniaturas generadas (binarias): sin diff textual, se conservan las nuestras y se regeneran.
 docs/img/*.webp  -diff merge=ours
-medir/hoja.png   -diff merge=ours

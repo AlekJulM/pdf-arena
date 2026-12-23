@@ -6,7 +6,7 @@
     python3 medir/arena.py ronda                    # PDFs con semilla nueva, medir todo, web, README y hoja (~4 h)
     python3 medir/arena.py web                      # datos e imágenes de la web de resultados (docs/)
     python3 medir/arena.py tabla                    # regenera el resumen del README
-    python3 medir/arena.py hoja                     # hoja de miniaturas en medir/hoja.png, para revisarlas a ojo
+    python3 medir/arena.py hoja                     # hoja de miniaturas en out/hoja.png, para revisarlas a ojo
 
 Cada prueba es una sesión: un proceso nuevo del lector abre el PDF y dibuja una página con el lado mayor
 al lado de la ronda (generar.lado_ronda: 992 o 1008 px; 1000 en las rondas de antes del 22-12-2026). El adaptador del lector (medir/adaptadores/) informa del tiempo de cada paso; el orquestador mide
@@ -50,7 +50,7 @@ PDFS_DIR = os.path.join(RAIZ, 'out')
 IMAGENES = os.path.join(RAIZ, 'out', 'medidas')
 RESULTADOS = os.path.join(MEDIR, 'resultados.jsonl')
 VEREDICTOS = os.path.join(MEDIR, 'veredictos.json')
-HOJA = os.path.join(MEDIR, 'hoja.png')
+HOJA = os.path.join(RAIZ, 'out', 'hoja.png')     # fuera de git: la web enseña los mismos dibujos en #dibujos
 README = os.path.join(RAIZ, 'README.md')
 LADO = 1000
 # Segundos por sesión (desde el 22-12-2026; antes, 300). Un lector que tarda minutos en enseñar una página, para quien
@@ -847,12 +847,9 @@ TEXTO_LECTORES = """\
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 
-TEXTO_HOJA = (
-    'Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son '
-    'los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los '
-    'que se puede calcular sin ningún lector (`medir/referencia.py`). Los colores y las formas cambian con la '
-    'semilla: por eso los lectores van agrupados por la suya, cada grupo bajo su respuesta.\n\n'
-    '![Miniaturas de cada lector en cada prueba](medir/hoja.png)\n'
+TEXTO_DIBUJOS = (
+    'Terminar sin error no es dibujar bien. Lo que devolvió cada lector, prueba a prueba y junto a la respuesta correcta '
+    f'calculada sin ningún lector (`medir/referencia.py`), está en [Lo que dibuja cada uno]({WEB}#dibujos).\n'
 )
 
 
@@ -1390,8 +1387,7 @@ def resumen_readme(reg):
         + f'. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a '
           f'{lados(reg)} px (según la semilla); se corta a los {fmt_lim(r0)[2:]} o si pasa de {MEMORIA_GB} GB de memoria.',
     ]
-    if os.path.exists(HOJA):
-        partes.append(TEXTO_HOJA)
+    partes.append(TEXTO_DIBUJOS)
     partes.append(TEXTO_LECTORES.format(semilla=comun))
     return '\n\n'.join(p.strip() for p in partes)
 
@@ -1649,7 +1645,7 @@ def web(_args):
 # --------------------------------------------------------------------------------------------- hoja
 
 def hoja(_args):
-    """Hoja de miniaturas (filas: lectores; columnas: pruebas) en medir/hoja.png, enlazada desde el README.
+    """Hoja de miniaturas (filas: lectores; columnas: pruebas) en out/hoja.png, para revisar los dibujos a ojo.
 
     Las celdas N/A llevan borde rojo; donde no hay imagen se escribe el motivo. Necesita Pillow.
     """
@@ -1751,7 +1747,6 @@ def hoja(_args):
                 d.rectangle([x, y, x + M - 1, y + M - 1], outline=(220, 40, 40) if es_na else (90, 90, 96), width=2)
                 envolver(('N/A: ' + motivo) if es_na else motivo, x + 10, y + 10, M - 20,
                          (255, 150, 150) if es_na else (200, 200, 200))
-    # PNG con paleta: la hoja va al repo y conviene que pese poco.
     im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(HOJA, optimize=True)
     print(f'{HOJA}: {os.path.getsize(HOJA) / 1024:.0f} KB')
 
