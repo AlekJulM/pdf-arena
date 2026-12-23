@@ -323,8 +323,8 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "churro",
-   "nombre": "Churro 1 (PHP 8.6.0)",
-   "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
+   "nombre": "Churro (con chocolate) 2 (PHP 8.6.0)",
+   "nota": "PHP sin extensiones de dibujo: se escribe su propio código máquina",
    "autor": "williamgds",
    "emoji": null,
    "asan": false
@@ -5443,262 +5443,262 @@ window.ARENA_ESTABILIDAD = {
   },
   "churro": {
    "arbol_ciclo": {
-    "estado": "cuelgue",
+    "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 45.005,
+    "real": 0.487,
     "stderr": ""
    },
    "arbol_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.295,
+    "real": 0.789,
     "stderr": ""
    },
    "prev_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.115,
+    "real": 0.485,
     "stderr": ""
    },
    "xrefstm_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.019,
+    "real": 0.049,
     "stderr": ""
    },
    "indice_desborde": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.113,
+    "real": 0.489,
     "stderr": ""
    },
    "longitud_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.113,
+    "real": 0.484,
     "stderr": ""
    },
    "objeto_circular": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.113,
+    "real": 0.483,
     "stderr": ""
    },
    "ancho_gigante": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.123,
+    "real": 0.483,
     "stderr": ""
    },
    "bomba_flate": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 15.26,
+    "real": 2.582,
     "stderr": ""
    },
    "flate_roto": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.109,
+    "real": 0.488,
     "stderr": ""
    },
    "ps4_pila": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.149,
+    "real": 0.622,
     "stderr": ""
    },
    "clip_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.437,
+    "real": 0.524,
     "stderr": ""
    },
    "contenidos_pegados": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.114,
+    "real": 0.483,
     "stderr": ""
    },
    "nombre_largo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.111,
+    "real": 0.484,
     "stderr": ""
    },
    "xobject_recursivo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.115,
+    "real": 0.495,
     "stderr": ""
    },
    "indice_signo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.019,
+    "real": 0.049,
     "stderr": ""
    },
    "cmap_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.113,
+    "real": 0.534,
     "stderr": ""
    },
    "funcion_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.351,
+    "real": 1.007,
     "stderr": ""
    },
    "ccitt_gigante": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.109,
-    "stderr": "churro: solo imágenes de 8 bits en gris o RGB"
+    "real": 0.487,
+    "stderr": ""
    },
    "jpeg_sin_huffman": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.038,
+    "real": 0.986,
     "stderr": ""
    },
    "guion_q": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.149,
+    "real": 0.518,
     "stderr": ""
    },
    "longitud_propia": {
-    "estado": "cuelgue",
+    "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 45.078,
+    "real": 0.495,
     "stderr": ""
    },
    "xref_negativa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.019,
+    "real": 0.049,
     "stderr": ""
    },
    "type3_anidado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.124,
+    "real": 0.495,
     "stderr": ""
    },
    "contenidos_miles": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 8.036,
+    "real": 3.521,
     "stderr": ""
    },
    "nombre_hex": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.125,
+    "real": 0.48,
     "stderr": ""
    },
    "motas_colores": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 2.416,
+    "real": 0.741,
     "stderr": ""
    },
    "fuente_directa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 16.793,
+    "real": 17.567,
     "stderr": ""
    },
    "punto_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.121,
+    "real": 0.483,
     "stderr": ""
    },
    "smask_recursiva": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.228,
+    "real": 1.399,
     "stderr": ""
    },
    "ps4_vacia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.028,
+    "real": 0.478,
     "stderr": ""
    },
    "ps4_negada": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.131,
+    "real": 1.815,
     "stderr": ""
    },
    "fase_guion": {
-    "estado": "aguanta",
+    "estado": "cuelgue",
     "senal": null,
     "sanitizer": false,
-    "real": 0.134,
+    "real": 45.011,
     "stderr": ""
    },
    "guion_lejano": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.124,
+    "real": 0.48,
     "stderr": ""
    },
    "longitud_cadena": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.545,
+    "real": 8.485,
     "stderr": ""
    },
    "contenido_inflado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.776,
+    "real": 0.817,
     "stderr": ""
    },
    "puntos_grosor": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 3.238,
+    "real": 0.862,
     "stderr": ""
    }
   },
@@ -10152,13 +10152,21 @@ window.ARENA_ESTABILIDAD = {
    "normal": {
     "n": 150,
     "cuenta": {
-     "aguanta": 150,
+     "aguanta": 149,
      "cierre": 0,
-     "cuelgue": 0,
+     "cuelgue": 1,
      "memoria": 0,
      "sanitizer": 0
     },
-    "peores": []
+    "peores": [
+     {
+      "fichero": "fuzz_fuente_0130.pdf",
+      "estado": "cuelgue",
+      "senal": null,
+      "sanitizer": false,
+      "detalle": ""
+     }
+    ]
    }
   },
   "anacleto": {
@@ -10398,7 +10406,7 @@ window.ARENA_ESTABILIDAD = {
   "boquitapdf": "Arnés: la v3.0.0 (PR n.º 35) aguanta los 26 casos y el fuzzing (150/150), limpio bajo ASan/UBSan, y ya no se cae en la malla, el monstruo válido que tumbaba a la v2.0.0 (una lectura de NULL en su Inflate paralelo, al liberar tp_p1 antes de la fase de resolución). Catalogados en la revisión (solo con PDFs hostiles a medida, no en el corpus): lectura fuera de límites en el parser CFF cuando los offsets del INDEX no son monótonos ≤ last_off (cff_parse_index/cff_index_item → cs2_exec/cff_parse_dict, con un FontFile3 malicioso); malla tipo 5 con /VerticesPerRow sin tope y malloc/realloc sin comprobar NULL (DoS); carrera en la init de la tabla del IDCT (jpeg_idct8x8); strtod sobre el buffer Type1 sin terminador (/FontMatrix); (int)NaN en try_fast_subpixel_fill con una CTM con NaN; y los del intérprete PostScript: tpool[18] y reg[64] desbordan con poca profundidad de pila, eval_prefix_to_pc repite la pila sin límites (tmp[32]/stk[128]), la xref sigue /XRefStm y /Prev a la vez con profundidad 32, y recursión sin límite en sim_epilogue_deps. Nuevos en la v3.0.0, solo sin memoria: pgb_path_grow_* sin comprobar el realloc y surf->clip sin comprobar el malloc.",
   "kriptapdf": "Arnés: se cae con un nombre escrito con #xx (nombre_hex), el caso dirigido a él: el prefiltro de sus franjas fijas (FIJO_FRANJAS, kripta_fijo_franjas.inc) copia los nombres sin decodificar, encuentra un Form donde el intérprete encuentra una imagen y la pinta a tamaño de página sobre una superficie falsa de 16 floats; en caja negra, SIGSEGV o SIGBUS, y con ASan, una escritura fuera de límites (composite_straight_px, bp_rast.c:411). Corrige el /Index de kret: indice_signo aguanta, también con ASan. Catalogados en la revisión, sin caso en el corpus: lectura por un puntero arbitrario si el número de objeto de una xref stream, pasado a int, coincide con el centinela de las imágenes en línea; desbordamiento entero en los recortes por franjas (c1_tmp_asegurar) con 2^26 aristas; carrera entre A70 y C1 con recortes en contenidos de 16 MiB o más; un /VE de contenido opcional de coste exponencial; bombas Flate en fuentes y Type3; y el (int)NaN de kret en x86-64. Además, se cae en longitud_cadena.",
   "quijote": "Arnés: aguanta los 24 casos estructurales. Bajo UBSan, el fuzzing destapa UB al parsear números: xref_tabla convierte -1 a unsigned long long (fichero.c:665) y leer_objeto convierte 1e12 a int (objetos.c:280). Además, se cuelga en guion_lejano.",
-  "churro": "Arnés: se cuelga con un ciclo en el árbol de páginas (arbol_ciclo) y con un /Length que apunta a su propio objeto (longitud_propia). Antes dejaba vivos los procesos de pcntl_fork al cortarlo con SIGTERM; la arena ahora mata el grupo entero cuando el adaptador termina.",
+  "churro": "La v2 arregla los dos cuelgues de antes (arbol_ciclo y longitud_propia). Se cuelga en fase_guion, el caso dirigido a ella: su núcleo nativo reduce una fase de 36 cifras restando en coma flotante, y el resto que queda es enorme (Bloste.masa). El fuzzing, 149/150. En la revisión, sin caso propio: si un proceso ayudante muere pintando, el principal lo espera para siempre, y un Form que se llama dos veces a sí mismo crece sin tope. Al cortarla deja en el directorio temporal ficheros de 16 MB.",
   "anacleto": "Arnés: se cae (SIGBUS; ASan: BUS en jit.c:5742 al ejecutar el código JIT) con una función tipo 4 válida pero descomunal cuyo salto condicional adelante supera 1 MB, porque su JIT ARM64 (ar_parchear) no comprueba el alcance de los saltos (caso dirigido funcion_enorme); bajo UBSan, el fuzzing destapa UB al reparar la tabla de referencias (convierte 1e308 a unsigned long, pdf.c:2087). Catalogado en la revisión: un desbordamiento menor del heap al quedarse sin memoria (dispositivo.c:1557). Solo debe abrir los PDFs de la arena. La 0.3.0 (PR n.º 46) se cae con punto_guion, el caso dirigido a ella: un free suelto en trazar_guion_micro (dispositivo.c:2723) libera la máscara de los puntos sin olvidar el puntero, y el punto siguiente la usa (heap-use-after-free bajo ASan, dispositivo.c:3014; en caja negra, SIGABRT del malloc de macOS). El resto lo aguanta, y el fuzzing, 150/150, también con ASan.",
   "pdfinitivo": "Arnés: la v0.1.4 (PR n.º 28) aguanta 23 de los 24 casos y el fuzzing (150/150); se queda sin memoria en ccitt_gigante: al rellenar en blanco las filas que faltan de una imagen CCITTFax reserva /Columns/8 × /Height bytes, cada dimensión acotada a 2^24 pero no su producto (2^45 bytes; imagen.rs). Con un JPEG cuyo escaneo usa una tabla de Huffman sin definir entra en pánico (jpeg.rs, jpeg_sin_huffman): sale limpio. Con PDFs hostiles solo provoca pánicos (índices, assert!) y crecimiento de memoria, no corrupción. Catalogados en la revisión: en macOS vuelve a mapear el fichero ya leído con mmap(MAP_FIXED) sin comprobar el resultado; si un hilo entra en pánico, el intérprete en flujo puede quedarse esperando; un JPEG con muchos marcadores SOS decodifica la imagen entera en cada uno (lentitud). La v0.1.5 (PR n.º 48) aguanta ccitt_gigante y jpeg_sin_huffman, y se queda sin memoria en motas_colores, el caso dirigido a ella: junta los trazos de longitud cero seguidos en lotes y reserva unos 64 KB por cada cambio de color (8 GB con un millón de puntos que alternan). Catalogados en la revisión, sin caso en el corpus: juntar_guiones de coste cuadrático, mosaicos anidados hasta 192 niveles (pila o coste exponencial) y el flujo roto, cuadrático. Además, se cae en longitud_cadena.",
   "darkline": "Se cuelga en fuente_directa (una fuente directa con un /W de un cuarto de millón de entradas y un millón de `Tf`): vuelve a leer la fuente en cada `Tf`.",

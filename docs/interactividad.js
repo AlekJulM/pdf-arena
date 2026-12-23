@@ -147,8 +147,8 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "churro",
-   "nombre": "Churro 1 (PHP 8.6.0)",
-   "nota": "PHP puro: ni una extensión de dibujo, solo zlib",
+   "nombre": "Churro (con chocolate) 2 (PHP 8.6.0)",
+   "nota": "PHP sin extensiones de dibujo: se escribe su propio código máquina",
    "autor": "williamgds",
    "emoji": null
   },
@@ -645,31 +645,27 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "churro": {
-   "inter": 0.1534,
+   "inter": 0.9226,
    "ms": {
-    "scroll": 33.54,
-    "salto": 64.18,
-    "zoom": 440.66,
-    "gigante": 18072.94
+    "scroll": 2.01,
+    "salto": 6.83,
+    "zoom": 13.39,
+    "gigante": 1000.4
    },
    "notas": {
-    "scroll": 0.124,
-    "salto": 0.4534,
-    "zoom": 0.036,
-    "gigante": 0.0
+    "scroll": 0.9985,
+    "salto": 1.0,
+    "zoom": 1.0,
+    "gigante": 0.6921
    },
-   "abrir": 4.86,
-   "zoom1000": 63.44,
+   "abrir": 437.24,
+   "zoom1000": 5.59,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
     "gigante": "ok"
    },
-   "dibujo": {
-    "gigante": {
-     "motivo": "El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja 41.4 de media): no usa la fuente del PDF"
-    }
-   }
+   "dibujo": {}
   },
   "anacleto": {
    "inter": 0.6663,
