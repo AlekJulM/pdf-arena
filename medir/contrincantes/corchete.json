@@ -1,0 +1,8 @@
+{
+  "id": "corchete",
+  "orden": 35,
+  "nota": "lector en Brainfuck puro, traducido a C",
+  "autor": "Gmarcoel",
+  "repo": "https://github.com/Gmarcoel/corchete",
+  "comando": "estandar"
+}

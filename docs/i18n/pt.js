@@ -319,6 +319,7 @@
       kriptapdf: "derivado do kret-pdf-engine",
       cotapdf: "motor caseiro em Rust, sem MuPDF nem PDFium",
       parrocha: "motor caseiro em C++23, zero dependências",
+      corchete: "leitor em Brainfuck puro, traduzido para C",
       goodhartpdf: "motor caseiro em C11, com um atalho para cada monstro e um interpretador geral de reserva",
     },
 
@@ -359,6 +360,7 @@
         + "- **[Colibrí](https://github.com/albumon/colibri-pdf)**: motor próprio em Rust (MIT), sem MuPDF nem PDFium e sem dependências, que `medir/arena.py` clona no commit fixado e compila com Cargo; o seu binário `colibri-arena` já é o adaptador. Compila as funções de tipo 4 para código de registos que avalia 64 pontos de cada vez, reparte os sombreados e as páginas pesadas por todos os núcleos e desiste com um erro se uma página passar de 42 s ou de 16 GB. Traz dentro as fontes de substituição da Foxit que o PDFium distribui (BSD) e a aproximação de CMYK a RGB do pdf.js (Apache-2.0).\n"
         + "- **[Thorpedf](https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/thorpedf)** (de [imadp7](https://github.com/imadp7)): motor próprio em C11 (MIT), sem MuPDF nem PDFium; só usa a zlib. O código está em `medir/adaptadores/thorpedf/`. Tem um desenhador para cada tipo de conteúdo e escolhe um pelo tamanho e pelos operadores que vê no início da página.\n"
         + "- **[Solstice](https://github.com/cavearr/solstice-pdf)** (de [@cavearr](https://x.com/cavearr)): motor próprio em Rust (MIT ou Apache-2.0), sem MuPDF nem PDFium e sem dependências externas, que o Cargo descarrega e compila a partir do seu repositório na etiqueta fixada em `medir/arena.py`; o seu binário `solstice` já é o adaptador. Analisador, descompressor Deflate paralelo, motor de fontes e rasterizador analítico próprios; desenha com todos os núcleos e, no macOS, acelera as funções PostScript de tipo 4 na GPU (o Metal do sistema), com uma alternativa equivalente na CPU.\n"
+        + "- **[Corchete](https://github.com/Gmarcoel/corchete)**: leitor escrito em Brainfuck puro de oito instruções, sem MuPDF nem PDFium: lê o PDF, resolve cores, fontes, sombreados e desenha a página, e é traduzido para C para rodar. O repositório inclui o gerador em Python, o Brainfuck sem compressão em 48 troços verificáveis com SHA-256 e o host. O host não analisa nem reescreve o PDF: passa-o ao motor, pela via clássica se couber ou por rangos sobre o ficheiro original se for maior. O `construir.sh` monta e verifica os troços, traduz o programa e compila o motor e o host. É clonado no commit fixado em `medir/arena.py`.\n"
         + "- **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): um leitor de brincadeira em C, por cima de MuPDF 1.28.7, em `medir/adaptadores/asscii/`. O MuPDF interpreta a página e um dispositivo próprio transforma-a em 80 × 40 caracteres ASCII com duas cores ANSI 256 cada; nunca a rasteriza. Para a arena, cada caráter é desenhado com o seu glifo de 8 × 8 e ampliado a 1000 px, por isso cada um dos seus testes sai N/A: é arte ASCII, não uma imagem da página.\n",
     },
 

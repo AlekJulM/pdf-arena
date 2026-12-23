@@ -317,6 +317,7 @@
       kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
       parrocha: 'C++23 自研引擎，零依赖',
+      corchete: '纯 Brainfuck 阅读器，翻译成 C',
       goodhartpdf: 'C11 自研引擎，每个怪兽一条快速通道，外加一个兜底的通用解释器',
     },
 
@@ -365,6 +366,7 @@
         '- **[Colibrí](https://github.com/albumon/colibri-pdf)**：Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 `medir/arena.py` 在锁定的提交上克隆并用 Cargo 编译；它的程序 `colibri-arena` 本身就是适配器。它把 4 型函数编译成寄存器代码，一次计算 64 个点，把渐变和繁重的页面分给所有核心，单页超过 42 秒或 16 GB 就报错放弃。内含 PDFium 附带的 Foxit 替代字体（BSD）以及 pdf.js 的 CMYK 转 RGB 近似算法（Apache-2.0）。',
         '- **[Thorpedf](https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/thorpedf)**（[imadp7](https://github.com/imadp7)）：自研 C11 引擎（MIT），不用 MuPDF 也不用 PDFium，只用 zlib。代码在 `medir/adaptadores/thorpedf/`。每类内容各有一个绘制器，按内容大小和页面开头出现的操作符来挑选。',
         '- **[Solstice](https://github.com/cavearr/solstice-pdf)** （作者 [@cavearr](https://x.com/cavearr)）：自研 Rust 引擎（MIT 或 Apache-2.0），不用 MuPDF 也不用 PDFium，没有外部依赖；Cargo 按 `medir/arena.py` 里锁定的标签从它的仓库下载并编译，它的 `solstice` 二进制本身就是适配器。解析器、并行 Deflate 解压、字体引擎和解析式光栅化器都是自己写的；绘制时用上所有核心，在 macOS 上用 GPU（系统自带的 Metal）加速 Type 4 PostScript 函数，没有 GPU 时由 CPU 等价完成。',
+        '- **[Corchete](https://github.com/Gmarcoel/corchete)**：用纯八指令 Brainfuck 写的阅读器，不用 MuPDF 也不用 PDFium：它读取 PDF、解析颜色、字体、着色并绘制页面，再翻译成 C 运行。仓库包含 Python 生成器、未压缩并分成 48 个可用 SHA-256 校验的块的 Brainfuck，以及宿主。宿主不解析也不改写 PDF：能走经典方式就走经典方式，否则就通过范围协议读取原文件。`construir.sh` 组装并校验这些块、翻译程序并编译引擎和宿主。按 `medir/arena.py` 里固定的 commit 克隆。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),

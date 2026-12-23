@@ -1,0 +1,3 @@
+#!/bin/sh
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+CORCHETE_LECTOR=corchete_motor exec "$dir/corchete_host" "$@"

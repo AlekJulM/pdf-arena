@@ -319,6 +319,7 @@
       kriptapdf: "derived from kret-pdf-engine",
       cotapdf: "homegrown engine in Rust, no MuPDF or PDFium",
       parrocha: "homegrown engine in C++23, zero dependencies",
+      corchete: "pure Brainfuck reader, translated to C",
       goodhartpdf: "homegrown engine in C11, with a fast path per monster and a general interpreter to fall back on",
     },
 
@@ -359,6 +360,7 @@
         + "- **[Colibrí](https://github.com/albumon/colibri-pdf)**: homegrown engine in Rust (MIT), with no MuPDF or PDFium and zero dependencies, which `medir/arena.py` clones at the pinned commit and builds with Cargo; its `colibri-arena` binary already is the adapter. It compiles type 4 functions to register code that evaluates 64 points at a time, spreads shadings and heavy pages over all cores, and gives up with an error if a page goes past 42 s or 16 GB. It carries the Foxit substitution fonts that PDFium ships (BSD) and pdf.js's CMYK to RGB approximation (Apache-2.0).\n"
         + "- **[Thorpedf](https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/thorpedf)** (by [imadp7](https://github.com/imadp7)): homegrown engine in C11 (MIT), with no MuPDF or PDFium; it only uses zlib. Its code lives in `medir/adaptadores/thorpedf/`. It has one painter per kind of content and picks one by size and by the operators it sees at the start of the page.\n"
         + "- **[Solstice](https://github.com/cavearr/solstice-pdf)** (by [@cavearr](https://x.com/cavearr)): own engine in Rust (MIT or Apache-2.0), with no MuPDF or PDFium and no external dependencies, which Cargo downloads and builds from its repository at the tag pinned in `medir/arena.py`; its `solstice` binary is already the adapter. Its own parser, parallel Deflate decompressor, font engine and analytic rasterizer; it draws with every core and, on macOS, speeds up type 4 PostScript functions on the GPU (the system's Metal), with an equivalent CPU fallback.\n"
+        + "- **[Corchete](https://github.com/Gmarcoel/corchete)**: a reader written in pure eight-command Brainfuck, with no MuPDF or PDFium: it reads the PDF, works out colors, fonts and shadings and draws the page, and is translated to C to run. The repository includes the Python generator, the uncompressed Brainfuck split into 48 chunks verifiable with SHA-256, and the host. The host does not parse or rewrite the PDF: it passes it to the engine, the classic way if it fits or by ranges over the original file if it is larger. `construir.sh` assembles and checks the chunks, translates the program and builds the engine and host. It is cloned at the commit pinned in `medir/arena.py`.\n"
         + "- **ASSCII** (by [@LarryWalters_](https://x.com/LarryWalters_)): a joke reader in C, on top of MuPDF 1.28.7, in `medir/adaptadores/asscii/`. MuPDF interprets the page and a custom device turns it into 80 × 40 ASCII characters with two ANSI 256 colors each; it never rasterizes it. For the arena, each character is drawn with its 8 × 8 glyph and blown up to 1000 px, so every one of its tests comes out N/A: it's ASCII art, not an image of the page.\n",
     },
 
