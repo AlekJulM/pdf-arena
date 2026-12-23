@@ -1,6 +1,6 @@
 // Generado por medir/estabilidad.py web: no editar a mano.
 window.ARENA_ESTABILIDAD = {
- "generado": "2026-12-23",
+ "generado": "2026-12-24",
  "maquina": "Apple M1 Pro, 32 GB",
  "repo": "https://github.com/devruso-php-caca/pdf-arena",
  "limite": 45,
@@ -487,7 +487,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "colibri",
-   "nombre": "Colibrí 1.2.1",
+   "nombre": "Colibrí 1.2.2",
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "albumon",
    "emoji": null,
@@ -13039,7 +13039,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.063,
+    "real": 0.067,
     "stderr": ""
    },
    "prev_bucle": {
@@ -13088,7 +13088,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 3.648,
+    "real": 8.067,
     "stderr": ""
    },
    "flate_roto": {
@@ -13102,14 +13102,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.006,
     "stderr": ""
    },
    "clip_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.304,
+    "real": 0.055,
     "stderr": ""
    },
    "contenidos_pegados": {
@@ -13123,14 +13123,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.003,
     "stderr": ""
    },
    "xobject_recursivo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.004,
+    "real": 0.003,
     "stderr": ""
    },
    "indice_signo": {
@@ -13144,7 +13144,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.03,
+    "real": 0.029,
     "stderr": ""
    },
    "funcion_enorme": {
@@ -13158,7 +13158,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.003,
     "stderr": ""
    },
    "jpeg_sin_huffman": {
@@ -13179,7 +13179,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.04,
+    "real": 0.043,
     "stderr": ""
    },
    "longitud_propia": {
@@ -13207,7 +13207,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.421,
+    "real": 0.453,
     "stderr": ""
    },
    "nombre_hex": {
@@ -13221,14 +13221,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.54,
+    "real": 0.308,
     "stderr": ""
    },
    "fuente_directa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.151,
+    "real": 0.169,
     "stderr": ""
    },
    "punto_guion": {
@@ -13242,28 +13242,28 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.007,
     "stderr": ""
    },
    "union_enorme": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 6.979,
+    "real": 0.004,
     "stderr": ""
    },
    "ps4_vacia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.193,
+    "real": 0.2,
     "stderr": ""
    },
    "ps4_negada": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.01,
+    "real": 0.009,
     "stderr": ""
    },
    "fase_guion": {
@@ -13291,28 +13291,28 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.182,
+    "real": 0.634,
     "stderr": ""
    },
    "puntos_grosor": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.231,
+    "real": 0.222,
     "stderr": ""
    },
    "diccionario_ancho": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.05,
+    "real": 0.053,
     "stderr": ""
    },
    "fuentes_alias": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.288,
+    "real": 0.273,
     "stderr": ""
    }
   }
@@ -13955,6 +13955,6 @@ window.ARENA_ESTABILIDAD = {
   "legio": "Aguanta 39 de los 41 casos, también con ASan y UBSan, y el fuzzing, 150/150 en los dos. Se cuelga en los dos dirigidos a él: ps4_negada (al simplificar una función tipo 4 mete el cambio de signo en cada sumando sin recordar los ya hechos: coste exponencial, funcion.c) y puntos_grosor (solo guarda la forma del punto del último grosor y la rehace en cada cambio, puntos.c). Su plazo interno de 280 s solo cubre a MuPDF, su reserva. En la revisión, sin caso propio: con unos 20.000 flujos pequeños en /Contents se deja parte del contenido sin avisar.",
   "solstice": "Aguanta 39 de los 41 casos y el fuzzing, 150/150. Se queda sin memoria en guion_lejano (no recorta los guiones a la página: reparte la línea entera, hasta 10⁹ pt, en trozos, path.rs) y se cae en longitud_cadena, el caso escrito para él (sigue la cadena de /Length con recursión y desborda la pila, doc.rs). En la revisión, sin caso propio: si una página ocupa más píxeles que la anterior del mismo proceso, reserva de menos y escribe fuera del búfer (blend.rs; confirmado con Guard Malloc, callado en la versión normal).",
   "thorpedf": "Aguanta el fuzzing (150/150) y 40 de los 41 casos: en union_enorme, bajo UBSan, convierte a entero una coordenada que no cabe (thp_trazador_2d.c:2268), callado en la versión normal. Aparte, en el corpus de PDFs reales se cae en 36 de las 816 páginas. Anotado en la revisión: ASCII85 con la abreviatura z y los Forms anidados.",
-  "colibri": "La v1.2.1 aguanta los 41 casos y el fuzzing (150/150). En union_enorme, el caso dirigido a ella, aguanta por su propio tope de memoria: parte el arco en infinitos segmentos, reserva unos 10 GB y se rinde con un error limpio a los 7 s. Su adaptador abandona por su cuenta a los 42 s o a los 16 GB, por debajo de los límites de la arena, pero ningún otro caso ha dependido de eso. Anotado en la revisión, sin caso que lo confirme: glifos compuestos y cadenas de object streams que se encadenan sin tope."
+  "colibri": "La v1.2.2 aguanta los 41 casos y el fuzzing (150/150). En union_enorme, el caso dirigido a ella, la 1.2.1 partía el arco en infinitos segmentos y reservaba unos 10 GB; la 1.2.2 limita el grosor y acaba en milisegundos. También pone tope a los glifos compuestos y a las cadenas de object streams, anotados en la revisión anterior. Su adaptador sigue abandonando por su cuenta a los 42 s o a los 16 GB, por debajo de los límites de la arena, pero ningún caso ha dependido de eso."
  }
 };

@@ -1,6 +1,6 @@
 // Generado por medir/interactividad.py web: no editar a mano.
 window.ARENA_INTERACTIVIDAD = {
- "generado": "2026-12-23",
+ "generado": "2026-12-24",
  "maquina": "Apple M1 Pro, 32 GB",
  "repo": "https://github.com/devruso-php-caca/pdf-arena",
  "limite": 120,
@@ -273,7 +273,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "colibri",
-   "nombre": "Colibrí 1.2.1",
+   "nombre": "Colibrí 1.2.2",
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "albumon",
    "emoji": null
@@ -1099,21 +1099,21 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "colibri": {
-   "inter": 0.7226,
+   "inter": 0.8489,
    "ms": {
-    "scroll": 2.19,
-    "salto": 3.68,
-    "zoom": 19.95,
-    "gigante": 15975.86
+    "scroll": 2.17,
+    "salto": 3.52,
+    "zoom": 17.8,
+    "gigante": 2388.54
    },
    "notas": {
-    "scroll": 0.9718,
+    "scroll": 0.9747,
     "salto": 1.0,
-    "zoom": 0.9187,
-    "gigante": 0.0
+    "zoom": 0.9512,
+    "gigante": 0.4697
    },
-   "abrir": 0.44,
-   "zoom1000": 3.68,
+   "abrir": 0.4,
+   "zoom1000": 3.52,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
