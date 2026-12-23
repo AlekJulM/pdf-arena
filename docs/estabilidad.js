@@ -403,7 +403,7 @@ window.ARENA_ESTABILIDAD = {
   },
   {
    "id": "reader-core",
-   "nombre": "reader-core 0.2.0",
+   "nombre": "reader-core 0.3.0",
    "nota": "motor en Rust puro sobre Hayro y Vello CPU",
    "autor": "caviri",
    "emoji": null,
@@ -8224,7 +8224,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.006,
+    "real": 0.004,
     "stderr": ""
    },
    "arbol_hondo": {
@@ -8238,21 +8238,21 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.011,
+    "real": 0.008,
     "stderr": ""
    },
    "xrefstm_bucle": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.008,
     "stderr": ""
    },
    "indice_desborde": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.008,
     "stderr": ""
    },
    "longitud_enorme": {
@@ -8266,7 +8266,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.008,
     "stderr": ""
    },
    "ancho_gigante": {
@@ -8280,7 +8280,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.418,
+    "real": 0.419,
     "stderr": ""
    },
    "flate_roto": {
@@ -8294,14 +8294,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.013,
     "stderr": ""
    },
    "clip_hondo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.013,
     "stderr": ""
    },
    "contenidos_pegados": {
@@ -8322,14 +8322,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.012,
+    "real": 0.01,
     "stderr": ""
    },
    "indice_signo": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.002,
+    "real": 0.003,
     "stderr": ""
    },
    "cmap_enorme": {
@@ -8343,7 +8343,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.024,
+    "real": 0.016,
     "stderr": ""
    },
    "ccitt_gigante": {
@@ -8371,14 +8371,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.008,
     "stderr": ""
    },
    "xref_negativa": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.007,
+    "real": 0.008,
     "stderr": ""
    },
    "type3_anidado": {
@@ -8392,7 +8392,7 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.999,
+    "real": 1.091,
     "stderr": ""
    },
    "nombre_hex": {
@@ -8406,14 +8406,14 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.221,
+    "real": 0.216,
     "stderr": ""
    },
    "fuente_directa": {
     "estado": "cuelgue",
     "senal": null,
     "sanitizer": false,
-    "real": 45.003,
+    "real": 45.011,
     "stderr": ""
    },
    "punto_guion": {
@@ -8427,56 +8427,56 @@ window.ARENA_ESTABILIDAD = {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.02,
+    "real": 0.01,
     "stderr": ""
    },
    "ps4_vacia": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.1,
+    "real": 0.084,
     "stderr": ""
    },
    "ps4_negada": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 1.531,
+    "real": 1.382,
     "stderr": ""
    },
    "fase_guion": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.013,
+    "real": 0.009,
     "stderr": ""
    },
    "guion_lejano": {
     "estado": "memoria",
     "senal": null,
     "sanitizer": false,
-    "real": 3.729,
+    "real": 4.363,
     "stderr": ""
    },
    "longitud_cadena": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.029,
+    "real": 0.039,
     "stderr": ""
    },
    "contenido_inflado": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.381,
+    "real": 0.427,
     "stderr": ""
    },
    "puntos_grosor": {
     "estado": "aguanta",
     "senal": null,
     "sanitizer": false,
-    "real": 0.235,
+    "real": 0.24,
     "stderr": ""
    }
   },

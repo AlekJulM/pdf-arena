@@ -217,7 +217,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "reader-core",
-   "nombre": "reader-core 0.2.0",
+   "nombre": "reader-core 0.3.0",
    "nota": "motor en Rust puro sobre Hayro y Vello CPU",
    "autor": "caviri",
    "emoji": null
@@ -891,21 +891,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "reader-core": {
-   "inter": 0.7247,
+   "inter": 0.8215,
    "ms": {
-    "scroll": 2.77,
-    "salto": 7.96,
-    "zoom": 13.09,
-    "gigante": 21181.18
+    "scroll": 2.96,
+    "salto": 3.57,
+    "zoom": 13.14,
+    "gigante": 3040.53
    },
    "notas": {
-    "scroll": 0.8988,
+    "scroll": 0.8782,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.0
+    "gigante": 0.408
    },
-   "abrir": 67.65,
-   "zoom1000": 3.47,
+   "abrir": 66.46,
+   "zoom1000": 3.54,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

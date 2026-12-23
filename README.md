@@ -177,7 +177,7 @@ python3 medir/reales.py sospechas             # páginas en las que quizá se eq
 <!-- arena:inicio -->
 **Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
-Última ronda: 31 lectores en un Apple M1 Pro, 32 GB, con la semilla `524751867` (medidos aparte: tinta 0.4.0, 201834951). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1008 px; se corta a los 90 s o si pasa de 24 GB de memoria.
+Última ronda: 31 lectores en un Apple M1 Pro, 32 GB, con la semilla `524751867` (medidos aparte: tinta 0.4.0, 201834951, reader-core 0.3.0, 201834951). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 1008 px; se corta a los 90 s o si pasa de 24 GB de memoria.
 
 Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los que se puede calcular sin ningún lector (`medir/referencia.py`).
 
