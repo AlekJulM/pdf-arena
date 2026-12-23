@@ -276,6 +276,7 @@
       gopdf: "motor caseiro em Go puro, sem cgo",
       zigzagpdf: "motor próprio em Zig",
       legio: "motor próprio em C, com o MuPDF de reserva",
+      solstice: "motor próprio em Rust, sem dependências",
       "reader-core": "motor em Rust puro por cima de Hayro e Vello CPU",
       kriptapdf: "derivado do kret-pdf-engine",
       cotapdf: "motor caseiro em Rust, sem MuPDF nem PDFium",
@@ -317,6 +318,7 @@
         + "- **[Cota PDF](https://github.com/robexe7/cotapdf)** (de [@Robexe_](https://x.com/Robexe_)): um leitor e editor de PDF com um motor caseiro em Rust (MIT), sem MuPDF nem PDFium (crates em Rust puro só para codecs e cifragem). O Cargo compila o seu exemplo `cota_arena` a partir da etiqueta fixada em `medir/arena.py`. Desenha com todos os núcleos, faz inflate de streams Deflate grandes em paralelo e compila funções PostScript Type 4 para uma VM SIMD.\n"
         + "- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**: motor caseiro em C++23 (MIT), sem MuPDF nem PDFium e zero dependências, que o CMake descarrega e compila a partir do seu repositório, na versão fixada no seu adaptador; é compilado com as opções de cada arquitetura (AVX2 em x86-64, `-mcpu=apple-m1` em Apple Silicon). Descomprime, faz o parsing e desenha com todos os núcleos, com a mesma imagem seja qual for o número deles, e compila funções PostScript (type 4) num programa de registos com aritmética inteira vetorial onde a análise de intervalos o permite.\n"
         + "- **[Legio](https://github.com/CarlosCaoLopez/legio)** (AGPL-3.0): motor em C com o MuPDF 1.28.7 de reserva; do MuPDF usa também a leitura do ficheiro, os objetos e as fontes. É clonado na etiqueta fixada em `medir/arena.py`, o seu `terceros/mupdf.sh` descarrega o MuPDF e verifica o SHA-256, e compila-se com `make`; o seu binário `legio` já é o adaptador. Antes do relógio só cria as threads e os contextos. Descomprime e interpreta em paralelo, lendo o conteúdo à medida que se descomprime, e desenha por bandas. Os seus caminhos rápidos (sequências de pontos, rondas módulo p, recortes circulares encadeados, árvores de páginas em cadeia, preenchimentos com imensas arestas, malhas em retícula, mosaicos, tracejados muito mais finos que um píxel) verificam uma propriedade dos dados e, se não se cumpre, seguem o caminho normal. Parte dessas condições está demonstrada em Lean 4; o resto do C está testado, não demonstrado.\n"
+        + "- **[Solstice](https://github.com/cavearr/solstice-pdf)** (de [@cavearr](https://x.com/cavearr)): motor próprio em Rust (MIT ou Apache-2.0), sem MuPDF nem PDFium e sem dependências externas, que o Cargo descarrega e compila a partir do seu repositório na etiqueta fixada em `medir/arena.py`; o seu binário `solstice` já é o adaptador. Analisador, descompressor Deflate paralelo, motor de fontes e rasterizador analítico próprios; desenha com todos os núcleos e, no macOS, acelera as funções PostScript de tipo 4 na GPU (o Metal do sistema), com uma alternativa equivalente na CPU.\n"
         + "- **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): um leitor de brincadeira em C, por cima de MuPDF 1.28.7, em `medir/adaptadores/asscii/`. O MuPDF interpreta a página e um dispositivo próprio transforma-a em 80 × 40 caracteres ASCII com duas cores ANSI 256 cada; nunca a rasteriza. Para a arena, cada caráter é desenhado com o seu glifo de 8 × 8 e ampliado a 1000 px, por isso cada um dos seus testes sai N/A: é arte ASCII, não uma imagem da página.\n",
     },
 
@@ -369,6 +371,7 @@
       "layer/clip nesting too deep": "layer/clip nesting too deep",
       "malloc of 4503599627370496 bytes failed": "malloc of 4503599627370496 bytes failed",
       "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)": "Pinta a segunda malha opaca por cima da primeira: ignora a sua mistura (/BM Hue), a opacidade e a máscara (/SMask)",
+      "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte": "A imagem sai cinzenta e torta: nas imagens com mais de 64 milhões de píxeis não desfaz o preditor PNG (/DecodeParms), por isso cada linha desliza um byte",
     },
 
     categorias: {
@@ -451,6 +454,7 @@
       pdfium: "Além disso, pendura em fase_guion.",
       pdfkit: "Além disso, pendura em fase_guion. Além disso, despenha em longitud_cadena.",
       legio: "Aguenta 35 dos 37 casos, também com ASan e UBSan, e o fuzzing, 150/150 das duas formas. Pendura nos dois que lhe são dirigidos: ps4_negada (ao simplificar uma função de tipo 4 mete a troca de sinal em cada parcela sem se lembrar das já feitas: custo exponencial, funcion.c) e puntos_grosor (só guarda a forma do ponto da última espessura e refá-la em cada mudança, puntos.c). O seu prazo interno de 280 s só cobre o MuPDF, a sua reserva. Na revisão, sem caso próprio: com uns 20 000 streams pequenos em /Contents, deixa parte do conteúdo de fora sem avisar.",
+      solstice: "Aguenta 35 dos 37 casos e o fuzzing, 150/150. Fica sem memória em guion_lejano (não recorta os tracejados à página: divide a linha inteira, até 10⁹ pt, em pedaços, path.rs) e vai abaixo em longitud_cadena, o caso escrito para ele (segue a cadeia de /Length com recursão e estoura a pilha, doc.rs). Na revisão, sem caso próprio: se uma página ocupa mais píxeis do que a anterior no mesmo processo, reserva a menos e escreve fora do buffer (blend.rs; confirmado com Guard Malloc, silencioso na versão normal).",
     },
 
     conformes: {

@@ -11,9 +11,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "base",
    "desc": "Relleno DeviceRGB liso (prueba de cordura del arnés).",
    "objetivo": [
-    219,
-    238,
-    91
+    198,
+    197,
+    50
    ]
   },
   {
@@ -21,9 +21,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "base",
    "desc": "Trazo grueso con unión en inglete (0 j): solo la punta del inglete tapa el centro.",
    "objetivo": [
-    226,
-    46,
-    229
+    177,
+    182,
+    190
    ]
   },
   {
@@ -31,9 +31,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con ASCIIHexDecode.",
    "objetivo": [
-    26,
-    82,
-    37
+    20,
+    205,
+    224
    ]
   },
   {
@@ -41,9 +41,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con ASCII85Decode.",
    "objetivo": [
-    228,
-    77,
-    168
+    105,
+    223,
+    65
    ]
   },
   {
@@ -51,9 +51,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con RunLengthDecode.",
    "objetivo": [
-    111,
-    161,
-    42
+    39,
+    102,
+    228
    ]
   },
   {
@@ -61,9 +61,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Contenido comprimido con LZWDecode.",
    "objetivo": [
-    182,
-    15,
-    164
+    146,
+    37,
+    208
    ]
   },
   {
@@ -71,9 +71,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen Flate con predictor PNG (Predictor 12).",
    "objetivo": [
-    131,
-    29,
-    222
+    65,
+    102,
+    70
    ]
   },
   {
@@ -81,9 +81,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.",
    "objetivo": [
-    124,
-    71,
-    204
+    200,
+    150,
+    86
    ]
   },
   {
@@ -91,9 +91,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode (JPEG baseline, gris).",
    "objetivo": [
-    196,
-    196,
-    196
+    186,
+    186,
+    186
    ]
   },
   {
@@ -101,9 +101,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.",
    "objetivo": [
-    123,
-    71,
-    204
+    199,
+    152,
+    88
    ]
   },
   {
@@ -111,9 +111,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).",
    "objetivo": [
-    56,
-    56,
-    56
+    60,
+    60,
+    60
    ]
   },
   {
@@ -121,9 +121,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).",
    "objetivo": [
-    174,
-    160,
-    194
+    176,
+    149,
+    199
    ]
   },
   {
@@ -131,9 +131,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "filtro",
    "desc": "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.",
    "objetivo": [
-    193,
-    193,
-    193
+    181,
+    181,
+    181
    ]
   },
   {
@@ -141,9 +141,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Separation con alternativa DeviceRGB.",
    "objetivo": [
-    216,
-    130,
-    231
+    67,
+    116,
+    235
    ]
   },
   {
@@ -151,9 +151,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.",
    "objetivo": [
-    29,
-    32,
-    92
+    179,
+    168,
+    214
    ]
   },
   {
@@ -161,9 +161,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Indexed sobre DeviceRGB (paleta).",
    "objetivo": [
-    183,
-    44,
-    175
+    61,
+    238,
+    186
    ]
   },
   {
@@ -171,9 +171,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "color",
    "desc": "Espacio /Lab (CIE), gris neutro (a*=b*=0).",
    "objetivo": [
-    198,
-    198,
-    198
+    78,
+    78,
+    78
    ]
   },
   {
@@ -181,9 +181,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 2 (axial).",
    "objetivo": [
-    61,
-    119,
-    35
+    159,
+    50,
+    196
    ]
   },
   {
@@ -191,9 +191,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 3 (radial).",
    "objetivo": [
-    78,
-    203,
-    237
+    104,
+    174,
+    221
    ]
   },
   {
@@ -201,9 +201,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Patrón de sombreado (PatternType 2).",
    "objetivo": [
-    140,
+    28,
     52,
-    22
+    156
    ]
   },
   {
@@ -211,9 +211,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "/Background de un sombreado axial sin /Extend usado como patrón.",
    "objetivo": [
-    226,
-    181,
-    209
+    26,
+    68,
+    217
    ]
   },
   {
@@ -221,9 +221,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 1 (basado en función).",
    "objetivo": [
-    108,
-    116,
-    16
+    166,
+    187,
+    62
    ]
   },
   {
@@ -231,9 +231,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 4 (malla Gouraud de triángulos).",
    "objetivo": [
-    48,
-    52,
-    102
+    233,
+    196,
+    36
    ]
   },
   {
@@ -241,9 +241,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 5 (malla Gouraud reticular).",
    "objetivo": [
-    238,
-    93,
-    107
+    205,
+    202,
+    120
    ]
   },
   {
@@ -251,9 +251,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 6 (malla de parches de Coons).",
    "objetivo": [
-    167,
-    18,
-    35
+    153,
+    235,
+    151
    ]
   },
   {
@@ -261,9 +261,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "sombreado",
    "desc": "Sombreado tipo 7 (malla de parches tensor).",
    "objetivo": [
-    36,
-    216,
-    233
+    99,
+    172,
+    51
    ]
   },
   {
@@ -271,9 +271,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Alfa constante (ca del ExtGState).",
    "objetivo": [
-    84,
-    81,
-    186
+    164,
+    105,
+    209
    ]
   },
   {
@@ -281,9 +281,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Modo de fusión Multiply.",
    "objetivo": [
-    38,
-    113,
-    83
+    65,
+    139,
+    65
    ]
   },
   {
@@ -291,9 +291,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo de transparencia (/Group).",
    "objetivo": [
-    168,
-    174,
-    177
+    153,
+    20,
+    175
    ]
   },
   {
@@ -301,9 +301,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave de luminancia (SMask).",
    "objetivo": [
-    88,
-    188,
-    90
+    95,
+    71,
+    183
    ]
   },
   {
@@ -311,9 +311,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Imagen con máscara suave propia (/SMask de imagen).",
    "objetivo": [
-    58,
-    104,
-    52
+    154,
+    186,
+    72
    ]
   },
   {
@@ -321,9 +321,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Imagen con máscara por clave de color (/Mask [min max ...]).",
    "objetivo": [
-    140,
-    46,
-    71
+    78,
+    61,
+    191
    ]
   },
   {
@@ -331,9 +331,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo de transparencia aislado con knockout (/K true).",
    "objetivo": [
-    106,
-    166,
-    216
+    191,
+    142,
+    188
    ]
   },
   {
@@ -341,9 +341,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Grupo no aislado con Multiply dentro (se funde con lo de debajo).",
    "objetivo": [
-    43,
-    167,
-    74
+    66,
+    221,
+    14
    ]
   },
   {
@@ -351,9 +351,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave de luminancia con fondo /BC blanco.",
    "objetivo": [
-    24,
-    135,
-    183
+    189,
+    58,
+    100
    ]
   },
   {
@@ -361,9 +361,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "transparencia",
    "desc": "Máscara suave con función de transferencia /TR (invierte).",
    "objetivo": [
-    209,
-    69,
-    190
+    51,
+    57,
+    107
    ]
   },
   {
@@ -371,9 +371,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente Type3 (glifo con procedimiento propio).",
    "objetivo": [
-    179,
-    24,
-    39
+    217,
+    83,
+    73
    ]
   },
   {
@@ -381,9 +381,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente simple /TrueType embebida (FontFile2).",
    "objetivo": [
-    43,
-    56,
-    89
+    59,
+    144,
+    226
    ]
   },
   {
@@ -391,9 +391,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 CIDFontType2 embebida (Identity-H).",
    "objetivo": [
-    45,
-    130,
-    219
+    176,
+    226,
+    131
    ]
   },
   {
@@ -401,9 +401,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente CFF/Type1C embebida (FontFile3).",
    "objetivo": [
-    183,
-    172,
-    186
+    164,
+    38,
+    177
    ]
   },
   {
@@ -411,9 +411,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente Type1 embebida (FontFile, eexec).",
    "objetivo": [
-    223,
-    233,
-    34
+    29,
+    66,
+    226
    ]
   },
   {
@@ -421,9 +421,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente estándar sin incrustar (Helvetica-Bold): métricas y glifos propios.",
    "objetivo": [
-    121,
-    33,
-    51
+    60,
+    68,
+    168
    ]
   },
   {
@@ -431,9 +431,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 con un CMap embebido (espacio de códigos mixto).",
    "objetivo": [
-    159,
-    73,
-    53
+    103,
+    41,
+    181
    ]
   },
   {
@@ -441,9 +441,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Fuente /Type0 en escritura vertical (Identity-V, DW2 por defecto).",
    "objetivo": [
-    17,
-    46,
-    188
+    227,
+    63,
+    32
    ]
   },
   {
@@ -451,9 +451,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Texto en modo de recorte (7 Tr) con una fuente embebida.",
    "objetivo": [
-    111,
-    28,
-    174
+    108,
+    228,
+    84
    ]
   },
   {
@@ -461,9 +461,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "capas",
    "desc": "Contenido opcional (OCG) con una capa marcada OFF.",
    "objetivo": [
-    153,
-    93,
-    215
+    157,
+    18,
+    93
    ]
   },
   {
@@ -471,9 +471,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "capas",
    "desc": "Contenido opcional con diccionarios de pertenencia (OCMD, /AnyOn y /AllOn).",
    "objetivo": [
-    96,
-    182,
-    48
+    85,
+    210,
+    20
    ]
   },
   {
@@ -481,9 +481,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Imagen en línea BI/ID/EI.",
    "objetivo": [
-    198,
-    214,
-    17
+    185,
+    61,
+    110
    ]
   },
   {
@@ -491,9 +491,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Form XObject invocado con Do.",
    "objetivo": [
-    129,
-    198,
-    16
+    32,
+    226,
+    182
    ]
   },
   {
@@ -501,9 +501,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Anotación /Ink con apariencia (/AP), escalada a su /Rect, y otra oculta (/F 2).",
    "objetivo": [
-    19,
-    57,
-    64
+    162,
+    238,
+    214
    ]
   },
   {
@@ -511,9 +511,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "fuente",
    "desc": "Texto (TrueType embebida) rellenado con un patrón de teselado.",
    "objetivo": [
-    72,
-    47,
-    127
+    161,
+    41,
+    157
    ]
   },
   {
@@ -521,9 +521,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Patrón de teselado (PatternType 1).",
    "objetivo": [
-    158,
-    177,
-    229
+    185,
+    41,
+    106
    ]
   },
   {
@@ -531,9 +531,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Página con /CropBox menor que la /MediaBox y descentrada.",
    "objetivo": [
-    227,
-    143,
-    198
+    47,
+    194,
+    109
    ]
   },
   {
@@ -541,9 +541,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "Operadores desconocidos dentro de BX/EX (se ignoran).",
    "objetivo": [
-    190,
-    120,
-    36
+    229,
+    161,
+    151
    ]
   },
   {
@@ -551,9 +551,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "PDF cifrado con RC4 de 128 bits (/V 2 /R 3, contraseña de usuario vacía).",
    "objetivo": [
-    52,
-    203,
-    228
+    154,
+    114,
+    31
    ]
   },
   {
@@ -561,9 +561,9 @@ window.ARENA_CONFORMIDAD = {
    "categoria": "estructura",
    "desc": "PDF cifrado con AES-128 (/V 4 /R 4, /AESV2, contraseña de usuario vacía).",
    "objetivo": [
-    84,
-    173,
-    53
+    205,
+    131,
+    23
    ]
   }
  ],
@@ -790,6 +790,13 @@ window.ARENA_CONFORMIDAD = {
    "nombre": "Legio 0.1.0",
    "nota": "motor propio en C, con MuPDF de reserva",
    "autor": "CarlosCaoLopez",
+   "emoji": null
+  },
+  {
+   "id": "solstice",
+   "nombre": "Solstice 0.1.0",
+   "nota": "motor propio en Rust, sin dependencias",
+   "autor": "cavearr",
    "emoji": null
   }
  ],
@@ -16799,6 +16806,512 @@ window.ARENA_CONFORMIDAD = {
      84,
      173,
      53
+    ]
+   }
+  },
+  "solstice": {
+   "base_devicergb": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     198,
+     197,
+     50
+    ]
+   },
+   "union_inglete": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     177,
+     182,
+     190
+    ]
+   },
+   "filtro_asciihex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     20,
+     205,
+     224
+    ]
+   },
+   "filtro_ascii85": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     105,
+     223,
+     65
+    ]
+   },
+   "filtro_rle": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     39,
+     102,
+     228
+    ]
+   },
+   "filtro_lzw": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     146,
+     37,
+     208
+    ]
+   },
+   "filtro_flate_pred": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     65,
+     102,
+     70
+    ]
+   },
+   "filtro_ccitt": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     201,
+     150,
+     86
+    ]
+   },
+   "filtro_dct": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     186,
+     186,
+     186
+    ]
+   },
+   "ccitt_g3": {
+    "clase": "bien",
+    "dif": 0.3,
+    "medio": [
+     199,
+     152,
+     88
+    ]
+   },
+   "jpeg_progresivo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     60,
+     60
+    ]
+   },
+   "jpeg_color": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     176,
+     149,
+     199
+    ]
+   },
+   "jpeg_cmyk": {
+    "clase": "bien",
+    "dif": 0.1,
+    "medio": [
+     181,
+     181,
+     181
+    ]
+   },
+   "color_separation": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     67,
+     116,
+     235
+    ]
+   },
+   "color_devicen": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     179,
+     168,
+     214
+    ]
+   },
+   "color_indexed": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     61,
+     238,
+     186
+    ]
+   },
+   "color_lab": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     78,
+     78,
+     78
+    ]
+   },
+   "sombra_axial": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     159,
+     50,
+     196
+    ]
+   },
+   "sombra_radial": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     104,
+     174,
+     221
+    ]
+   },
+   "patron_sombreado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     28,
+     52,
+     156
+    ]
+   },
+   "fondo_patron": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     26,
+     68,
+     217
+    ]
+   },
+   "sombra_type1": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     166,
+     187,
+     62
+    ]
+   },
+   "sombra_type4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     233,
+     196,
+     36
+    ]
+   },
+   "sombra_type5": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     205,
+     202,
+     120
+    ]
+   },
+   "sombra_type6": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     153,
+     235,
+     151
+    ]
+   },
+   "sombra_type7": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     99,
+     172,
+     51
+    ]
+   },
+   "trans_alpha": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     164,
+     105,
+     209
+    ]
+   },
+   "trans_multiply": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     65,
+     139,
+     65
+    ]
+   },
+   "trans_grupo": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     153,
+     20,
+     175
+    ]
+   },
+   "trans_softmask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     95,
+     71,
+     183
+    ]
+   },
+   "imagen_smask": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     154,
+     186,
+     72
+    ]
+   },
+   "imagen_mask_color": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     78,
+     61,
+     191
+    ]
+   },
+   "grupo_knockout": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     191,
+     142,
+     188
+    ]
+   },
+   "grupo_no_aislado": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     66,
+     221,
+     14
+    ]
+   },
+   "smask_bc": {
+    "clase": "bien",
+    "dif": 0.2,
+    "medio": [
+     189,
+     58,
+     100
+    ]
+   },
+   "smask_tr": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     51,
+     57,
+     107
+    ]
+   },
+   "fuente_type3": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     217,
+     83,
+     73
+    ]
+   },
+   "fuente_truetype": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     59,
+     144,
+     226
+    ]
+   },
+   "fuente_type0": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     176,
+     226,
+     131
+    ]
+   },
+   "fuente_cff": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     164,
+     38,
+     177
+    ]
+   },
+   "fuente_type1": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     29,
+     66,
+     226
+    ]
+   },
+   "fuente_estandar": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     60,
+     68,
+     168
+    ]
+   },
+   "type0_cmap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     103,
+     41,
+     181
+    ]
+   },
+   "identity_v": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     227,
+     63,
+     32
+    ]
+   },
+   "texto_recorte": {
+    "clase": "bien",
+    "dif": 0.5,
+    "medio": [
+     108,
+     228,
+     84
+    ]
+   },
+   "capa_oculta": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     157,
+     18,
+     93
+    ]
+   },
+   "ocmd": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     85,
+     210,
+     20
+    ]
+   },
+   "imagen_inline": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     185,
+     61,
+     110
+    ]
+   },
+   "form_xobject": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     32,
+     226,
+     182
+    ]
+   },
+   "anotacion_ap": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     162,
+     238,
+     214
+    ]
+   },
+   "texto_patron": {
+    "clase": "bien",
+    "dif": 0.5,
+    "medio": [
+     161,
+     42,
+     158
+    ]
+   },
+   "patron_teselado": {
+    "clase": "bien",
+    "dif": 0.5,
+    "medio": [
+     185,
+     42,
+     106
+    ]
+   },
+   "cropbox": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     47,
+     194,
+     109
+    ]
+   },
+   "bx_ex": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     229,
+     161,
+     151
+    ]
+   },
+   "cifrado_rc4": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     154,
+     114,
+     31
+    ]
+   },
+   "cifrado_aes": {
+    "clase": "bien",
+    "dif": 0.0,
+    "medio": [
+     205,
+     131,
+     23
     ]
    }
   }

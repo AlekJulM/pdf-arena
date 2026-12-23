@@ -274,6 +274,7 @@
       gopdf: '纯 Go 自研引擎，不用 cgo',
       zigzagpdf: 'Zig 自研引擎',
       legio: "自研 C 引擎，MuPDF 作后备",
+      solstice: "自研 Rust 引擎，无任何依赖",
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
       kriptapdf: '源自 kret-pdf-engine',
       cotapdf: 'Rust 自研引擎，不用 MuPDF 也不用 PDFium',
@@ -322,6 +323,7 @@
         '- **[Cota PDF](https://github.com/robexe7/cotapdf)**（作者 [@Robexe_](https://x.com/Robexe_)）：PDF 阅读器兼编辑器，Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium（只在编解码和加密上用了纯 Rust 的 crate）。Cargo 从 `medir/arena.py` 里钉死的标签编译它的 `cota_arena` 示例。所有核心一起画，大 Deflate 流并行解压，PostScript 4 型函数编译成 SIMD 虚拟机。',
         '- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**：C++23 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 CMake 按其适配器里锁定的版本从它的仓库下载并编译；按各架构的选项编译（x86-64 上用 AVX2，Apple Silicon 上用 `-mcpu=apple-m1`）。解压、解析和绘制都用上全部核心，无论核心多少，画出的图都一样；并在范围分析允许时，把 PostScript（类型 4）函数编译成使用向量整数运算的寄存器程序。',
         '- **[Legio](https://github.com/CarlosCaoLopez/legio)**（AGPL-3.0）：用 C 写的引擎，MuPDF 1.28.7 作后备；读文件、解析对象和字体也用 MuPDF。按 `medir/arena.py` 里锁定的标签克隆，它的 `terceros/mupdf.sh` 下载 MuPDF 并校验 SHA-256，再用 `make` 编译；它的 `legio` 二进制本身就是适配器。计时开始之前只创建线程和上下文。它并行解压和解释，边解压边读内容，并按条带绘制。它的快速路径（成串的点、模 p 的轮次、连环的圆形裁剪、链状的页面树、边数极多的填充、网格状的 mesh、平铺图案、比像素细得多的虚线）都会检查数据的某个性质，不满足就走普通路径。其中一部分条件用 Lean 4 证明过；其余的 C 代码只是测试过，没有证明。',
+        '- **[Solstice](https://github.com/cavearr/solstice-pdf)** （作者 [@cavearr](https://x.com/cavearr)）：自研 Rust 引擎（MIT 或 Apache-2.0），不用 MuPDF 也不用 PDFium，没有外部依赖；Cargo 按 `medir/arena.py` 里锁定的标签从它的仓库下载并编译，它的 `solstice` 二进制本身就是适配器。解析器、并行 Deflate 解压、字体引擎和解析式光栅化器都是自己写的；绘制时用上所有核心，在 macOS 上用 GPU（系统自带的 Metal）加速 Type 4 PostScript 函数，没有 GPU 时由 CPU 等价完成。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
       ].join('\n'),
@@ -376,6 +378,7 @@
       'layer/clip nesting too deep': '图层/裁剪嵌套太深（layer/clip nesting too deep）',
       'malloc of 4503599627370496 bytes failed': '想 malloc 4503599627370496 字节（4 PiB），没成（malloc of 4503599627370496 bytes failed）',
       "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)": "把第二张网格不透明地盖在第一张上：无视它的混合模式（/BM Hue）、不透明度和遮罩（/SMask）",
+      "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte": "图像又灰又歪：超过 6400 万像素的图像，它不还原 PNG 预测器（/DecodeParms），所以每一行都错开一个字节",
     },
 
     categorias: {
@@ -458,6 +461,7 @@
       pdfium: "另外，在 fase_guion 上卡死。",
       pdfkit: "另外，在 fase_guion 上卡死。另外，在 longitud_cadena 上崩溃。",
       legio: "扛住 37 个用例中的 35 个，开着 ASan 和 UBSan 也一样，fuzzing 两种方式都是 150/150。在专门针对它的两个用例上卡死：ps4_negada（化简 Type 4 函数时把变号推进每个加数，却不记住已经算过的：开销指数爆炸，funcion.c）和 puntos_grosor（只保留最后一种线宽的点形状，每次切换都重做，puntos.c）。它内部的 280 秒期限只管后备的 MuPDF。审查中发现、但没有单独用例的：/Contents 里有大约两万个小流时，它会悄悄丢掉一部分内容。",
+      solstice: "扛住 37 个用例中的 35 个，fuzzing 150/150。在 guion_lejano 上内存耗尽（虚线没有裁剪到页面范围：把长达 10⁹ pt 的整条线都切成小段，path.rs）；在专门为它写的 longitud_cadena 上崩溃（用递归追踪 /Length 链，栈溢出，doc.rs）。审查中发现、但没有单独用例的：同一进程里，如果某页的像素比前一页多，它分配的内存不够，会写到缓冲区之外（blend.rs；已用 Guard Malloc 确认，普通版本里不声不响）。",
     },
 
     conformes: {

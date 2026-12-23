@@ -256,6 +256,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en C, con MuPDF de reserva",
    "autor": "CarlosCaoLopez",
    "emoji": null
+  },
+  {
+   "id": "solstice",
+   "nombre": "Solstice 0.1.0",
+   "nota": "motor propio en Rust, sin dependencias",
+   "autor": "cavearr",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -1024,6 +1031,29 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 1.09,
    "zoom1000": 3.48,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {}
+  },
+  "solstice": {
+   "inter": 0.7884,
+   "ms": {
+    "scroll": 2.87,
+    "salto": 6.77,
+    "zoom": 22.69,
+    "gigante": 3340.58
+   },
+   "notas": {
+    "scroll": 0.8878,
+    "salto": 1.0,
+    "zoom": 0.882,
+    "gigante": 0.3839
+   },
+   "abrir": 1.14,
+   "zoom1000": 5.18,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
