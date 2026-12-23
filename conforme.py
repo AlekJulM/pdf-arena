@@ -24,6 +24,11 @@ Tres bloques:
     AC y reinicios) y CMYK de Adobe (YCCK), invertido con /Decode y sin invertir; una anotación /Ink con su
     apariencia (/AP) y otra oculta; y texto rellenado con un patrón.
 
+  - el cuarto (23-12-2026, 7 pruebas más): JBIG2, con los 111 flujos de las pruebas de SerenityOS (carpeta
+    jbig2/, licencia BSD). Todos codifican el mismo dibujo, cada uno con otra parte de la norma. No salen de un
+    color liso: cada prueba es una rejilla con todas las variantes de su grupo, y el arnés compara cada casilla
+    con el dibujo (jbig2_rejilla). La semilla cambia el orden y el giro de cada casilla.
+
 Trae sus propios codificadores (LZW, RunLength, CCITT G3 y G4, JPEG baseline genérico y progresivo), constructores de
 fuentes (TrueType, CFF, Type1) y el cifrado estándar del PDF (RC4 y AES-128 en Python puro, con hashlib para
 el MD5).
@@ -36,7 +41,9 @@ import argparse
 import base64
 import functools
 import json
+import math
 import os
+import random
 import struct
 import sys
 import zlib
@@ -52,6 +59,76 @@ _SEMILLA = None
 def _lit(nombre, literal):
     """Operandos de color de la constante `nombre`: sin semilla, el `literal` de siempre."""
     return literal if _SEMILLA is None else _rgb(globals()[nombre])
+
+# ------------------------------------------------------------------------------------------------- JBIG2
+
+JBIG2 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jbig2")
+JBIG2_ANCHO, JBIG2_ALTO = 399, 400      # píxeles del dibujo que codifican todas
+JBIG2_MARGEN = 0.05     # de la casilla, por cada lado: que una casilla que sale negra no manche a su vecina
+
+
+def jbig2_grupo(v):
+    """El grupo de la variante `v`: así, a quien le falte una parte de JBIG2 solo le cuesta la suya."""
+    if v.startswith("symbol"):
+        if "refine" in v or "refagg" in v:
+            return "jbig2_simbolos_refinados"
+        return "jbig2_huffman" if "huff" in v else "jbig2_simbolos"
+    if "refine" in v:
+        return "jbig2_refinamiento"
+    if "halftone" in v:
+        return "jbig2_semitonos"
+    if v.endswith("-text"):
+        return "jbig2_simbolos"
+    return "jbig2_pagina" if v.startswith(("composite", "stripe")) else "jbig2_generica"
+
+
+@functools.lru_cache(None)
+def jbig2_rejilla(nombre, semilla):
+    """(columnas, [(variante, orientación)]) de la prueba: las casillas, por filas desde arriba. La orientación
+    va de 0 a 7: bit 0, espejo horizontal; bit 1, vertical; bit 2, traspuesta antes. Sin semilla, todas del
+    derecho y por orden alfabético."""
+    vs = sorted(f[:-4] for f in os.listdir(JBIG2) if f.endswith(".jb2") and not f.endswith(".globales.jb2"))
+    vs = [v for v in vs if jbig2_grupo(v) == nombre]
+    lado = math.ceil(math.sqrt(len(vs)))
+    if semilla is None:
+        return lado, [(v, 0) for v in vs]
+    rnd = random.Random("conforme:%d:%s" % (semilla, nombre))
+    rnd.shuffle(vs)
+    return lado, [(v, rnd.randrange(8)) for v in vs]
+
+
+def _stream(datos, dic=b""):
+    return b"<< /Length %d %s >>\nstream\n%s\nendstream" % (len(datos), dic, datos)
+
+
+def jbig2(nombre):
+    lado, casillas = jbig2_rejilla(nombre, _SEMILLA)
+    paso, objs, recursos, cont = W / lado, {}, [], []
+    margen = paso * JBIG2_MARGEN
+    dibujo = paso - 2 * margen
+    n = 5
+    for i, (v, o) in enumerate(casillas):
+        with open(os.path.join(JBIG2, v + ".jb2"), "rb") as f:
+            datos = f.read()
+        parms = b""
+        globales = os.path.join(JBIG2, v + ".globales.jb2")
+        if os.path.exists(globales):
+            with open(globales, "rb") as f:
+                objs[n] = _stream(f.read())
+            parms = b" /DecodeParms << /JBIG2Globals %d 0 R >>" % n
+            n += 1
+        objs[n] = _stream(datos, b"/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray "
+                         b"/BitsPerComponent 1 /Filter /JBIG2Decode%s" % (JBIG2_ANCHO, JBIG2_ALTO, parms))
+        recursos.append(b"/I%d %d 0 R" % (i, n))
+        n += 1
+        # del cuadrado unidad a la casilla: (x, y) o (y, x) si va traspuesta, y luego los espejos
+        x0, y0 = i % lado * paso + margen, H - (i // lado + 1) * paso + margen
+        sx, sy = (-dibujo if o & 1 else dibujo), (-dibujo if o & 2 else dibujo)
+        abcd = (0, sy, sx, 0) if o & 4 else (sx, 0, 0, sy)
+        m = abcd + (x0 + (dibujo if o & 1 else 0), y0 + (dibujo if o & 2 else 0))
+        cont.append(b"q %s cm /I%d Do Q" % (b" ".join(b"%.4f" % x for x in m), i))
+    return pagina(b"\n".join(cont), b"/XObject << %s >>" % b" ".join(recursos), objs)
+
 
 # --------------------------------------------------------------------------------------------- utilidades
 
@@ -2010,10 +2087,11 @@ def _valida(nombre, colores):
 def aplicar_semilla(semilla):
     """Cambia los colores y parámetros de todas las pruebas según `semilla` (cada prueba con su propio azar,
     así no dependen del orden) y rehace PRUEBAS con los objetivos nuevos."""
-    import random
     global _SEMILLA, PRUEBAS
     _SEMILLA = semilla
     for nombre in _pruebas():
+        if nombre in _JBIG2:
+            continue                # su azar está en jbig2_rejilla
         for intento in range(10000):
             rnd = random.Random("conforme:%d:%s:%d" % (semilla, nombre, intento))
             _parametros(nombre, rnd)
@@ -2025,6 +2103,17 @@ def aplicar_semilla(semilla):
         else:
             raise SystemExit("sin colores válidos para %s" % nombre)
     PRUEBAS = _pruebas()
+
+
+_JBIG2 = {
+    "jbig2_generica": "JBIG2: regiones genéricas (las cuatro plantillas, píxeles adaptativos, TPGD, MMR).",
+    "jbig2_pagina": "JBIG2: páginas por franjas y operadores para combinar regiones.",
+    "jbig2_semitonos": "JBIG2: semitonos (diccionarios de patrones y rejillas).",
+    "jbig2_refinamiento": "JBIG2: regiones de refinamiento.",
+    "jbig2_simbolos": "JBIG2: diccionarios de símbolos y regiones de texto, con codificación aritmética.",
+    "jbig2_huffman": "JBIG2: símbolos y texto con tablas de Huffman, de serie y propias.",
+    "jbig2_simbolos_refinados": "JBIG2: símbolos y texto con refinamiento.",
+}
 
 
 def _pruebas():
@@ -2042,6 +2131,7 @@ def _pruebas():
         "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).", (_JPEG_PROG,) * 3, filtro_dct_progresivo),
         "jpeg_color":        ("filtro",   "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).", _jpeg_color_objetivo(), jpeg_color),
         "jpeg_cmyk":         ("filtro",   "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.", _cmyk_objetivo(), jpeg_cmyk),
+        **{n: ("JBIG2", d, None, functools.partial(jbig2, n)) for n, d in _JBIG2.items()},
         "color_separation":  ("color",    "Espacio /Separation con alternativa DeviceRGB.", _SEP, color_separation),
         "color_devicen":     ("color",    "Espacio /DeviceN (2 componentes) con alternativa DeviceRGB.", _DEVN, color_devicen),
         "color_indexed":     ("color",    "Espacio /Indexed sobre DeviceRGB (paleta).", _IDX, color_indexed),
@@ -2108,7 +2198,7 @@ def main():
         data = fn()
         with open(os.path.join(args.out, nombre + ".pdf"), "wb") as f:
             f.write(data)
-        print("%-20s %7d B  objetivo rgb%s  %s" % (nombre, len(data), color, desc))
+        print("%-24s %7d B  objetivo %s  %s" % (nombre, len(data), "rgb%s" % (color,) if color else "rejilla", desc))
     # los objetivos de este corpus, para el arnés (con semilla cambian en cada ronda)
     ruta = os.path.join(args.out, "objetivos.json")
     viejo = {}
@@ -2118,7 +2208,7 @@ def main():
         if viejo.get("semilla") != args.semilla:
             raise SystemExit("el corpus de %s es de otra semilla: genera 'todos'" % args.out)
     objetivos = dict(viejo.get("objetivos", {}))
-    objetivos.update({n: list(PRUEBAS[n][2]) for n in pedidos})
+    objetivos.update({n: list(PRUEBAS[n][2]) for n in pedidos if PRUEBAS[n][2]})
     with open(ruta, "w") as f:
         json.dump({"semilla": args.semilla, "objetivos": objetivos}, f, indent=1)
 
