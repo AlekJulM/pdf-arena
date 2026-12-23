@@ -285,3 +285,10 @@ dl.est-fallos dd { margin: 3px 0 0; padding-left: 12px; border-left: 3px solid v
 .real-fallos { margin: .35rem 0; }
 .real-fallos summary { cursor: pointer; }
 .real-fallos p { margin: .4rem 0 .6rem 1rem; font-size: .85em; overflow-wrap: anywhere; }
+
+/* Páginas corrientes: las de muestra, en fila */
+.tira { margin: 0 0 14px; }
+.tira figcaption { font-size: .85em; margin-bottom: 3px; }
+.tira button { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; max-width: 100%; }
+.tira img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
+.tira.buena { padding-bottom: 10px; border-bottom: 2px solid var(--mejor); }

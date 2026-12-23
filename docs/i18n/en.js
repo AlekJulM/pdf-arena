@@ -21,6 +21,7 @@
     navRendimiento: 'Performance',
     navDibujos: 'What each one draws',
     navInteractividad: 'Interactivity',
+    navCorrientes: "Everyday pages",
     navReales: 'Real PDFs',
     navEstabilidad: 'Stability',
     navConformidad: 'Conformance',
@@ -83,12 +84,14 @@
     ejeConf: 'Conformance',
     ejeInter: 'Interactivity',
     ejeFid: 'Fidelity',
+    ejeCorr: "Everyday",
     ejeReal: 'Real',
     ejeEstab: 'Stability',
-    resumenIntro: n => `The arena measures <strong>${n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} different things</strong> about every PDF reader, and they are not the same thing at all: an engine can shine in one and faceplant in another.`,
+    resumenIntro: n => `The arena measures <strong>${n === 7 ? 'seven' : n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} different things</strong> about every PDF reader, and they are not the same thing at all: an engine can shine in one and faceplant in another.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Performance</strong></a>: speed and stamina against the <em>monsters</em>, gigantic valid PDFs designed to torture the viewer. Counts how many pages it draws right and on time (out of ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interactivity</strong></a>: the whole reason this project exists, <em>smooth scrolling and zooming in huge PDFs</em>. Measures the latency of flipping pages, jumping somewhere else, zooming in and opening a giant document; the 20-year-old engines don't exactly shine here.`,
     resumenFid: '<strong>Fidelity</strong>: on the pages with a computable answer, how close the drawing gets. Whatever it fails to draw (error, crash, out of time) or draws wrong is worth zero. It rewards whoever <em>gets the picture right</em>, not whoever sprints; plenty of mature engines approximate these monsters and score low.',
+    resumenCorr: tot => `<a href="#corrientes"><strong>Everyday</strong></a>: perfectly <em>ordinary</em> pages, with what any document carries (shapes, text, gradients, images, transparency), placed at random. Counts how many of ${tot} come out right, whole. None of it is hard: you just have to know how to draw.`,
     resumenReal: tot => `<a href="#reales"><strong>Real</strong></a>: what it does with PDFs <em>we didn't write</em>. Counts how many of ${tot} pages from the pdf.js corpus it draws the way the mature readers do. This is where you see who can open PDFs and who can only open ours.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Stability</strong></a>: what happens with <em>hostile</em> PDFs, broken on purpose. Counts how many of ${tot} it survives without crashing, hanging or gobbling up all the memory.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformance</strong></a>: how many ISO 32000 features it really draws, using tiny valid PDFs (out of ${tot}). This is <em>breadth</em>, what separates a 20-year-old engine from one written over a weekend.`,
@@ -96,7 +99,7 @@
       + (o.I ? `; the smoothest gets <strong>${o.maxInter}</strong> on interactivity` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'reader draws' : 'readers draw'} all ${o.CTOT} features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'survives' : 'survive'} all ${o.ETOT} hostile cases` : '')
-      + `. Sorted by the <strong>Average</strong> of the ${o.nEjes === 6 ? 'six' : o.nEjes === 5 ? 'five' : o.nEjes === 4 ? 'four' : o.nEjes === 3 ? 'three' : o.nEjes} axes; click a column name to sort by it, or a number to jump to its full table.`,
+      + `. Sorted by the <strong>Average</strong> of the ${o.nEjes === 7 ? 'seven' : o.nEjes === 6 ? 'six' : o.nEjes === 5 ? 'five' : o.nEjes === 4 ? 'four' : o.nEjes === 3 ? 'three' : o.nEjes} axes; click a column name to sort by it, or a number to jump to its full table.`,
     radarExplica: ejes => `Each contender is a polygon with one axis per dimension (${ejes}), each running from 0 at the center to 100 % of its total at the tip. The bigger the polygon, the better the engine; its shape gives away the weak spots. Click a name in the legend to hide it, or filter readers in the sidebar.`,
     radarAria: 'Radar chart of the axes per reader',
     radarLeyendaTitulo: 'Click to show or hide on the chart',
@@ -110,7 +113,7 @@
     leyResumenFid: '<strong>Fidelity</strong>: closeness to the correct answer, in percent; anything not drawn or drawn wrong is worth zero',
     leyResumenInter: '<strong>Interactivity</strong>: smoothness score for flipping pages, jumping, zooming and opening a giant document (more is better)',
     leyResumenReal: '<strong>Real</strong>: percentage of pages from other people\'s PDFs drawn the way the mature readers do',
-    leyResumenMedia: n => `<strong>Average</strong>: mean of the ${n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} axes normalized to 0-100 %; a rough guide, since each axis measures something different`,
+    leyResumenMedia: n => `<strong>Average</strong>: mean of the ${n === 7 ? 'seven' : n === 6 ? 'six' : n === 5 ? 'five' : n === 4 ? 'four' : n === 3 ? 'three' : n} axes normalized to 0-100 %; a rough guide, since each axis measures something different`,
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Every test starts the reader in a fresh process, opens one of the PDFs and draws a page with its longest side at ${lado} px.
@@ -186,6 +189,31 @@
     leyConfMal: 'wrong color (almost always blank: not supported)',
     leyConfNada: 'draws nothing',
     leyConfCae: 'hangs, runs out of memory or crashes · hover over a cell for details',
+
+    // Páginas corrientes
+    corrCelda: (n, m) => `${n} right of the ${m} pages that have it`,
+    corrIntro1: n => `An engine can ace the monsters and still not know how to paint a triangle. Here are ${n} small pages with no malice in them, each with three everyday elements placed at random, and every round brings new ones: shapes, colors and words never repeat. Draw the box around the triangle instead of the triangle, and you fail.`,
+    corrIntro2: 'The answer is computed from the very same scene, with no engine involved, and the whole page is compared. Edge smoothing doesn\'t count, but every page is drawn so that you can tell if any of its three elements is missing. Speed doesn\'t count either.',
+    leyCorr: 'Each column is an element: on how many of the pages that have it the reader gets it right (✓, all of them). A failed page counts in its three columns, so what an engine can\'t do is whatever has the lowest column.',
+    corrMuestraTitulo: 'A few of them, so you can see',
+    corrMuestraIntro: n => `The same ${n} pages for everyone. Between them they carry all fifteen elements.`,
+    corrTipos: {
+      relleno: "shapes",
+      trazo: "strokes",
+      guiones: "dashes",
+      texto: "text",
+      texto_cid: "Cyrillic and Greek",
+      axial: "linear gradient",
+      radial: "radial gradient",
+      imagen: "images",
+      alfa: "translucent",
+      grupo: "groups",
+      mascara: "masks",
+      recorte: "clips",
+      form: "forms",
+      mosaico: "tilings",
+      tabla: "tables",
+    },
 
     // PDFs reales
     realTitulo: (n, tot) => `${n} of ${tot} pages from real PDFs, drawn the way the mature readers do`,
@@ -546,6 +574,24 @@
       bx_ex: "Unknown operators inside BX/EX (ignored).",
       cifrado_rc4: "PDF encrypted with 128-bit RC4 (/V 2 /R 3, empty user password).",
       cifrado_aes: "PDF encrypted with AES-128 (/V 4 /R 4, /AESV2, empty user password).",
+    },
+
+    tiposCorrientes: {
+      relleno: "Filled shapes: polygons, curves, holes and stars, with both rules.",
+      trazo: "Thick strokes, open and closed, with their caps and joins.",
+      guiones: "Dashed strokes.",
+      texto: "Lines of text with spacing, adjustments and scaling.",
+      texto_cid: "Cyrillic and Greek letters: filled, outlined or used as a clip.",
+      axial: "Linear gradients.",
+      radial: "Radial gradients.",
+      imagen: "Rotated images: color, gray, palette and soft mask.",
+      alfa: "Translucent shapes and blend modes.",
+      grupo: "Transparency groups.",
+      mascara: "Luminosity masks.",
+      recorte: "Clips, one inside another.",
+      form: "Nested Form XObjects, with matrix and clipping.",
+      mosaico: "Tiling patterns.",
+      tabla: "Tables: cells, lines and numbers.",
     },
 
     subpruebas: {

@@ -101,7 +101,7 @@ def bajar(_args=None):
     print("%d PDFs en %s" % (len(pdfs()), os.path.relpath(CORPUS, RAIZ)))
 
 
-def dibujar(lector, ruta, medidas=None, limite=LIMITE):
+def dibujar(lector, ruta, limite=LIMITE):
     """Dibuja la primera página y devuelve (clase provisional, segundos, error, bloques, medidas en píxeles). Los bloques son la imagen
     reducida a la media de cada cuadro de 8x8 píxeles, o None si no dibujó nada."""
     with tempfile.TemporaryDirectory(prefix="reales_") as tmp:
@@ -135,8 +135,6 @@ def dibujar(lector, ruta, medidas=None, limite=LIMITE):
         if clase is None and os.path.exists(ppm):
             try:
                 a = arena.leer_ppm(ppm)
-                if medidas:  # su adaptador dibuja en un lienzo cuadrado, con la página centrada (Ghostscript)
-                    a, _ = arena.encajar_como(a, np.broadcast_to(np.uint8(0), (*medidas, 3)))
                 px = a.shape[:2]
                 h, w = a.shape[0] // BLOQUE, a.shape[1] // BLOQUE
                 if h and w:
@@ -154,14 +152,14 @@ def distintos(a, b):
     return float((np.abs(a[:h, :w].astype(int) - b[:h, :w]).max(2) > NIVELES).mean())
 
 
-def pasar(lector, nombres, medidas=None):
+def pasar(lector, nombres):
     """Dibuja esos PDFs con el lector: {nombre: (clase, s, error, bloques)}, y guarda los bloques."""
     arena.LADO = LADO
     rutas = pdfs()
     if arena.comando(lector, "x.pdf", "x", [1]) is None:
         return None
     with ThreadPoolExecutor(A_LA_VEZ) as ex:
-        res = dict(zip(nombres, ex.map(lambda n: dibujar(lector, rutas[n], medidas and medidas[n]), nombres)))
+        res = dict(zip(nombres, ex.map(lambda n: dibujar(lector, rutas[n]), nombres)))
     os.makedirs(BLOQUES, exist_ok=True)
     np.savez_compressed(os.path.join(BLOQUES, lector + ".npz"),
                         **{n: r[3] for n, r in res.items() if r[3] is not None})
@@ -234,8 +232,7 @@ def medir(args):
         ctx = arena.contexto(arena.comando(l, "", "/tmp/x", [1]))
         # los jueces ya están dibujados en `consenso`, pero hacen falta sus tiempos y errores: se repiten
         guardados = cargar_bloques(l) if l in JUECES else None
-        cuadrado = arena.COMANDO.get(l) == "ghostscript"
-        res = pasar(l, paginas, {n: c["px"] for n, c in corpus.items()} if cuadrado else None)
+        res = pasar(l, paginas)
         if guardados is not None:  # que no se queden solo con las juzgadas
             np.savez_compressed(os.path.join(BLOQUES, l + ".npz"), **guardados)
         if res is None:

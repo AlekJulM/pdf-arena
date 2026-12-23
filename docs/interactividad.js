@@ -458,21 +458,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "ghostscript": {
-   "inter": 0.4114,
+   "inter": 0.4315,
    "ms": {
-    "scroll": 12.0,
-    "salto": 19.0,
-    "zoom": 127.0,
+    "scroll": 11.0,
+    "salto": 17.0,
+    "zoom": 118.0,
     "gigante": null
    },
    "notas": {
-    "scroll": 0.4434,
-    "salto": 0.8113,
-    "zoom": 0.3908,
+    "scroll": 0.4704,
+    "salto": 0.844,
+    "zoom": 0.4118,
     "gigante": 0.0
    },
    "abrir": 4.0,
-   "zoom1000": 19.0,
+   "zoom1000": 17.0,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

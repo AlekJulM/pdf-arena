@@ -21,6 +21,7 @@
     navRendimiento: '性能',
     navDibujos: '各家画了个啥',
     navInteractividad: '交互性',
+    navCorrientes: "普通页面",
     navReales: '真实 PDF',
     navEstabilidad: '稳定性',
     navConformidad: '符合度',
@@ -81,12 +82,14 @@
     ejeConf: '符合度',
     ejeInter: '交互性',
     ejeFid: '保真度',
+    ejeCorr: "普通",
     ejeReal: '真实',
     ejeEstab: '稳定性',
-    resumenIntro: n => `竞技场从 <strong>${n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个不同维度</strong>考察每款 PDF 阅读器，而且它们互不相干：一个引擎完全可能这项封神、那项拉胯。`,
+    resumenIntro: n => `竞技场从 <strong>${n === 7 ? '七' : n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个不同维度</strong>考察每款 PDF 阅读器，而且它们互不相干：一个引擎完全可能这项封神、那项拉胯。`,
     resumenRend: tot => `<a href="#rendimiento"><strong>性能</strong></a>：面对<em>怪兽</em>时的速度和耐力——那些专门为折磨阅读器而设计的巨型合法 PDF。统计它能按时画对多少页（共 ${tot} 页）。`,
     resumenInter: '<a href="#interactividad"><strong>交互性</strong></a>：本项目存在的意义——<em>在大 PDF 里丝滑地滚动和缩放</em>。测量翻页、跳到别处、放大以及打开巨型文档时的延迟；在这一项上，20 岁高龄的老牌引擎可风光不起来。',
     resumenFid: '<strong>保真度</strong>：在有可计算答案的页面上，画得离正确答案有多近。没画出来（报错、崩溃、超时）或画错的一律算零分。奖励的是<em>画得对</em>，不是跑得快；不少成熟引擎对这些怪兽只求“差不多得了”，分数自然难看。',
+    resumenCorr: tot => `<a href="#corrientes"><strong>普通</strong></a>：<em>平平无奇</em>的页面，装着任何文档都有的东西（形状、文字、渐变、图像、透明），随机摆放。统计 ${tot} 页中有多少页整页画对。没有一样是难的：会画就行。`,
     resumenReal: tot => `<a href="#reales"><strong>真实</strong></a>：面对<em>不是我们写的</em> PDF 时表现如何。统计 pdf.js 语料库的 ${tot} 页中，有多少页画得和成熟阅读器一样。谁真会打开 PDF，谁只会打开我们的 PDF，在这里一目了然。`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>稳定性</strong></a>：面对<em>恶意</em> PDF（故意弄坏的那种）会怎样。统计 ${tot} 个用例里它能扛住多少个：不崩、不卡死、不把内存吃光。`,
     resumenConf: tot => `<a href="#conformidad"><strong>符合度</strong></a>：ISO 32000 的特性里，它真正能画出多少项，用的是最小的合法 PDF（共 ${tot} 项）。这就是<em>广度</em>，也是 20 年老引擎和一天速成引擎之间的分水岭。`,
@@ -94,7 +97,7 @@
       + (o.I ? `；最丝滑的那位交互性拿到 <strong>${o.maxInter}</strong>` : '')
       + (o.C && o.confPlenos ? `；<strong>${o.confPlenos}</strong> 款阅读器把 ${o.CTOT} 项特性全部画出` : '')
       + (o.E && o.estPlenos ? `；<strong>${o.estPlenos}</strong> 款扛住了全部 ${o.ETOT} 个恶意用例` : '')
-      + `。按${o.nEjes === 6 ? '六' : o.nEjes === 5 ? '五' : o.nEjes === 4 ? '四' : ' ' + o.nEjes + ' '}个维度的<strong>平均</strong>排序；点列名按该列排序，点数字直达完整表格。`,
+      + `。按${o.nEjes === 7 ? '七' : o.nEjes === 6 ? '六' : o.nEjes === 5 ? '五' : o.nEjes === 4 ? '四' : ' ' + o.nEjes + ' '}个维度的<strong>平均</strong>排序；点列名按该列排序，点数字直达完整表格。`,
     radarExplica: ejes => `每位选手都是一个多边形，每个维度一条轴（${ejes}），从中心到顶点代表该项满分的 0 到 100 %。多边形越大，引擎越强；形状一眼暴露短板。点图例里的名字可以把它藏起来，也可以在侧边栏筛选阅读器。`,
     radarAria: '各阅读器的维度雷达图',
     radarLeyendaTitulo: '点击在图中显示或隐藏',
@@ -108,7 +111,7 @@
     leyResumenFid: '<strong>保真度</strong>：与正确答案的接近百分比；没画出来或画错的算零分',
     leyResumenInter: '<strong>交互性</strong>：翻页、跳转、放大和打开巨型文档的流畅度评分（越高越好）',
     leyResumenReal: '<strong>真实</strong>：别人的 PDF 中，与成熟阅读器画得一样的页面所占百分比',
-    leyResumenMedia: n => `<strong>平均</strong>：${n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个维度各自归一化到 0-100 % 后取平均；仅供参考，每个维度测的东西都不一样`,
+    leyResumenMedia: n => `<strong>平均</strong>：${n === 7 ? '七' : n === 6 ? '六' : n === 5 ? '五' : n === 4 ? '四' : n + ' '}个维度各自归一化到 0-100 % 后取平均；仅供参考，每个维度测的东西都不一样`,
 
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `每项测试都在一个全新进程里启动阅读器，打开一个 PDF，按长边 ${lado} px 渲染一页。
@@ -184,6 +187,31 @@
     leyConfMal: '颜色不对（多半是留白：不支持）',
     leyConfNada: '什么都没画',
     leyConfCae: '卡死、爆内存或崩溃 · 鼠标悬停单元格看详情',
+
+    // Páginas corrientes
+    corrCelda: (n, m) => `含有该元素的 ${m} 页中画对 ${n} 页`,
+    corrIntro1: n => `一个引擎可以把怪兽收拾得服服帖帖，却不会画三角形。这里有 ${n} 个毫无恶意的小页面，每页随机摆放三个普通元素，而且每一轮都是新的：形状、颜色、文字从不重复。谁画的是三角形外面的方框而不是三角形，谁就不及格。`,
+    corrIntro2: '答案由同一个场景直接计算得出，不借助任何引擎，并且整页比较。边缘的平滑不算差异，但每一页都经过挑选，三个元素少了哪一个都看得出来。速度同样不计。',
+    leyCorr: '每一列是一种元素：在含有它的页面中，阅读器画对了多少页（✓ 表示全对）。画错的页面会同时计入它的三列，所以引擎不会的，就是数字最低的那一列。',
+    corrMuestraTitulo: '挑几页给你看看',
+    corrMuestraIntro: n => `所有阅读器都是同样的 ${n} 页，合起来包含全部十五种元素。`,
+    corrTipos: {
+      relleno: "形状",
+      trazo: "描边",
+      guiones: "虚线",
+      texto: "文字",
+      texto_cid: "西里尔与希腊字母",
+      axial: "线性渐变",
+      radial: "径向渐变",
+      imagen: "图像",
+      alfa: "半透明",
+      grupo: "透明组",
+      mascara: "蒙版",
+      recorte: "裁剪",
+      form: "表单对象",
+      mosaico: "平铺图案",
+      tabla: "表格",
+    },
 
     // PDFs reales
     realTitulo: (n, tot) => `真实 PDF 的 ${tot} 页中，有 ${n} 页与成熟阅读器画得一样`,
@@ -554,6 +582,24 @@
       bx_ex: "BX/EX 里的未知操作符（应忽略）。",
       cifrado_rc4: "128 位 RC4 加密的 PDF（/V 2 /R 3，用户密码为空）。",
       cifrado_aes: "AES-128 加密的 PDF（/V 4 /R 4，/AESV2，用户密码为空）。",
+    },
+
+    tiposCorrientes: {
+      relleno: "填充形状：多边形、曲线、孔洞和星形，两种填充规则都有。",
+      trazo: "粗描边，开放与闭合，带端点和连接样式。",
+      guiones: "虚线描边。",
+      texto: "带间距、调整和缩放的文字行。",
+      texto_cid: "西里尔与希腊字母：填充、描边或用作裁剪。",
+      axial: "线性渐变。",
+      radial: "径向渐变。",
+      imagen: "旋转的图像：彩色、灰度、调色板和软蒙版。",
+      alfa: "半透明形状与混合模式。",
+      grupo: "透明组。",
+      mascara: "亮度蒙版。",
+      recorte: "嵌套的裁剪。",
+      form: "嵌套的 Form XObject，带矩阵和裁剪。",
+      mosaico: "平铺图案。",
+      tabla: "表格：单元格、线条和数字。",
     },
 
     subpruebas: {

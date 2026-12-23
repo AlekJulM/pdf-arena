@@ -266,6 +266,20 @@ Seis lotes (20-12-2026, 33 pruebas). Categorías: base, filtro (ASCIIHex, ASCII8
 - `inglete_largo` (§8.4.3.5): una punta de 250 a 350 veces el grosor, dentro del límite `M`, y el mismo trazo con un límite menor, que se bisela. Poppler, Xpdf, pdf.js, LaminaPDF y otros ponen un tope propio, entre 130 y 170 veces; por debajo, el veredicto cambiaría con la semilla.
 - Mismos veredictos con cinco semillas y los lados 992 y 1008 en los 33 lectores; el fallo más pequeño, 37 (umbral 16). Las otras 63 salen byte a byte iguales. De paso, `filtro_ccitt` elige ahora colores que valgan también para `ccitt_g3` (que usa los mismos): alguna semilla no encontraba y paraba la generación.
 
+## Páginas corrientes (séptimo eje, 23-12-2026)
+
+Thorpedf (PR n.º 41) sacó 11 de 16 monstruos y 55 de 68 features con un dibujante hecho a la medida de cada monstruo, y con PDFs ajenos se quedaba en el 25 %: un triángulo le salía cuadrado. El usuario pidió mezclarlo y «encontrar la manera de seguir mejorando el bench para que ese tipo de lectores bajen hacia abajo por sus propias (in)capacidades».
+
+- **Por qué se colaba**: los monstruos preguntan por la fuerza bruta, y la Conformidad solo mira el color medio del centro de una página lisa. Nadie preguntaba por la forma.
+- **Contraste de la respuesta** con seis motores independientes y varias semillas. Lo que salió, y cómo quedó:
+  - `conforme.lzw_encode` estaba mal para datos largos: ensanchaba los códigos uno antes de tiempo y no vaciaba la tabla al llenarla. La prueba de Conformidad, muy corta, no lo notaba y sale byte a byte igual.
+  - PDFKit toma el último color en casi todos los índices de un Indexed usado como color: los colores ya no se escriben así (las imágenes con paleta, sí).
+  - Con un array de guiones impar y una fase mayor que su suma, MuPDF y Poppler no lo duplican antes de aplicarla: la fase es siempre menor que la suma.
+  - Poppler redondea la celda del mosaico al píxel y los motivos se corren (hasta un 4 % de los bloques): umbral aparte para los mosaicos.
+  - PDFKit no coloca bien una máscara de luminosidad cuando `gs` llega con la CTM ya girada. La norma lo decide (§11.6.5.3), así que cuenta; pero la mitad de las máscaras van en coordenadas de la página, como las escriben casi todos los programas.
+- **Ghostscript no giraba**: con `-dPDFFitPage` y un lienzo cuadrado, no aplicaba `/Rotate` 90 ni 270. Era culpa de nuestro adaptador, que ahora elige la resolución de cada página (`HWResolution`) y deja que el tamaño y el giro los ponga él. Se quitaron los recortes del centro que compensaban el lienzo cuadrado, y se midió otra vez en todos los ejes: PDFs reales, de 91,4 a 92,6 %; el oráculo y el firmamento, que salían en blanco al instante, agotan ahora el tiempo (sigue sin dar ninguno).
+- **Primera medición** (semilla 657764918): 21 de 35 lectores dan las 96. Con otras cuatro semillas, cada lector se mueve como mucho 9 páginas. Thorpedf, 0 de 96: del puesto 26 al 34. Mirados a ojo los fallos de ocho lectores: todos lo son de verdad (texto como recorte, máscaras, `/CropBox`, LZW a medias, guiones descolocados).
+
 ## Interactividad (cuarto eje, decidido el 20-12-2026)
 
 Desde el 22-12-2026 se comprueba también el dibujo (`ref_pergamino`, testigos del abismo) y se mide al lado de la ronda; ver «Semillas para todo».

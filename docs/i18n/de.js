@@ -21,6 +21,7 @@
     navRendimiento: 'Leistung',
     navDibujos: 'Was jeder zeichnet',
     navInteractividad: 'Interaktivität',
+    navCorrientes: "Alltagsseiten",
     navReales: 'Echte PDFs',
     navEstabilidad: 'Stabilität',
     navConformidad: 'Konformität',
@@ -83,12 +84,14 @@
     ejeConf: 'Konformität',
     ejeInter: 'Interaktivität',
     ejeFid: 'Treue',
+    ejeCorr: "Alltag",
     ejeReal: 'Echt',
     ejeEstab: 'Stabilität',
-    resumenIntro: n => `Die Arena misst <strong>${n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} verschiedene Dinge</strong> an jedem PDF-Reader, und das sind ganz unterschiedliche Dinge: eine Engine kann in einem glänzen und im anderen auf die Nase fallen.`,
+    resumenIntro: n => `Die Arena misst <strong>${n === 7 ? 'sieben' : n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} verschiedene Dinge</strong> an jedem PDF-Reader, und das sind ganz unterschiedliche Dinge: eine Engine kann in einem glänzen und im anderen auf die Nase fallen.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Leistung</strong></a>: Geschwindigkeit und Durchhaltevermögen gegen die <em>Monster</em>, gigantische gültige PDFs, gebaut um den Viewer zu quälen. Zählt, wie viele Seiten er richtig und rechtzeitig zeichnet (von ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interaktivität</strong></a>: der eigentliche Daseinsgrund dieses Projekts, <em>flüssiges Scrollen und Zoomen in riesigen PDFs</em>. Misst die Latenz beim Umblättern, beim Springen an eine andere Stelle, beim Hineinzoomen und beim Öffnen eines riesigen Dokuments; die 20 Jahre alten Engines glänzen hier nicht gerade.`,
     resumenFid: '<strong>Treue</strong>: auf den Seiten mit berechenbarer Antwort, wie nah die Zeichnung herankommt. Was er nicht zeichnet (Fehler, Absturz, Zeit abgelaufen) oder falsch zeichnet, zählt null. Belohnt wird, wer <em>das Bild richtig hinbekommt</em>, nicht wer sprintet; viele reife Engines nähern diese Monster nur an und schneiden schlecht ab.',
+    resumenCorr: tot => `<a href="#corrientes"><strong>Alltag</strong></a>: ganz <em>gewöhnliche</em> Seiten mit dem, was in jedem Dokument steckt (Formen, Text, Verläufe, Bilder, Transparenz), zufällig verteilt. Zählt, wie viele von ${tot} als Ganzes richtig herauskommen. Nichts davon ist schwer: Man muss nur zeichnen können.`,
     resumenReal: tot => `<a href="#reales"><strong>Echt</strong></a>: was er mit PDFs macht, die <em>nicht von uns stammen</em>. Zählt, wie viele von ${tot} Seiten des pdf.js-Korpus er so zeichnet wie die reifen Reader. Hier zeigt sich, wer PDFs öffnen kann und wer nur unsere.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Stabilität</strong></a>: was mit <em>feindseligen</em> PDFs passiert, absichtlich kaputtgemacht. Zählt, wie viele von ${tot} er übersteht, ohne abzustürzen, sich aufzuhängen oder allen Speicher zu verschlingen.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Konformität</strong></a>: wie viele ISO-32000-Features er wirklich zeichnet, mit winzigen gültigen PDFs (von ${tot}). Das ist die <em>Breite</em>, was eine 20 Jahre alte Engine von einer übers Wochenende hingeschriebenen trennt.`,
@@ -96,7 +99,7 @@
       + (o.I ? `; der flüssigste holt <strong>${o.maxInter}</strong> bei der Interaktivität` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'Reader zeichnet' : 'Reader zeichnen'} alle ${o.CTOT} Features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'übersteht' : 'überstehen'} alle ${o.ETOT} feindseligen Fälle` : '')
-      + `. Sortiert nach dem <strong>Durchschnitt</strong> der ${o.nEjes === 6 ? 'sechs' : o.nEjes === 5 ? 'fünf' : o.nEjes === 4 ? 'vier' : o.nEjes === 3 ? 'drei' : o.nEjes} Achsen; klick einen Spaltennamen, um danach zu sortieren, oder eine Zahl, um zu ihrer vollständigen Tabelle zu springen.`,
+      + `. Sortiert nach dem <strong>Durchschnitt</strong> der ${o.nEjes === 7 ? 'sieben' : o.nEjes === 6 ? 'sechs' : o.nEjes === 5 ? 'fünf' : o.nEjes === 4 ? 'vier' : o.nEjes === 3 ? 'drei' : o.nEjes} Achsen; klick einen Spaltennamen, um danach zu sortieren, oder eine Zahl, um zu ihrer vollständigen Tabelle zu springen.`,
     radarExplica: ejes => `Jeder Kandidat ist ein Polygon mit einer Achse pro Dimension (${ejes}), jede von 0 in der Mitte bis 100 % ihres Gesamtwerts an der Spitze. Je größer das Polygon, desto besser die Engine; seine Form verrät die Schwachstellen. Klick einen Namen in der Legende, um ihn auszublenden, oder filtere die Reader in der Seitenleiste.`,
     radarAria: 'Radardiagramm der Achsen pro Reader',
     radarLeyendaTitulo: 'Klicken, um im Diagramm ein- oder auszublenden',
@@ -110,7 +113,7 @@
     leyResumenFid: '<strong>Treue</strong>: Nähe zur korrekten Antwort, in Prozent; was er nicht oder falsch zeichnet, zählt null',
     leyResumenInter: '<strong>Interaktivität</strong>: Flüssigkeitsnote für Umblättern, Springen, Zoomen und Öffnen eines riesigen Dokuments (mehr ist besser)',
     leyResumenReal: '<strong>Echt</strong>: Anteil der Seiten fremder PDFs, die er so zeichnet wie die reifen Reader',
-    leyResumenMedia: n => `<strong>Durchschnitt</strong>: Mittel der ${n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} auf 0-100 % normierten Achsen; nur ein grober Anhaltspunkt, da jede Achse etwas anderes misst`,
+    leyResumenMedia: n => `<strong>Durchschnitt</strong>: Mittel der ${n === 7 ? 'sieben' : n === 6 ? 'sechs' : n === 5 ? 'fünf' : n === 4 ? 'vier' : n === 3 ? 'drei' : n} auf 0-100 % normierten Achsen; nur ein grober Anhaltspunkt, da jede Achse etwas anderes misst`,
 
     // Performance
     rendIntro1: (lado, lim, gb) => `Jeder Test startet den Reader in einem frischen Prozess, öffnet eines der PDFs und zeichnet eine Seite mit ihrer längsten Seite bei ${lado} px.
@@ -186,6 +189,31 @@
     leyConfMal: 'falsche Farbe (fast immer leer: nicht unterstützt)',
     leyConfNada: 'zeichnet nichts',
     leyConfCae: 'hängt sich auf, geht der Speicher aus oder stürzt ab · fahr mit der Maus über eine Zelle für Details',
+
+    // Páginas corrientes
+    corrCelda: (n, m) => `${n} richtig von den ${m} Seiten, die es enthalten`,
+    corrIntro1: n => `Eine Engine kann bei den Monstern glänzen und trotzdem kein Dreieck malen können. Hier sind ${n} kleine, harmlose Seiten, jede mit drei alltäglichen, zufällig verteilten Elementen, und jede Runde bringt neue: Weder Formen noch Farben noch Wörter wiederholen sich. Wer den Kasten um das Dreieck zeichnet statt des Dreiecks, fällt durch.`,
+    corrIntro2: 'Die Antwort wird aus derselben Szene berechnet, ganz ohne Engine, und verglichen wird die ganze Seite. Kantenglättung zählt nicht, aber jede Seite ist so ausgelost, dass es auffällt, wenn eines ihrer drei Elemente fehlt. Geschwindigkeit zählt auch nicht.',
+    leyCorr: 'Jede Spalte ist ein Element: auf wie vielen der Seiten, die es enthalten, der Reader richtig liegt (✓: auf allen). Eine misslungene Seite zählt in ihren drei Spalten, also ist das, was eine Engine nicht kann, das mit der niedrigsten Spalte.',
+    corrMuestraTitulo: 'Ein paar davon, zum Ansehen',
+    corrMuestraIntro: n => `Für alle dieselben ${n} Seiten. Zusammen enthalten sie alle fünfzehn Elemente.`,
+    corrTipos: {
+      relleno: "Formen",
+      trazo: "Striche",
+      guiones: "gestrichelt",
+      texto: "Text",
+      texto_cid: "kyrillisch und griechisch",
+      axial: "linearer Verlauf",
+      radial: "radialer Verlauf",
+      imagen: "Bilder",
+      alfa: "durchscheinend",
+      grupo: "Gruppen",
+      mascara: "Masken",
+      recorte: "Beschneidung",
+      form: "Forms",
+      mosaico: "Kachelmuster",
+      tabla: "Tabellen",
+    },
 
     // PDFs reales
     realTitulo: (n, tot) => `${n} von ${tot} Seiten echter PDFs, so gezeichnet wie von den reifen Readern`,
@@ -546,6 +574,24 @@
       bx_ex: "Unbekannte Operatoren in BX/EX (werden ignoriert).",
       cifrado_rc4: "Mit 128-Bit-RC4 verschlüsseltes PDF (/V 2 /R 3, leeres Benutzerpasswort).",
       cifrado_aes: "Mit AES-128 verschlüsseltes PDF (/V 4 /R 4, /AESV2, leeres Benutzerpasswort).",
+    },
+
+    tiposCorrientes: {
+      relleno: "Gefüllte Formen: Polygone, Kurven, Löcher und Sterne, mit beiden Regeln.",
+      trazo: "Dicke Striche, offen und geschlossen, mit ihren Enden und Ecken.",
+      guiones: "Gestrichelte Linien.",
+      texto: "Textzeilen mit Abständen, Anpassungen und Skalierung.",
+      texto_cid: "Kyrillische und griechische Buchstaben: gefüllt, als Umriss oder als Beschneidung.",
+      axial: "Lineare Verläufe.",
+      radial: "Radiale Verläufe.",
+      imagen: "Gedrehte Bilder: Farbe, Grau, Palette und weiche Maske.",
+      alfa: "Durchscheinende Formen und Mischmodi.",
+      grupo: "Transparenzgruppen.",
+      mascara: "Luminanzmasken.",
+      recorte: "Ineinander verschachtelte Beschneidungen.",
+      form: "Verschachtelte Form XObjects mit Matrix und Beschneidung.",
+      mosaico: "Kachelmuster.",
+      tabla: "Tabellen: Zellen, Linien und Zahlen.",
     },
 
     subpruebas: {

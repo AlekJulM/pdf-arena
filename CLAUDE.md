@@ -4,7 +4,7 @@
 
 El usuario está desarrollando un **lector de PDF** cuyo objetivo es abrir PDFs gigantescos con un desplazamiento y un zoom fluidos. Este proyecto genera la «arena»: PDFs válidos según ISO 32000 diseñados para torturar visores, y mide con ellos a los lectores que mandan sus autores por PR y a los de siempre. Su lema: *quien no pueda renderizarlos no es digno de la competición*. Se publica en `https://pdf-arena.com/`.
 
-Hay **seis ejes**, y la clasificación es su media simple: Rendimiento (16 pruebas de 13 monstruos), Interactividad, Fidelidad, PDFs reales, Estabilidad y Conformidad.
+Hay **siete ejes**, y la clasificación es su media simple: Rendimiento (16 pruebas de 13 monstruos), Interactividad, Fidelidad, Páginas corrientes, PDFs reales, Estabilidad y Conformidad.
 
 **Dónde está el resto** (no se carga en cada sesión; leerlo cuando haga falta):
 - [`HISTORIAL.md`](HISTORIAL.md): cómo se llegó a cada decisión, con las cifras, las comprobaciones y las rondas de entonces. Antes de cambiar un monstruo, un testigo, una referencia o la Pluma, leer ahí su punto: casi todo lo raro del código está explicado.
@@ -63,7 +63,7 @@ GoodhartPDF aprobaba todo copiando el modelo de `referencia.py`. Desde entonces 
 - **El lado depende de la semilla**: `generar.lado_de(semilla)` da 992 o 1008 px (1000 sin semilla). Lo que va alineado con los píxeles (babel, los testigos) se ajusta con `babel_medio` y `a_pixel`. `lado_ronda(semilla)` lee el de cada ronda en `out/lados.json`. **Al tocar una referencia, comprobarla a 992 y a 1008 px.**
 - **La Interactividad mira el dibujo**: cada página del pergamino se compara con `referencia.ref_pergamino` (`UMBRAL_DIBUJO` = 8) y el abismo pasa por su testigo. Lo que sale mal vale 0.
 - **Nada que dependa de la semilla se enseña o se compara como si fuera común a todos los lectores.** La web y la hoja ponen junto a cada dibujo la respuesta de su semilla, y en Conformidad el color pedido va en cada celda.
-- `arena.diferencia` usa `encajar_como`: si un dibujo es cuadrado y el otro no, recorta el centro (el lienzo de Ghostscript); con ±1 px, compara la parte común.
+- `arena.diferencia` usa `encajar_como`: con ±1 px, compara la parte común.
 
 ## Revisión general (23-12-2026)
 
@@ -121,7 +121,7 @@ Rasgos nuevos en los monstruos, sacados de los PDFs con los que se vio quién so
   - **`resultados.jsonl`** y los `.jsonl` de los otros arneses, versionados: cuenta la última línea de cada lector y prueba, y en los monstruos solo las de su última semilla.
   - **`veredictos.json`**: dibujos erróneos vistos a ojo, o contexto para los N/A, con la clave `lector:pdf:página`.
   - **`referencia.py`**: las respuestas correctas, con numpy y sin ningún motor. Con nombres de monstruo como argumentos, solo esas. Ejecutarlo antes de `web` y `hoja`.
-  - **Los otros arneses**: `estabilidad.py`, `conformidad.py`, `interactividad.py` y `reales.py`, todos con `medir`, `tabla` y `web`.
+  - **Los otros arneses**: `estabilidad.py`, `conformidad.py`, `interactividad.py`, `paginas_corrientes.py` y `reales.py`, todos con `medir`, `tabla` y `web`.
 - **`lectores/`**: fuera de git. El usuario pidió **no usar brew**: binarios oficiales o compilación propia, con las versiones y órdenes exactas en `HISTORIAL.md` (sección «Estructura») y en `LECTORES.md`. `bin/` son los adaptadores y `bin-asan/`, los motores compilados con ASan y UBSan, que se recompilan a mano al subir de versión.
 - **`docs/`**: la web, servida por GitHub Pages desde `main`.
   - `visor.css` y `visor.js` están escritos a mano, sin dependencias. **Los `index.html`, `sitemap.xml`, `robots.txt`, `datos.js` y los demás `.js` de datos se generan**: no editarlos. La plantilla es `medir/plantilla_web.html`, y los títulos y descripciones, `PAGINAS` en `arena.py`.
@@ -190,13 +190,22 @@ La razón de ser del proyecto: **scroll y zoom fluidos en PDFs gigantes**. Cuatr
 
 El protocolo dibuja la página entera a una escala fija por proceso, así que no hay zoom de una región. Solo cuenta lo que se dibuja bien (ver «Semillas para todo»). Necesita en `out/` el pergamino y el abismo de la misma ronda, y la referencia del pergamino. Las notas se calculan al leer, así que los presupuestos se pueden retocar sin volver a medir. Para repetir: `python3 medir/interactividad.py medir` y `python3 medir/interactividad.py web`.
 
+## Páginas corrientes (séptimo eje, 23-12-2026)
+
+Nace de Thorpedf, que dibuja bien 11 monstruos y 55 features sin saber pintar un triángulo: tiene un dibujante por monstruo. `corrientes.py` escribe 96 páginas de 488 a 512 px con tres de 15 elementos (`TIPOS`) y un envoltorio (`ENVOLTORIOS`), y calcula su respuesta con numpy.
+
+- **El reparto es fijo (`plan`)**: con cualquier semilla hay las mismas páginas de cada tipo. La semilla cambia formas, colores, sitio, palabras y escritura.
+- **Cada elemento se tiene que notar**: la página se sortea hasta que, si falta uno cualquiera, cambia al menos 2 puntos más de lo que se perdona (`umbral`: 2,5 % de los bloques, 4,5 % con mosaicos).
+- **La respuesta tiene que cuadrar con los maduros** (MuPDF, PDFium, Poppler, Xpdf, pdf.js y Ghostscript). Al tocar un elemento, repetirlo con varias semillas. Lo que se evita, y por qué, en `HISTORIAL.md`.
+- La velocidad no cuenta, así que se puede medir con el Mac ocupado.
+- Para repetir: `python3 corrientes.py --semilla N`, `python3 medir/paginas_corrientes.py medir` y `web`.
+
 ## PDFs reales (sexto eje, decidido el 22-12-2026)
 
 Los monstruos, la conformidad y la estabilidad los escribimos nosotros, así que miden también cuánto se ha estudiado cada uno nuestro examen. Este eje no lo escribimos: son los PDFs de las pruebas de pdf.js (commit fijo, `PDFJS_COMMIT`; se bajan a `out/reales/pdfjs`, fuera de git), en su mayoría de informes de fallos. Se dibuja la página 1 a 800 px; la velocidad no cuenta.
 
 - **Es el único eje con motores de juez**, porque la respuesta no se puede calcular: MuPDF, PDFium, Poppler y PDFKit. Una página se juzga si tres coinciden de dos en dos, y a cada juez y a los motores hechos con su código (`FAMILIA`) los juzgan los otros tres; por eso su total es menor. Dos dibujos coinciden si menos del 1 % de los bloques de 8×8 px difiere más de 32 niveles.
 - **Los jueces se equivocan**, y hay diferencias legítimas. `EXCLUIDOS`, en `reales.py`, lista lo que no se juzga y por qué: los grupos knockout (PDFium, Poppler y PDFKit no los hacen), las 75 variantes `bitmap*` de JBIG2, las anotaciones sin `/AP`, CalRGB, CalGray y CMYK sin perfil, el grosor de las líneas finas y unas cuantas páginas diminutas. Quedan 816 páginas de 999. `reales.py sospechas` enseña las que tres o más motores independientes dibujan igual entre sí y distinto de los jueces: ya miradas a ojo el 22-12-2026; mirarlas otra vez si cambian los jueces.
-- Ghostscript dibuja en un lienzo cuadrado: se recorta con las medidas de los jueces (sin eso, 6 %).
 - Primera medición (22-12-2026; todos los lectores, unos 10 minutos): Darkline 97,8 %, reader-core 96,9, Cota PDF 92,6, LaminaPDF 92,0, Ghostscript 91,4, ZigZagPdf 87,4, KriptaPDF 85,2, PDFinitivo 81,4, Teseo 78,6, Parrocha 75,1, goPDF 70,0, Centollo 63,0, kret 62,0, GoodhartPDF 57,8, Anacleto 55,3, BoquitaPDF 46,4, Churro 27,0 y Galgo 15,9; los jueces, de 94,1 a 97,7.
 - **El adaptador de pdf.js le quitaba decodificadores** (corregido el 23-12-2026): pdfjs-dist 6 lleva CCITT, JBIG2, JPEG 2000 y el motor ICC en `wasm/` (y los CMaps en `cmaps/`), y sin su ruta (`wasmUrl`, `iccUrl`, `cMapUrl`) deja esas imágenes en blanco con un simple aviso. Con ella pasa del 92,8 % al 96,4 % (31 páginas) y a 56/56 en Conformidad. Los monstruos no usan nada de eso (el pergamino sale idéntico). **Si un motor maduro falla algo raro, mirar antes su adaptador** y lo que avisa por la salida de errores.
 - El corpus es público y se puede estudiar, pero aquí estudiárselo es aprender a abrir PDFs. No depende de la semilla.

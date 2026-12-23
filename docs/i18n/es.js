@@ -23,6 +23,7 @@
     navRendimiento: 'Rendimiento',
     navDibujos: 'Lo que dibuja cada uno',
     navInteractividad: 'Interactividad',
+    navCorrientes: "Páginas corrientes",
     navReales: 'PDFs reales',
     navEstabilidad: 'Estabilidad',
     navConformidad: 'Conformidad',
@@ -85,12 +86,14 @@
     ejeConf: 'Conformidad',
     ejeInter: 'Interactividad',
     ejeFid: 'Fidelidad',
+    ejeCorr: "Corrientes",
     ejeReal: 'Reales',
     ejeEstab: 'Estabilidad',
-    resumenIntro: n => `La arena mide <strong>${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
+    resumenIntro: n => `La arena mide <strong>${n === 7 ? 'siete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} cosas distintas</strong> de cada lector de PDF, y no son lo mismo: un motor puede destacar en una y flojear en otra.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Rendimiento</strong></a>: velocidad y aguante con los <em>monstruos</em>, PDFs válidos gigantescos diseñados para torturar al visor. Cuenta cuántas páginas dibuja bien y a tiempo (de ${tot}).`,
     resumenInter: '<a href="#interactividad"><strong>Interactividad</strong></a>: la razón de ser del proyecto, <em>scroll y zoom fluidos en PDFs grandes</em>. Mide la latencia al pasar páginas, saltar a otra zona, ampliar y abrir un documento gigante; los motores de 20 años no destacan aquí.',
     resumenFid: '<strong>Fidelidad</strong>: en las páginas con respuesta calculable, cómo de cerca de ella dibuja. Lo que no dibuja (error, cierre, falta de tiempo) o dibuja mal vale cero. Premia al que <em>acierta el dibujo</em>, no al que corre; muchos motores maduros aproximan estos monstruos y sacan nota baja.',
+    resumenCorr: tot => `<a href="#corrientes"><strong>Corrientes</strong></a>: páginas <em>normalitas</em>, con lo que lleva cualquier documento (formas, texto, degradados, imágenes, transparencia), colocado al azar. Cuenta cuántas de ${tot} salen como deben, enteras. Nada de esto es difícil: solo hay que saber dibujar.`,
     resumenReal: tot => `<a href="#reales"><strong>Reales</strong></a>: qué hace con PDFs que <em>no hemos escrito nosotros</em>. Cuenta cuántas de ${tot} páginas del corpus de pdf.js dibuja como los lectores maduros. Aquí se ve quién sabe abrir PDFs y quién solo sabe abrir los nuestros.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Estabilidad</strong></a>: qué pasa con PDFs <em>hostiles</em>, malformados a propósito. Cuenta en cuántos de ${tot} aguanta sin caerse, colgarse ni comerse la memoria.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformidad</strong></a>: cuántas features del ISO 32000 dibuja de verdad, con PDFs mínimos y válidos (de ${tot}). Es la <em>amplitud</em>, lo que separa a un motor de 20 años de uno escrito en un día.`,
@@ -98,7 +101,7 @@
       + (o.I ? `; el más fluido saca un <strong>${o.maxInter}</strong> de interactividad` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lector dibuja' : 'lectores dibujan'} las ${o.CTOT} features` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> aguantan los ${o.ETOT} casos hostiles` : '')
-      + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
+      + `. Ordenado por la <strong>Media</strong> de los ${o.nEjes === 7 ? 'siete' : o.nEjes === 6 ? 'seis' : o.nEjes === 5 ? 'cinco' : o.nEjes === 4 ? 'cuatro' : o.nEjes} ejes; pulsa el nombre de una columna para ordenar por ella, o una cifra para ir a su tabla completa.`,
     radarExplica: ejes => `Cada contrincante es un polígono con un eje por dimensión (${ejes}), cada uno de centro a vértice del 0 al 100 % de su total. Cuanto más grande el polígono, mejor el motor; su forma enseña los puntos flacos. Pulsa un nombre de la leyenda para ocultarlo, o filtra lectores en la barra lateral.`,
     radarAria: 'Radar de los ejes por lector',
     radarLeyendaTitulo: 'Pulsa para mostrar u ocultar en el gráfico',
@@ -112,7 +115,7 @@
     leyResumenFid: '<strong>Fidelidad</strong>: porcentaje de cercanía a la respuesta correcta; lo que no dibuja o dibuja mal vale cero',
     leyResumenInter: '<strong>Interactividad</strong>: nota de fluidez al pasar páginas, saltar, ampliar y abrir un documento gigante (más es mejor)',
     leyResumenReal: '<strong>Reales</strong>: porcentaje de páginas de PDFs ajenos que dibuja como los lectores maduros',
-    leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
+    leyResumenMedia: n => `<strong>Media</strong>: promedio de los ${n === 7 ? 'siete' : n === 6 ? 'seis' : n === 5 ? 'cinco' : n === 4 ? 'cuatro' : n} ejes normalizados a 0-100 %; orientativa, cada eje mide algo distinto`,
 
     // Rendimiento
     rendIntro1: (lado, lim, gb) => `Cada prueba arranca el lector en un proceso nuevo, abre uno de los PDFs y dibuja una página con el lado mayor a ${lado} px.
@@ -188,6 +191,31 @@
     leyConfMal: 'color erróneo (casi siempre la deja en blanco: no la soporta)',
     leyConfNada: 'no dibuja nada',
     leyConfCae: 'se cuelga, se queda sin memoria o se cae · pasa el ratón por una celda para el detalle',
+
+    // Páginas corrientes
+    corrCelda: (n, m) => `bien ${n} de las ${m} páginas que lo llevan`,
+    corrIntro1: n => `Un motor puede bordar los monstruos y no saber pintar un triángulo. Aquí hay ${n} páginas pequeñas y sin malicia, cada una con tres elementos corrientes colocados al azar, y cada ronda estrena otras: ni las formas, ni los colores, ni las palabras se repiten. Quien dibuja la caja que envuelve el triángulo, en vez del triángulo, suspende.`,
+    corrIntro2: 'La respuesta se calcula a partir de la misma escena, sin ningún motor, y se compara la página entera. El suavizado de los bordes no cuenta, pero cada página está sorteada para que se note si falta cualquiera de sus tres elementos. La velocidad tampoco cuenta.',
+    leyCorr: 'Cada columna es un elemento: en cuántas de las páginas que lo llevan acierta el lector (✓, en todas). Una página que falla cuenta en sus tres columnas, así que lo que un motor no sabe hacer es lo que tiene la columna más baja.',
+    corrMuestraTitulo: 'Unas cuantas, para que lo veas',
+    corrMuestraIntro: n => `Las mismas ${n} páginas en todos. Entre ellas están los quince elementos.`,
+    corrTipos: {
+      relleno: "formas",
+      trazo: "trazos",
+      guiones: "guiones",
+      texto: "texto",
+      texto_cid: "letras cirílicas y griegas",
+      axial: "degradado lineal",
+      radial: "degradado radial",
+      imagen: "imágenes",
+      alfa: "translúcidos",
+      grupo: "grupos",
+      mascara: "máscaras",
+      recorte: "recortes",
+      form: "forms",
+      mosaico: "mosaicos",
+      tabla: "tablas",
+    },
 
     // PDFs reales
     realTitulo: (n, tot) => `${n} de ${tot} páginas de PDFs reales, como las dibujan los lectores maduros`,

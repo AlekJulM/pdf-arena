@@ -183,7 +183,7 @@ def comando(lector, fichero, prefijo, paginas):
     if tipo == 'ghostscript':
         gs = gs_bin()
         return [gs, '-q', '-dNOSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=ppmraw',
-                '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', f'-g{LADO}x{LADO}', '-dPDFFitPage', '-dUseCropBox',
+                '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dUseCropBox', '-dNoUserUnit', f'-dLado={LADO}',
                 f'-sFichero={fichero}', f'-sPrefijo={prefijo}', f'-sPaginas={" ".join(pags)}',
                 os.path.join(ADAPT, 'ghostscript.ps')] if gs else None
     if tipo == 'xpdf':
@@ -1552,11 +1552,7 @@ def diferencia(img, pdf, n, semilla):
 def encajar_como(a, b):
     """El dibujo `a` y la referencia `b` con las mismas medidas, si se puede. En las páginas que no son cuadradas, el
     lado menor sale redondeado de una forma u otra según el lector (MuPDF, hacia arriba; comun.h, al más cercano): con
-    un píxel de diferencia, se compara la parte común. Y el adaptador de Ghostscript encaja toda página en un lienzo
-    cuadrado, centrada: si `a` es cuadrado y `b` no, se recorta el centro de `a`."""
-    if a.shape[0] == a.shape[1] and b.shape[0] != b.shape[1] and max(b.shape[:2]) == a.shape[0]:
-        y0, x0 = (a.shape[0] - b.shape[0]) // 2, (a.shape[1] - b.shape[1]) // 2
-        a = a[y0:y0 + b.shape[0], x0:x0 + b.shape[1]]
+    un píxel de diferencia, se compara la parte común."""
     if a.shape != b.shape and all(abs(x - y) <= 1 for x, y in zip(a.shape, b.shape)):
         h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
         a, b = a[:h, :w], b[:h, :w]
@@ -1765,8 +1761,8 @@ def hoja(_args):
 def ronda(args):
     """Una ronda completa y a ciegas: PDFs con semilla nueva, todos los lectores, respuestas correctas, web y README.
     Con la misma semilla, los corpus de conformidad y de estabilidad (otros colores, otros tamaños: nadie puede
-    reconocerlos por su huella) y sus arneses, la interactividad (el pergamino y el abismo de la ronda) y los PDFs
-    reales."""
+    reconocerlos por su huella) y sus arneses, la interactividad (el pergamino y el abismo de la ronda), las páginas
+    corrientes y los PDFs reales."""
     subprocess.run([sys.executable, os.path.join(RAIZ, 'generar.py'), 'todos'], check=True)
     semilla = semilla_de('babel')
     lectores = [l for l in LECTORES if l not in SIN_MEDIR]
@@ -1779,6 +1775,9 @@ def ronda(args):
     subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'medir', '--lectores', *lectores],
                    check=True)
     subprocess.run([sys.executable, os.path.join(MEDIR, 'interactividad.py'), 'web'], check=True)
+    subprocess.run([sys.executable, os.path.join(RAIZ, 'corrientes.py'), '--semilla', str(semilla)], check=True)
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'paginas_corrientes.py'), 'medir', '--lectores', *lectores], check=True)
+    subprocess.run([sys.executable, os.path.join(MEDIR, 'paginas_corrientes.py'), 'web'], check=True)
     # los PDFs reales no dependen de la semilla, pero sí de la versión de cada lector
     subprocess.run([sys.executable, os.path.join(MEDIR, 'reales.py'), 'medir', '--lectores', *lectores], check=True)
     subprocess.run([sys.executable, os.path.join(MEDIR, 'reales.py'), 'web'], check=True)

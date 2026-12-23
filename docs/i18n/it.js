@@ -21,6 +21,7 @@
     navRendimiento: 'Prestazioni',
     navDibujos: 'Cosa disegna ciascuno',
     navInteractividad: 'Interattività',
+    navCorrientes: "Pagine comuni",
     navReales: 'PDF reali',
     navEstabilidad: 'Stabilità',
     navConformidad: 'Conformità',
@@ -83,12 +84,14 @@
     ejeConf: 'Conformità',
     ejeInter: 'Interattività',
     ejeFid: 'Fedeltà',
+    ejeCorr: "Comuni",
     ejeReal: 'Reali',
     ejeEstab: 'Stabilità',
-    resumenIntro: n => `L'arena misura <strong>${n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} cose diverse</strong> di ogni lettore di PDF, e non sono affatto la stessa cosa: un motore può brillare in una e sfracellarsi in un'altra.`,
+    resumenIntro: n => `L'arena misura <strong>${n === 7 ? 'sette' : n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} cose diverse</strong> di ogni lettore di PDF, e non sono affatto la stessa cosa: un motore può brillare in una e sfracellarsi in un'altra.`,
     resumenRend: tot => `<a href="#rendimiento"><strong>Prestazioni</strong></a>: velocità e resistenza contro i <em>mostri</em>, PDF validi giganteschi progettati per torturare il visualizzatore. Conta quante pagine disegna bene e in tempo (su ${tot}).`,
     resumenInter: `<a href="#interactividad"><strong>Interattività</strong></a>: il motivo stesso per cui esiste questo progetto, <em>scroll e zoom fluidi in PDF enormi</em>. Misura la latenza nel passare pagine, saltare altrove, ingrandire e aprire un documento gigante; i motori di 20 anni fa non brillano proprio qui.`,
     resumenFid: '<strong>Fedeltà</strong>: sulle pagine con risposta calcolabile, quanto il disegno le si avvicina. Ciò che non disegna (errore, crash, tempo scaduto) o disegna male vale zero. Premia chi <em>azzecca il disegno</em>, non chi sprinta; parecchi motori maturi approssimano questi mostri e prendono un voto basso.',
+    resumenCorr: tot => `<a href="#corrientes"><strong>Comuni</strong></a>: pagine <em>normalissime</em>, con quello che c'è in qualsiasi documento (forme, testo, sfumature, immagini, trasparenza), messo a caso. Conta quante su ${tot} escono come devono, per intero. Niente di tutto questo è difficile: basta saper disegnare.`,
     resumenReal: tot => `<a href="#reales"><strong>Reali</strong></a>: che cosa fa con i PDF che <em>non abbiamo scritto noi</em>. Conta quante pagine del corpus di pdf.js, su ${tot}, disegna come i lettori maturi. Qui si vede chi sa aprire i PDF e chi sa aprire solo i nostri.`,
     resumenEstab: tot => `<a href="#estabilidad"><strong>Stabilità</strong></a>: cosa succede con PDF <em>ostili</em>, malformati apposta. Conta a quanti di ${tot} sopravvive senza schiantarsi, impiccarsi né divorarsi tutta la memoria.`,
     resumenConf: tot => `<a href="#conformidad"><strong>Conformità</strong></a>: quante feature dell'ISO 32000 disegna davvero, con PDF minimi e validi (su ${tot}). È l'<em>ampiezza</em>, ciò che separa un motore di 20 anni da uno scritto in un weekend.`,
@@ -96,7 +99,7 @@
       + (o.I ? `; il più fluido prende un <strong>${o.maxInter}</strong> in interattività` : '')
       + (o.C && o.confPlenos ? `; <strong>${o.confPlenos}</strong> ${o.confPlenos === 1 ? 'lettore disegna' : 'lettori disegnano'} tutte le ${o.CTOT} feature` : '')
       + (o.E && o.estPlenos ? `; <strong>${o.estPlenos}</strong> ${o.estPlenos === 1 ? 'sopravvive' : 'sopravvivono'} a tutti i ${o.ETOT} casi ostili` : '')
-      + `. Ordinato per la <strong>Media</strong> dei ${o.nEjes === 6 ? 'sei' : o.nEjes === 5 ? 'cinque' : o.nEjes === 4 ? 'quattro' : o.nEjes === 3 ? 'tre' : o.nEjes} assi; clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
+      + `. Ordinato per la <strong>Media</strong> dei ${o.nEjes === 7 ? 'sette' : o.nEjes === 6 ? 'sei' : o.nEjes === 5 ? 'cinque' : o.nEjes === 4 ? 'quattro' : o.nEjes === 3 ? 'tre' : o.nEjes} assi; clicca il nome di una colonna per ordinare per essa, o una cifra per saltare alla sua tabella completa.`,
     radarExplica: ejes => `Ogni contendente è un poligono con un asse per dimensione (${ejes}), ciascuno che va da 0 al centro al 100 % del suo totale alla punta. Più grande è il poligono, migliore è il motore; la sua forma rivela i punti deboli. Clicca un nome nella legenda per nasconderlo, o filtra i lettori nella barra laterale.`,
     radarAria: 'Grafico radar degli assi per lettore',
     radarLeyendaTitulo: 'Clicca per mostrare o nascondere nel grafico',
@@ -110,7 +113,7 @@
     leyResumenFid: '<strong>Fedeltà</strong>: vicinanza alla risposta corretta, in percentuale; ciò che non disegna o disegna male vale zero',
     leyResumenInter: '<strong>Interattività</strong>: voto di fluidità nel passare pagine, saltare, ingrandire e aprire un documento gigante (più è meglio)',
     leyResumenReal: '<strong>Reali</strong>: percentuale di pagine di PDF altrui che disegna come i lettori maturi',
-    leyResumenMedia: n => `<strong>Media</strong>: media dei ${n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} assi normalizzati a 0-100 %; indicativa, visto che ogni asse misura qualcosa di diverso`,
+    leyResumenMedia: n => `<strong>Media</strong>: media dei ${n === 7 ? 'sette' : n === 6 ? 'sei' : n === 5 ? 'cinque' : n === 4 ? 'quattro' : n === 3 ? 'tre' : n} assi normalizzati a 0-100 %; indicativa, visto che ogni asse misura qualcosa di diverso`,
 
     // Prestazioni
     rendIntro1: (lado, lim, gb) => `Ogni prova avvia il lettore in un processo nuovo, apre uno dei PDF e disegna una pagina con il lato più lungo a ${lado} px.
@@ -186,6 +189,31 @@
     leyConfMal: 'colore sbagliato (quasi sempre in bianco: non supportata)',
     leyConfNada: 'non disegna nulla',
     leyConfCae: 'si blocca, finisce la memoria o si schianta · passa il mouse su una cella per i dettagli',
+
+    // Páginas corrientes
+    corrCelda: (n, m) => `${n} giuste sulle ${m} pagine che lo contengono`,
+    corrIntro1: n => `Un motore può brillare con i mostri e non saper dipingere un triangolo. Qui ci sono ${n} paginette senza malizia, ognuna con tre elementi comuni messi a caso, e ogni turno ne porta di nuove: né le forme, né i colori, né le parole si ripetono. Chi disegna il riquadro attorno al triangolo, invece del triangolo, è bocciato.`,
+    corrIntro2: "La risposta si calcola dalla stessa scena, senza alcun motore, e si confronta la pagina intera. L'ammorbidimento dei bordi non conta, ma ogni pagina è estratta in modo che si noti se manca uno qualsiasi dei suoi tre elementi. Nemmeno la velocità conta.",
+    leyCorr: 'Ogni colonna è un elemento: in quante delle pagine che lo contengono il lettore ci azzecca (✓, in tutte). Una pagina sbagliata conta nelle sue tre colonne, quindi quello che un motore non sa fare è ciò che ha la colonna più bassa.',
+    corrMuestraTitulo: 'Qualcuna, per farti un\'idea',
+    corrMuestraIntro: n => `Le stesse ${n} pagine per tutti. Insieme contengono tutti e quindici gli elementi.`,
+    corrTipos: {
+      relleno: "forme",
+      trazo: "tratti",
+      guiones: "tratteggi",
+      texto: "testo",
+      texto_cid: "lettere cirilliche e greche",
+      axial: "sfumatura lineare",
+      radial: "sfumatura radiale",
+      imagen: "immagini",
+      alfa: "traslucidi",
+      grupo: "gruppi",
+      mascara: "maschere",
+      recorte: "ritagli",
+      form: "form",
+      mosaico: "mosaici",
+      tabla: "tabelle",
+    },
 
     // PDFs reales
     realTitulo: (n, tot) => `${n} pagine di PDF reali su ${tot}, come le disegnano i lettori maturi`,
@@ -546,6 +574,24 @@
       bx_ex: "Operatori sconosciuti dentro BX/EX (si ignorano).",
       cifrado_rc4: "PDF cifrato con RC4 a 128 bit (/V 2 /R 3, password utente vuota).",
       cifrado_aes: "PDF cifrato con AES-128 (/V 4 /R 4, /AESV2, password utente vuota).",
+    },
+
+    tiposCorrientes: {
+      relleno: "Forme riempite: poligoni, curve, buchi e stelle, con entrambe le regole.",
+      trazo: "Tratti spessi, aperti e chiusi, con le loro estremità e giunzioni.",
+      guiones: "Tratti tratteggiati.",
+      texto: "Righe di testo con spaziatura, aggiustamenti e scala.",
+      texto_cid: "Lettere cirilliche e greche: riempite, a contorno o come ritaglio.",
+      axial: "Sfumature lineari.",
+      radial: "Sfumature radiali.",
+      imagen: "Immagini ruotate: colore, grigio, tavolozza e maschera morbida.",
+      alfa: "Forme traslucide e metodi di fusione.",
+      grupo: "Gruppi di trasparenza.",
+      mascara: "Maschere di luminosità.",
+      recorte: "Ritagli, uno dentro l'altro.",
+      form: "Form XObject annidati, con matrice e ritaglio.",
+      mosaico: "Motivi a mosaico.",
+      tabla: "Tabelle: celle, linee e numeri.",
     },
 
     subpruebas: {

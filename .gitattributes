@@ -7,6 +7,7 @@ medir/estabilidad.jsonl     merge=union
 medir/conformidad.jsonl     merge=union
 medir/interactividad.jsonl  merge=union
 medir/reales.jsonl          merge=union
+medir/paginas_corrientes.jsonl merge=union
 
 # Ficheros generados: no se fusionan, se regeneran. En un conflicto se conserva el nuestro (merge=ours)
 # y luego se rehace con `arena.py web` / `tabla` (y los arneses `*.py web`).
@@ -16,6 +17,7 @@ docs/estabilidad.js    merge=ours
 docs/conformidad.js    merge=ours
 docs/interactividad.js merge=ours
 docs/reales.js         merge=ours
+docs/corrientes.js     merge=ours
 medir/reales_corpus.json merge=ours
 docs/sitemap.xml       merge=ours
 docs/index.html        merge=ours
@@ -23,3 +25,4 @@ docs/*/index.html      merge=ours
 
 # Imágenes y miniaturas generadas (binarias): sin diff textual, se conservan las nuestras y se regeneran.
 docs/img/*.webp  -diff merge=ours
+docs/img/corrientes/*.webp  -diff merge=ours

@@ -170,6 +170,18 @@ python3 medir/interactividad.py medir         # con pergamino y abismo ya genera
 python3 medir/interactividad.py tabla         # resumen en texto
 ```
 
+## Páginas corrientes
+
+Un motor puede bordar los monstruos y no saber pintar un triángulo: basta con hacerle un dibujante a medida a cada uno. Así que hay un examen con todo lo contrario, páginas pequeñas y sin malicia. `corrientes.py` escribe 96, cada una con tres elementos de los quince que lleva cualquier documento (formas, trazos, guiones, texto, degradados, imágenes, transparencia, máscaras, recortes, forms, mosaicos, tablas), colocados al azar y distintos en cada ronda. Y como las escribe a partir de una escena, sabe también cómo tienen que salir: calcula la respuesta con numpy, sin ningún motor.
+
+Se compara la página entera, en bloques de 8×8 píxeles, y está bien si no se ven distintos más del 2,5 % (4,5 % con mosaicos). El suavizado de los bordes cabe de sobra; que falte un elemento, no, porque cada página se sortea hasta que se nota. La velocidad no cuenta.
+
+```sh
+python3 corrientes.py                         # el corpus y sus respuestas, en ./out/corrientes (--semilla N)
+python3 medir/paginas_corrientes.py medir     # se lo pasa a todos los lectores
+python3 medir/paginas_corrientes.py tabla     # resumen en texto, por elementos
+```
+
 ## PDFs reales
 
 Los monstruos, la conformidad y los PDFs hostiles los escribimos nosotros, y un motor puede acabar sabiéndose nuestro examen de memoria. Así que hay otro examen que no hemos escrito: los PDFs de las pruebas de [pdf.js](https://github.com/mozilla/pdf.js), en su mayoría de informes de fallos de gente que solo quería abrir un documento. `medir/reales.py` se los baja (a `out/reales/`, fuera de git, de un commit fijo), dibuja la primera página de cada uno y mira si sale lo que tiene que salir.
@@ -190,7 +202,7 @@ python3 medir/reales.py sospechas             # páginas en las que quizá se eq
 <!-- arena:inicio -->
 **Los resultados, prueba a prueba y con filtro de lectores, están en [la web de la arena](https://pdf-arena.com/).**
 
-Última ronda: 35 lectores en un Apple M1 Pro, 32 GB, con la semilla `524751867` (medidos aparte: KriptaPDF The Fellowship of the Ring, 137946729, Churro (con chocolate) 2 (PHP 8.6.0), 201834951, centollo-pdf 1.3.0, 720502595, tinta 0.4.0, 201834951, reader-core 0.3.0, 201834951, parrocha 0.1.12, 164844808, ZigZagPdf 0.1.2, 201834951, Legio 0.1.0, 201834951, Solstice 0.1.0, 574378551, Thorpedf 1.0.0, 137946729, Colibrí 1.2.1, 164844808). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 992/1008 px (según la semilla); se corta a los 90 s o si pasa de 24 GB de memoria.
+Última ronda: 35 lectores en un Apple M1 Pro, 32 GB, con la semilla `524751867` (medidos aparte: Ghostscript 10.08.1, 137946729, KriptaPDF The Fellowship of the Ring, 137946729, Churro (con chocolate) 2 (PHP 8.6.0), 201834951, centollo-pdf 1.3.0, 720502595, tinta 0.4.0, 201834951, reader-core 0.3.0, 201834951, parrocha 0.1.12, 164844808, ZigZagPdf 0.1.2, 201834951, Legio 0.1.0, 201834951, Solstice 0.1.0, 574378551, Thorpedf 1.0.0, 137946729, Colibrí 1.2.1, 164844808). Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a 992/1008 px (según la semilla); se corta a los 90 s o si pasa de 24 GB de memoria.
 
 Terminar sin error no es dibujar bien. Lo que devolvió cada lector, prueba a prueba y junto a la respuesta correcta calculada sin ningún lector (`medir/referencia.py`), está en [Lo que dibuja cada uno](https://pdf-arena.com/#dibujos).
 

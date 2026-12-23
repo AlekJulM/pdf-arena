@@ -3,7 +3,7 @@
 % El orquestador lo lanza así (con suavizado, como lo configuran los visores):
 %
 %   gs -q -dNOSAFER -dBATCH -dNOPAUSE -sDEVICE=ppmraw -dTextAlphaBits=4 -dGraphicsAlphaBits=4
-%      -gLADOxLADO -dPDFFitPage -sFichero=F.pdf -sPrefijo=P -sPaginas="1 999999" ghostscript.ps
+%      -dUseCropBox -dNoUserUnit -dLado=LADO -sFichero=F.pdf -sPrefijo=P -sPaginas="1 999999" ghostscript.ps
 %
 % -dPDFFitPage encaja la página en un lienzo de LADO x LADO. Usa los operadores del intérprete PDF
 % (runpdfbegin, pdfgetpage, pdfshowpage) para abrir el documento una sola vez. Las variables propias
@@ -30,6 +30,14 @@
 /arena_n pdfpagecount def
 (\{"paso":"abrir","s":) print ahora arena_t sub num print (,"paginas":) print arena_n num print (\}) linea
 
+% página -> ancho y alto de lo que se ve, ya girado: /CropBox si la hay, o /MediaBox
+/arena_caja {
+  dup /Rotate known { dup /Rotate get cvi 180 mod 0 ne } { false } ifelse exch
+  dup /CropBox known { /CropBox get } { /MediaBox get } ifelse
+  aload pop 3 -1 roll sub abs 3 1 roll exch sub abs    % giro alto ancho
+  3 -1 roll not { exch } if
+} bind def
+
 /arena_fallos 0 def
 /arena_resto Paginas def
 {
@@ -41,12 +49,18 @@
   } {
     << /OutputFile Prefijo (_p) concatstrings arena_p num concatstrings (.ppm) concatstrings >> setpagedevice
     /arena_t ahora def
-    { arena_p pdfgetpage pdfshowpage } stopped {
+    { arena_p pdfgetpage
+      % La resolución que da LADO píxeles al lado mayor; el tamaño y el giro los pone el propio Ghostscript.
+      % (Con -dPDFFitPage y un lienzo cuadrado no aplicaba /Rotate 90 ni 270.)
+      dup arena_caja 2 copy lt { exch } if pop Lado exch div /arena_e exch def
+      dup arena_caja arena_e mul round cvi /arena_alto exch def arena_e mul round cvi /arena_ancho exch def
+      << /HWResolution [arena_e 72 mul dup] >> setpagedevice
+      pdfshowpage } stopped {
       (\{"paso":"pagina","n":) print arena_p num print (,"error":") print texto-error print ("\}) linea
       /arena_fallos arena_fallos 1 add def
     } {
       (\{"paso":"pagina","n":) print arena_p num print (,"s":) print ahora arena_t sub num print
-      (,"px":[) print currentpagedevice /HWSize get aload pop exch num print (,) print num print (]\}) linea
+      (,"px":[) print arena_ancho num print (,) print arena_alto num print (]\}) linea
     } ifelse
   } ifelse
 } loop

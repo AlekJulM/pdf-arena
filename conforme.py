@@ -231,9 +231,12 @@ def lzw_encode(data):
             emit(tabla[w], width)
             tabla[wc] = siguiente
             siguiente += 1
-            if siguiente == (1 << width) - 1 and width < 12:  # early change
+            if siguiente == 1 << width and width < 12:  # early change
                 width += 1
             w = bytes([by])
+            if siguiente == 4094:               # la tabla está llena: se empieza otra
+                emit(CLEAR, width)
+                tabla, siguiente, width = {bytes([i]): i for i in range(256)}, 258, 9
     if w:
         emit(tabla[w], width)
     emit(EOD, width)
