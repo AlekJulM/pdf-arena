@@ -263,6 +263,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "cavearr",
    "emoji": null
+  },
+  {
+   "id": "colibri",
+   "nombre": "Colibrí 1.2.1",
+   "nota": "motor propio en Rust, sin dependencias",
+   "autor": "albumon",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -1054,6 +1061,29 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 1.14,
    "zoom1000": 5.18,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {}
+  },
+  "colibri": {
+   "inter": 0.7256,
+   "ms": {
+    "scroll": 2.24,
+    "salto": 3.71,
+    "zoom": 18.66,
+    "gigante": 16284.27
+   },
+   "notas": {
+    "scroll": 0.9648,
+    "salto": 1.0,
+    "zoom": 0.9377,
+    "gigante": 0.0
+   },
+   "abrir": 1.45,
+   "zoom1000": 3.54,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
