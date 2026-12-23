@@ -224,8 +224,13 @@ function mini(src, r, lector, sesion, extra = '') {
 }
 
 // El dibujo correcto cambia con la semilla: quien se midió con otra lleva al lado su propia respuesta.
-function conSuRef(html, r, sesion) {
-  if (!r || !r.referencia) return html;
+function conSuRef(html, r, sesion, lector) {
+  if (!r) return html;
+  const suya = (A.lectores.find(l => l.id === lector) || {}).semilla;
+  if (!r.referencia) {
+    return suya == null || suya === A.semilla || !r.imagen ? html
+      : `<span class="con-semilla">${html}<small>${esc(t('otraSemilla', suya))}</small></span>`;
+  }
   const titulo = `${t('refSuya')} · ${nombrePrueba(sesion.pdf)}`;
   return `<span class="par">${html}<span><button class="mini ver-ref suya" data-src="${esc(ruta(r.referencia))}" data-titulo="${esc(titulo)}" aria-label="${esc(titulo)}"><img src="${esc(ruta(r.referencia))}" alt="" loading="lazy"></button><small>${esc(t('refSuya'))}</small></span></span>`;
 }
@@ -506,7 +511,7 @@ function seccionRendimiento() {
     <h1>${t('navRendimiento')}</h1>
     ${metaRonda()}
     <div class="entrada">
-      <p>${t('rendIntro1', A.lado, lim, A.memoria_gb)}</p>
+      <p>${t('rendIntro1', A.lados, lim, A.memoria_gb)}</p>
       <p>${t('rendIntro2')}</p>
     </div>
     <div class="selector" role="group" aria-label="${esc(t('queMostrar'))}">
@@ -576,7 +581,7 @@ function seccionPrueba(p) {
       const best = (cond) => (cond ? ' mejor' : '');
       return `<tr>
         <td class="izq lector">${conAutor(f.l)}${nota(f.l)}</td>
-        <td class="centro">${r ? conSuRef(mini(r.imagen, r, f.l.id, ses), r, ses) : `<span class="sin-imagen">${t('sinMedir')}</span>`}</td>
+        <td class="centro">${r ? conSuRef(mini(r.imagen, r, f.l.id, ses), r, ses, f.l.id) : `<span class="sin-imagen">${t('sinMedir')}</span>`}</td>
         ${celdaPag}
         ${celdaAbr}
         <td class="${f.cpu.css}${best(r && f.pag.ok && !r.cortado && r.cpu === mCpu)}">${f.cpu.html}</td>
@@ -589,7 +594,7 @@ function seccionPrueba(p) {
       ? `<figure class="referencia"><button class="ver-ref" data-src="${esc(ruta(s.referencia))}" data-titulo="${esc(t('refTitulo', nomP, tSes))}"><img src="${esc(ruta(s.referencia))}" alt="${esc(t('refAlt', nomP, tSes))}"></button>
           <figcaption>${t('refPie', `<a href="${esc(A.repo)}/blob/main/medir/referencia.py">medir/referencia.py</a>`)}${filas.some(f => f.r && f.r.referencia) ? ` ${t('refOtras', A.semilla)}` : ''}</figcaption></figure>`
       : `<figure class="referencia"><div class="vacia">${t('sinRef')}</div>
-          <figcaption>${t('sinRefPie')}</figcaption></figure>`;
+          <figcaption>${t('sinRefPie')}${ls.some(l => l.semilla != null && l.semilla !== A.semilla) ? ` ${t('sinRefOtras', A.semilla)}` : ''}</figcaption></figure>`;
     return `
       ${p.sesiones.length > 1 ? `<h2 id="${p.id}-${s.id}">${esc(tSes)}</h2>` : `<h2>${t('resultados')}</h2>`}
       <p class="meta">${esc(textoSesion(s))}</p>
@@ -630,7 +635,7 @@ function seccionDibujos() {
     const r = res(l.id, s.pdf, s.id);
     if (l.emoji) return celdaEmoji(l, !r ? t('sinMedir') : r.clase === 'limite' ? fmtLim(r.limite) : r.clase === 'na' ? `N/A: ${motivoTr(r.motivo) || ''}` : t('termino'));
     if (!r) return `<td><span class="sin-imagen">${t('sinMedir')}</span></td>`;
-    if (r.imagen) return `<td>${conSuRef(mini(r.imagen, r, l.id, s), r, s)}</td>`;
+    if (r.imagen) return `<td>${conSuRef(mini(r.imagen, r, l.id, s), r, s, l.id)}</td>`;
     const p = paso(r, 'pagina');
     const txt = r.clase === 'limite' ? fmtLim(r.limite) : `N/A: ${motivoTr(r.motivo) || ''}`;
     return `<td><span class="sin-imagen${p.css === 'na' ? ' na' : ''}" title="${esc(txt)}">${esc(txt.length > 70 ? txt.slice(0, 68) + '…' : txt)}</span></td>`;
@@ -653,7 +658,7 @@ function seccionMetodo() {
   return `
     <h1>${t('navMetodo')}</h1>
     <div class="entrada">
-      <p>${t('metodo1', esc(A.maquina), A.lado, fmtLim(A.limite).slice(2), A.memoria_gb)}</p>
+      <p>${t('metodo1', esc(A.maquina), A.lados, fmtLim(A.limite).slice(2), A.memoria_gb)}</p>
       <p>${t('metodo2', A.semilla, aparte)}</p>
       <p>${t('metodo3', veredictos)}</p>
       ${metodo != null ? mdBloques(metodo.replaceAll('{semilla}', A.semilla)) : A.metodo}
@@ -776,9 +781,11 @@ function seccionEstabilidad() {
 
 function celdaConf(c) {
   if (!c) return '<td></td>';
-  if (c.clase === 'bien') return `<td class="est-ok" title="${esc(t('confBien', c.dif))}">✓</td>`;
+  // El color pedido cambia con la semilla: el de la medición de este lector.
+  const obj = c.objetivo ? ` · ${t('objetivo')} rgb(${c.objetivo.join(', ')})` : '';
+  if (c.clase === 'bien') return `<td class="est-ok" title="${esc(t('confBien', c.dif) + obj)}">✓</td>`;
   if (c.casillas && c.clase === 'mal') return `<td class="est-aviso" title="${esc(t('confMalCasillas', c.casillas[1] - c.casillas[0], c.casillas[1]))}">✕</td>`;
-  if (c.clase === 'mal') return `<td class="est-aviso" title="${esc(t('confMal', (c.medio || []).join(', '), c.dif))}">✕</td>`;
+  if (c.clase === 'mal') return `<td class="est-aviso" title="${esc(t('confMal', (c.medio || []).join(', '), c.dif) + obj)}">✕</td>`;
   if (c.clase === 'sin_salida') return `<td class="est-aviso" title="${esc(t('confSinSalida'))}">–</td>`;
   const s = c.clase === 'cuelgue' ? '∞' : c.clase === 'memoria' ? 'RAM' : '✕';
   return `<td class="est-cierre" title="${esc(estadoTr(c.clase))}">${s}</td>`;
@@ -800,7 +807,7 @@ function seccionConformidad() {
       ${C.pruebas.map(p => celdaConf((C.resultados[l.id] || {})[p.id])).join('')}
     </tr>`).join('');
   const cab1 = grupos.map(g => `<th scope="colgroup" colspan="${g.pruebas.length}" class="centro est-cat">${esc(categoriaTr(g.cat))}</th>`).join('');
-  const cab2 = C.pruebas.map(p => `<th scope="col" class="est-col"><span title="${esc(td('conformes', p.id, p.desc))}${p.objetivo ? ` · ${esc(t('objetivo'))} rgb(${p.objetivo.join(', ')})` : ''}">${esc(p.id)}</span></th>`).join('');
+  const cab2 = C.pruebas.map(p => `<th scope="col" class="est-col"><span title="${esc(td('conformes', p.id, p.desc))}">${esc(p.id)}</span></th>`).join('');
   return `
     <h1>${t('navConformidad')}</h1>
     <p class="meta">${esc(C.generado)} · ${esc(C.maquina)}</p>

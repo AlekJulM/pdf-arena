@@ -130,6 +130,8 @@
     refAlt: (prueba, ses) => `Resposta correta de ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Resposta correta, calculada sem nenhum leitor de PDF (${enlace}).`,
     refSuya: 'A sua resposta',
+    otraSemilla: s => `semente ${s}`,
+    sinRefOtras: s => `As cores e as formas mudam com a semente: compara entre si os da mesma. Os que não têm nenhuma escrita por baixo são da <code>${s}</code>.`,
     refOtras: s => `A resposta da ronda é a da semente <code>${s}</code>. As cores e as formas mudam com a semente: quem foi medido com outra leva ao lado do desenho a sua própria resposta, e é com ela que é julgado.`,
     sinRef: `A resposta correta não se pode calcular sem um leitor.`,
     sinRefPie: 'Compare a olho: os que desenham bem costumam parecer-se.',

@@ -221,8 +221,8 @@ def web(_args):
     if not datos:
         raise SystemExit("no hay resultados: python3 medir/conformidad.py medir")
     reg = arena.ultimos()
-    pruebas_js = [{"id": n, "categoria": c, "desc": d, "objetivo": obj and list(obj)}
-                  for n, (c, d, obj, _) in pruebas.items()]
+    # El objetivo cambia con la semilla del corpus: va en cada resultado, no en la prueba.
+    pruebas_js = [{"id": n, "categoria": c, "desc": d} for n, (c, d, _, _) in pruebas.items()]
     lectores, resultados = [], {}
     for l in arena.LECTORES:
         if not any(k[0] == l for k in datos):
@@ -234,7 +234,8 @@ def web(_args):
             r = datos.get((l, n))
             if r is None:
                 continue
-            resultados[l][n] = {"clase": r["clase"], "dif": r["dif"], "medio": r["medio"]}
+            resultados[l][n] = {"clase": r["clase"], "dif": r["dif"], "medio": r["medio"],
+                                "objetivo": r.get("objetivo")}
             if r.get("casillas"):
                 resultados[l][n]["casillas"] = r["casillas"]
     salida = {"generado": max((r["fecha"] for r in datos.values()), default="")[:10], "maquina": arena.maquina(),

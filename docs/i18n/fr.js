@@ -130,6 +130,8 @@
     refAlt: (prueba, ses) => `Bonne réponse de ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Bonne réponse, calculée sans aucun lecteur de PDF (${enlace}).`,
     refSuya: 'Sa réponse',
+    otraSemilla: s => `graine ${s}`,
+    sinRefOtras: s => `Les couleurs et les formes changent avec la graine : ne comparez que ceux qui ont la même. Ceux qui n’en affichent aucune dessous ont la <code>${s}</code>.`,
     refOtras: s => `La réponse de la manche est celle de la graine <code>${s}</code>. Les couleurs et les formes changent avec la graine : un lecteur mesuré avec une autre porte à côté de son dessin sa propre réponse, et c’est sur elle qu’on le juge.`,
     sinRef: `La bonne réponse ne peut pas se calculer sans un lecteur.`,
     sinRefPie: 'Comparez à l\'œil : en général, ceux qui dessinent bien se ressemblent.',

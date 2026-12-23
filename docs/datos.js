@@ -2,8 +2,8 @@
 window.ARENA = {
  "repo": "https://github.com/devruso-php-caca/pdf-arena",
  "maquina": "Apple M1 Pro, 32 GB",
- "lado": 1008,
  "limite": 90,
+ "lados": "992/1008",
  "memoria_gb": 24,
  "semilla": 524751867,
  "actualizado": "2026-12-23",

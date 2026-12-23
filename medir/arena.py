@@ -798,7 +798,7 @@ TEXTO_HOJA = (
     'Terminar sin error no es dibujar bien. Cada miniatura es lo que devolvió el lector: las marcadas en rojo son '
     'los N/A, y donde no hay imagen se indica por qué. La primera fila es la respuesta correcta de los PDFs en los '
     'que se puede calcular sin ningún lector (`medir/referencia.py`). Los colores y las formas cambian con la '
-    'semilla: los lectores marcados con «otra semilla» se juzgan con su propia respuesta, que está en la web.\n\n'
+    'semilla: por eso los lectores van agrupados por la suya, cada grupo bajo su respuesta.\n\n'
     '![Miniaturas de cada lector en cada prueba](medir/hoja.png)\n'
 )
 
@@ -1321,6 +1321,11 @@ def semilla_comun(reg):
     return comun, semillas
 
 
+def lados(reg):
+    """Los lados a los que se dibujó, que dependen de la semilla: «992 o 1008» se escribe «992/1008»."""
+    return '/'.join(map(str, sorted({r['lado'] for r in reg.values()})))
+
+
 def resumen_readme(reg):
     r0 = next(iter(reg.values()))
     comun, semillas = semilla_comun(reg)
@@ -1330,7 +1335,7 @@ def resumen_readme(reg):
         f'Última ronda: {len(semillas)} lectores en un {r0["maquina"]}, con la semilla `{comun}`'
         + (f' (medidos aparte: {otras})' if otras else '')
         + f'. Cada prueba arranca el lector en un proceso nuevo, abre el PDF y dibuja una página con el lado mayor a '
-          f'{r0["lado"]} px; se corta a los {fmt_lim(r0)[2:]} o si pasa de {MEMORIA_GB} GB de memoria.',
+          f'{lados(reg)} px (según la semilla); se corta a los {fmt_lim(r0)[2:]} o si pasa de {MEMORIA_GB} GB de memoria.',
     ]
     if os.path.exists(HOJA):
         partes.append(TEXTO_HOJA)
@@ -1567,7 +1572,7 @@ def web(_args):
             }
 
     datos = {
-        'repo': REPO, 'maquina': r0['maquina'], 'lado': r0['lado'], 'limite': r0['limite'],
+        'repo': REPO, 'maquina': r0['maquina'], 'limite': r0['limite'], 'lados': lados(reg),
         'memoria_gb': MEMORIA_GB, 'semilla': comun, 'actualizado': max(r['fecha'] for r in reg.values())[:10],
         'metodo': md_bloques(TEXTO_LECTORES.format(semilla=comun)),
         'lectores': [{'id': l, 'nombre': nombre_motor(reg, l), 'nota': LECTORES[l], 'autor': AUTORES.get(l),
@@ -1602,8 +1607,13 @@ def hoja(_args):
     comun, semillas_hoja = semilla_comun(reg)
     cols = [(pdf, ses, p) for pdf, ses, pags in SESIONES for p in pags]
     lectores = lectores_a_mostrar(reg)
+    # El dibujo correcto cambia con la semilla: un grupo por semilla, el de la ronda primero, cada uno con su respuesta.
+    de = {l: semillas_hoja.get(l, comun) for l in lectores}
+    filas = []
+    for semilla in [comun] + sorted(set(de.values()) - {comun}):
+        filas += [(None, semilla)] + [(l, semilla) for l in lectores if de[l] == semilla]
     M, BORDE, IZQ, CAB, SEP = 180, 4, 150, 46, 10  # miniatura, borde rojo, nombres, cabecera, separación
-    im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + (len(lectores) + 1) * (M + SEP)), (40, 40, 44))
+    im = Image.new('RGB', (IZQ + len(cols) * (M + SEP), CAB + len(filas) * (M + SEP)), (40, 40, 44))
     d = ImageDraw.Draw(im)
 
     def fuente(tam):
@@ -1643,20 +1653,21 @@ def hoja(_args):
         x = IZQ + j * (M + SEP)
         d.text((x, 6), pdf, font=f_cab, fill='white')
         d.text((x, 25), f'pág. {p:,}'.replace(',', '.'), font=f_txt, fill=(170, 170, 170))
-    envolver('Respuesta correcta', 10, CAB + M // 2 - 18, IZQ - 20, (150, 220, 150), f_cab)
-    for j, (pdf, ses, p) in enumerate(cols):
-        ruta = ruta_referencia(pdf, p, comun)
-        if ruta:
-            mini = Image.fromarray(leer_ppm(ruta))
-            mini.thumbnail((M - 2 * BORDE, M - 2 * BORDE))
-            im.paste(mini, (IZQ + j * (M + SEP) + BORDE, CAB + BORDE))
-        else:
-            d.text((IZQ + j * (M + SEP) + 10, CAB + 10), 'no calculada', font=f_txt, fill=(120, 120, 126))
-    for i, l in enumerate(lectores, 1):
+    for i, (l, semilla) in enumerate(filas):
         y = CAB + i * (M + SEP)
+        if l is None:
+            envolver('Respuesta correcta', 10, y + M // 2 - 18, IZQ - 20, (150, 220, 150), f_cab)
+            d.text((10, y + M // 2 + 24), f'semilla {semilla}', font=f_txt, fill=(150, 220, 150))
+            for j, (pdf, ses, p) in enumerate(cols):
+                ruta = ruta_referencia(pdf, p, semilla)
+                if ruta:
+                    mini = Image.fromarray(leer_ppm(ruta))
+                    mini.thumbnail((M - 2 * BORDE, M - 2 * BORDE))
+                    im.paste(mini, (IZQ + j * (M + SEP) + BORDE, y + BORDE))
+                else:
+                    d.text((IZQ + j * (M + SEP) + 10, y + 10), 'no calculada', font=f_txt, fill=(120, 120, 126))
+            continue
         envolver(nombre_motor(reg, l), 10, y + M // 2 - 18, IZQ - 20, 'white', f_cab)
-        if semillas_hoja.get(l) not in (None, comun):
-            envolver('otra semilla: su respuesta correcta es otra', 10, y + M - 40, IZQ - 20, (255, 200, 120), f_txt)
         for j, (pdf, ses, p) in enumerate(cols):
             x = IZQ + j * (M + SEP)
             if l in EMOJI:

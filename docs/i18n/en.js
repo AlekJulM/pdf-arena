@@ -130,6 +130,8 @@
     refAlt: (prueba, ses) => `Correct answer for ${prueba}, ${ses.toLowerCase()}`,
     refPie: enlace => `Correct answer, computed without any PDF reader (${enlace}).`,
     refSuya: 'Its answer',
+    otraSemilla: s => `seed ${s}`,
+    sinRefOtras: s => `Colors and shapes change with the seed: compare only readers that share one. Those with none written underneath used <code>${s}</code>.`,
     refOtras: s => `The round's answer is the one for seed <code>${s}</code>. Colors and shapes change with the seed: a reader measured with another one shows its own answer next to its drawing, and that is the one it is judged against.`,
     sinRef: `The correct answer can't be computed without a reader.`,
     sinRefPie: 'Compare by eye: the ones that draw it right usually look alike.',

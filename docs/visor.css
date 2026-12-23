@@ -208,7 +208,8 @@ td.mejor .barra i { background: var(--mejor); }
 .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
 /* Dibujo y, al lado, la respuesta correcta de su semilla (si no es la de la ronda). */
 .par { display: inline-flex; gap: 6px; align-items: flex-start; }
-.par small { display: block; margin-top: 2px; font-size: 10.5px; line-height: 1.15; color: var(--suave); text-align: center; white-space: normal; max-width: 112px; }
+.con-semilla { display: inline-block; }
+.par small, .con-semilla small { display: block; margin-top: 2px; font-size: 10.5px; line-height: 1.15; color: var(--suave); text-align: center; white-space: normal; max-width: 112px; }
 .mini.suya { border-style: dashed; }
 .mini.na { border: 2px solid var(--na); }
 .mini:hover { border-color: var(--acento); }
