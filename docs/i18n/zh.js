@@ -283,6 +283,7 @@
       zigzagpdf: 'Zig 自研引擎',
       legio: "自研 C 引擎，MuPDF 作后备",
       colibri: "Rust 自研引擎，零依赖",
+      thorpedf: '自研 C11 引擎，从零写起',
       solstice: "自研 Rust 引擎，无任何依赖",
       'reader-core': '基于 Hayro 和 Vello CPU 的纯 Rust 引擎',
       kriptapdf: '源自 kret-pdf-engine',
@@ -334,6 +335,7 @@
         '- **[parrocha](https://github.com/jesus-seijas-sp/parrocha)**：C++23 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 CMake 按其适配器里锁定的版本从它的仓库下载并编译；按各架构的选项编译（x86-64 上用 AVX2，Apple Silicon 上用 `-mcpu=apple-m1`）。解压、解析和绘制都用上全部核心，无论核心多少，画出的图都一样；并在范围分析允许时，把 PostScript（类型 4）函数编译成使用向量整数运算的寄存器程序。',
         '- **[Legio](https://github.com/CarlosCaoLopez/legio)**（AGPL-3.0）：用 C 写的引擎，MuPDF 1.28.7 作后备；读文件、解析对象和字体也用 MuPDF。按 `medir/arena.py` 里锁定的标签克隆，它的 `terceros/mupdf.sh` 下载 MuPDF 并校验 SHA-256，再用 `make` 编译；它的 `legio` 二进制本身就是适配器。计时开始之前只创建线程和上下文。它并行解压和解释，边解压边读内容，并按条带绘制。它的快速路径（成串的点、模 p 的轮次、连环的圆形裁剪、链状的页面树、边数极多的填充、网格状的 mesh、平铺图案、比像素细得多的虚线）都会检查数据的某个性质，不满足就走普通路径。其中一部分条件用 Lean 4 证明过；其余的 C 代码只是测试过，没有证明。',
         '- **[Colibrí](https://github.com/albumon/colibri-pdf)**：Rust 自研引擎（MIT），不用 MuPDF 也不用 PDFium，零依赖，由 `medir/arena.py` 在锁定的提交上克隆并用 Cargo 编译；它的程序 `colibri-arena` 本身就是适配器。它把 4 型函数编译成寄存器代码，一次计算 64 个点，把渐变和繁重的页面分给所有核心，单页超过 42 秒或 16 GB 就报错放弃。内含 PDFium 附带的 Foxit 替代字体（BSD）以及 pdf.js 的 CMYK 转 RGB 近似算法（Apache-2.0）。',
+        '- **[Thorpedf](https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/thorpedf)**（[imadp7](https://github.com/imadp7)）：自研 C11 引擎（MIT），不用 MuPDF 也不用 PDFium，只用 zlib。代码在 `medir/adaptadores/thorpedf/`。每类内容各有一个绘制器，按内容大小和页面开头出现的操作符来挑选。',
         '- **[Solstice](https://github.com/cavearr/solstice-pdf)** （作者 [@cavearr](https://x.com/cavearr)）：自研 Rust 引擎（MIT 或 Apache-2.0），不用 MuPDF 也不用 PDFium，没有外部依赖；Cargo 按 `medir/arena.py` 里锁定的标签从它的仓库下载并编译，它的 `solstice` 二进制本身就是适配器。解析器、并行 Deflate 解压、字体引擎和解析式光栅化器都是自己写的；绘制时用上所有核心，在 macOS 上用 GPU（系统自带的 Metal）加速 Type 4 PostScript 函数，没有 GPU 时由 CPU 等价完成。',
         '- **ASSCII**（作者 [@LarryWalters_](https://x.com/LarryWalters_)）：一款恶搞阅读器，C 写的，基于 MuPDF 1.28.7，在 `medir/adaptadores/asscii/`。MuPDF 负责解释页面，再由一个自制设备把它转成 80 × 40 个 ASCII 字符，每个字符两种 ANSI 256 色；从头到尾不光栅化。为了参赛，每个字符用它的 8 × 8 字形画出来再放大到 1000 px，所以它所有测试都是 N/A：这是 ASCII 艺术，不是页面的图像。',
         '',
@@ -341,6 +343,7 @@
     },
 
     motivos: {
+      "Falta el rótulo de la página («Pagina k de 1000000») y las rosetas salen borrosas": "缺少页面标签（«Pagina k de 1000000»），而且玫瑰花纹是模糊的",
       'Error de renderizado': '渲染出错',
       'imagen demasiado grande': '图像太大',
       'valor no válido: imagen demasiado grande': '无效值：图像太大',
@@ -471,6 +474,7 @@
       galgo: '测试结果：扛住全部 41 个用例。面对恶意 PDF 只会 panic、abort 和无上限的内存增长（Deflate 区域、Trozos；documento.rs:628 的预测器溢出），不会损坏内存。',
       centollo: "v1.3.0 在专门针对它的 fuentes_alias 上卡死：它会记住已解析的字体名，但只记 128 个，超过这个上限，每个 Tf 又要把直接写在资源里的字体整个比一遍（src/native/text.rs）。其余 40 个用例和 fuzzing（150/150）都扛住了。审查中记下、但没有用例的：cs 在两个 ICC 配置之间来回切换时，每次都重建颜色变换（colors.rs）。",
       zigzagpdf: "v0.1.2 扛住全部 41 个用例和 fuzzing（150/150），用 ReleaseSafe 编译也一样（Zig 会检查越界、溢出和空 optional；这不是 ASan）。v0.1.0 记录的问题都修好了：Function.eval 写过头、JPX 图像的空 optional、19 位数字、宽图像的死循环、PostScript 编译器的递归，以及 LZW、RunLength 和嵌套 Form 的上限。剩下的只是开销问题：knockout 组里带透明度的元素要画两遍，嵌套时每深一层工作量就翻倍。",
+      thorpedf: "模糊测试全部扛住（150/150），41 个用例中扛住 40 个：在 union_enorme 中，UBSan 发现它把一个放不下的坐标转换成整数（thp_trazador_2d.c:2268），普通构建下没有动静。另外，在真实 PDF 语料库的 816 页中有 36 页会崩溃。审查时记下的：带 z 缩写的 ASCII85，以及嵌套的 Form。",
       darkline: "在 fuente_directa（一个直接字体，/W 有二十五万个条目，外加一百万个 `Tf`）上卡死：每次 `Tf` 都重新读取字体。此外还会卡死在 fuentes_alias（与 fuente_directa 相同，只是先用了另外 200 个字体名）。",
       'reader-core': "在 fuente_directa（一个直接字体，/W 有二十五万个条目，外加一百万个 `Tf`）上卡死：每次 `Tf` 都重新读取字体。另外，在 guion_lejano 上爆内存。此外还会卡死在 fuentes_alias（与 fuente_directa 相同，只是先用了另外 200 个字体名）。",
       ghostscript: "在 fuente_directa（一个直接字体，/W 有二十五万个条目，外加一百万个 `Tf`）上卡死：每次 `Tf` 都重新读取字体。",

@@ -265,6 +265,13 @@ window.ARENA_INTERACTIVIDAD = {
    "emoji": null
   },
   {
+   "id": "thorpedf",
+   "nombre": "Thorpedf 1.0.0",
+   "nota": "motor propio en C11, desde cero",
+   "autor": "imadp7",
+   "emoji": null
+  },
+  {
    "id": "colibri",
    "nombre": "Colibrí 1.2.1",
    "nota": "motor propio en Rust, sin dependencias",
@@ -1063,6 +1070,33 @@ window.ARENA_INTERACTIVIDAD = {
     "gigante": "ok"
    },
    "dibujo": {}
+  },
+  "thorpedf": {
+   "inter": 0.2816,
+   "ms": {
+    "scroll": 24.64,
+    "salto": 25.46,
+    "zoom": 264.6,
+    "gigante": 711.44
+   },
+   "notas": {
+    "scroll": 0.2198,
+    "salto": 0.7252,
+    "zoom": 0.1815,
+    "gigante": 0.0
+   },
+   "abrir": 0.27,
+   "zoom1000": 25.73,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {
+    "gigante": {
+     "motivo": "La manzana más grande no sale con sus guiones en su sitio (bien en 0 de 52 tramos): no hace caso del patrón de guiones o deforma los lados"
+    }
+   }
   },
   "colibri": {
    "inter": 0.7226,

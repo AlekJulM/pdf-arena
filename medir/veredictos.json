@@ -56,5 +56,8 @@
  "darkline:helipuerto:1": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el sector, y a rayas",
  "cotapdf:helipuerto:1": "Solo dibuja el sector: faltan el polígono y el disco con la «H»",
  "asscii:helipuerto:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
- "tinta:malla:1": "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)"
+ "tinta:malla:1": "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)",
+ "thorpedf:infinito:1": "Falta el rótulo de la página («Pagina k de 1000000») y las rosetas salen borrosas",
+ "thorpedf:infinito:982335": "Falta el rótulo de la página («Pagina k de 1000000») y las rosetas salen borrosas",
+ "thorpedf:infinito:999999": "Falta el rótulo de la página («Pagina k de 1000000») y las rosetas salen borrosas"
 }
