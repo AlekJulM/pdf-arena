@@ -371,7 +371,6 @@
       "layer/clip nesting too deep": "layer/clip nesting too deep",
       "malloc of 4503599627370496 bytes failed": "malloc of 4503599627370496 bytes failed",
       "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)": "Malt das zweite Netz deckend über das erste: ignoriert Mischmodus (/BM Hue), Deckkraft und Maske (/SMask)",
-      "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte": "Das Bild kommt grau und schief heraus: Bei Bildern über 64 Millionen Pixel macht es den PNG-Prädiktor (/DecodeParms) nicht rückgängig, sodass jede Zeile um ein Byte verrutscht",
     },
 
     categorias: {

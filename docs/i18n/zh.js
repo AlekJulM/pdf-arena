@@ -378,7 +378,6 @@
       'layer/clip nesting too deep': '图层/裁剪嵌套太深（layer/clip nesting too deep）',
       'malloc of 4503599627370496 bytes failed': '想 malloc 4503599627370496 字节（4 PiB），没成（malloc of 4503599627370496 bytes failed）',
       "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)": "把第二张网格不透明地盖在第一张上：无视它的混合模式（/BM Hue）、不透明度和遮罩（/SMask）",
-      "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte": "图像又灰又歪：超过 6400 万像素的图像，它不还原 PNG 预测器（/DecodeParms），所以每一行都错开一个字节",
     },
 
     categorias: {

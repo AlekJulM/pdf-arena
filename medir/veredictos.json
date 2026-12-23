@@ -62,6 +62,5 @@
  "darkline:helipuerto:1": "Dibujo truncado: su motor deja de dibujar al pasar de su presupuesto de seguridad (unas 500.000 llamadas), y el plano son ~22,5 M de trazos; solo pinta el sector, y a rayas",
  "cotapdf:helipuerto:1": "Solo dibuja el sector: faltan el polígono y el disco rojo con la «H» (diferencia media 6,0 de la respuesta calculada; los que lo dibujan bien, menos de 3)",
  "asscii:helipuerto:1": "Arte ASCII: dibuja la página con 80 × 40 caracteres de colores (glifos de 8 × 8 ampliados a 1000 px), no una imagen de ella",
- "tinta:malla:1": "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)",
- "solstice:gigapixel:1": "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte"
+ "tinta:malla:1": "Pinta la segunda malla opaca encima de la primera: no hace caso de su mezcla (/BM Hue), su opacidad ni su máscara (/SMask)"
 }

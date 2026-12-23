@@ -8233,7 +8233,7 @@ window.ARENA = {
   "solstice:gigapixel:portada": {
    "clase": "na",
    "pagina": 16.029226,
-   "motivo": "La imagen sale gris y torcida: en las imágenes de más de 64 millones de píxeles no deshace el predictor PNG (/DecodeParms), así que cada fila se corre un byte",
+   "motivo": "Dibuja otra cosa: se aleja 24.1 de media de la respuesta calculada (más de 16)",
    "clase_abrir": "ok",
    "abrir": 0.000707,
    "motivo_abrir": null,

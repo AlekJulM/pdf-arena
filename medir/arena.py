@@ -1248,9 +1248,10 @@ TESTIGOS = {'babel': testigo_babel, 'gigapixel': testigo_gigapixel, 'abismo': te
 # Monstruos con respuesta calculada en los que todo dibujo legítimo queda cerca de ella (a menos de 16 en los «ok»
 # de antes del endurecimiento del 21-12-2026; el que más, Ghostscript en babel, 13,4): más lejos es otra cosa, y
 # pasa a N/A sin juzgarlo a mano. En los guiones y el ovillo no: pintar todo píxel tocado es legítimo y queda lejos
-# (Poppler, 96); ahí mandan sus testigos.
+# (Poppler, 96); ahí mandan sus testigos. El gigapixel, desde el 23-12-2026: los que lo dibujan bien quedan a menos de 4
+# y reducir con el vecino más próximo, que es legítimo, a 5-6,5; sin deshacer el predictor PNG, a 24-29.
 UMBRAL_REF = 16
-CON_UMBRAL_REF = {'babel', 'oraculo', 'firmamento', 'enigma', 'cebolla', 'helipuerto'}
+CON_UMBRAL_REF = {'gigapixel', 'babel', 'oraculo', 'firmamento', 'enigma', 'cebolla', 'helipuerto'}
 UMBRALES_REF = {'babel': 20}  # Ghostscript toma una muestra por píxel y ronda los 15-16,5, según la semilla
 
 
