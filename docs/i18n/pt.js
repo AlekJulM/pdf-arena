@@ -509,7 +509,7 @@
       patron_teselado: "Padrão de mosaico (PatternType 1).",
       union_inglete: "Traço grosso com união em bisel de esquadria (0 j): só a ponta da esquadria tapa o centro.",
       ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) com um desenho sobre outra cor.",
-      jpeg_progresivo: "Imagem DCTDecode progressiva (SOF2, cinzento, DC com aproximação sucessiva).",
+      jpeg_progresivo: "Imagem DCTDecode progressiva (SOF2, cinzento) com varrimentos de refinamento.",
       jpeg_color: "Imagem DCTDecode a cores (YCbCr 4:2:0, com coeficientes AC e marcadores de reinício).",
       jpeg_cmyk: "Imagem DCTDecode CMYK da Adobe (YCCK), invertida com /Decode e sem inverter.",
       jbig2_generica: "JBIG2: regiões genéricas (os quatro modelos, píxeis adaptativos, TPGD, MMR).",

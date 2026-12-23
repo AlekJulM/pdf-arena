@@ -8,7 +8,7 @@ escala logarítmica); la Interactividad es la media de las cuatro notas:
   scroll    pasar páginas: la mediana de la latencia por página al dibujar páginas seguidas del pergamino
             (un PDF SANO de 1000 páginas normales); lo que se siente al desplazarse de forma continua.
   salto     ir a una zona nueva: la latencia de la primera página (fría), con la cenefa compartida sin
-            cachear todavía (la menor de dos muestras); lo que se siente al saltar a otra parte del documento.
+            cachear todavía (la mediana de tres arranques); lo que se siente al saltar a otra parte del documento.
   zoom      ampliar: la latencia de dibujar una página del pergamino a 4000 px (4 veces el lado de la
             ronda: rasterizar a más resolución); quien no escala bien se atasca al hacer zoom.
   gigante   un documento gigante: la latencia de dibujar la página 1 del abismo (381 km, millones de
@@ -232,6 +232,8 @@ def medir_lector(lector, limite):
     if 1 in p4 and mal(d4):
         dibujo["zoom"] = {"pagina": 1, "dif": d4}
     reg["zoom1000_ms"] = round(p1[1] * 1000, 2) if p1.get(1) is not None else None
+    _, p3 = correr(lector, PERGAMINO, [1], lado, limite)      # la tercera muestra del salto
+    reg["salto_muestras"] = [reg["salto_ms"], reg["zoom1000_ms"], round(p3[1] * 1000, 2) if p3.get(1) is not None else None]
     reg["zoom_ms"] = round(p4[1] * 1000, 2) if p4.get(1) is not None else None
     reg["zoom_estado"] = e4
 
@@ -258,11 +260,13 @@ def medir_lector(lector, limite):
 
 
 def latencias(reg):
-    """La latencia (ms) de cada subprueba. El salto (la primera página de un proceso recién abierto) se mide dos veces,
-    al empezar el scroll y al lado normal antes del zoom, y vale la menor: la primera de la sesión paga además leer del
-    disco el programa y el PDF, y a los motores que se cargan de golpe les salía hasta cinco veces más."""
-    return {"scroll": reg.get("scroll_ms"),
-            "salto": min((v for v in (reg.get("salto_ms"), reg.get("zoom1000_ms")) if v is not None), default=None),
+    """La latencia (ms) de cada subprueba. El salto (la primera página de un proceso recién abierto) se mide tres veces,
+    al empezar el scroll, antes del zoom y después, y vale la mediana: el primer arranque de la sesión paga además leer del
+    disco el programa y el PDF, y a los motores que se cargan de golpe les salía hasta cinco veces más. Las medidas de
+    antes del 23-12-2026 solo tienen dos muestras: ahí vale la menor."""
+    m = reg.get("salto_muestras") or [reg.get("salto_ms"), reg.get("zoom1000_ms")]
+    m = sorted(v for v in m if v is not None)
+    return {"scroll": reg.get("scroll_ms"), "salto": m[len(m) // 2 if len(m) > 2 else 0] if m else None,
             "zoom": reg.get("zoom_ms"), "gigante": reg.get("gigante_ms")}
 
 

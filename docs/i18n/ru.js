@@ -509,7 +509,7 @@
       patron_teselado: "Паттерн замощения (PatternType 1).",
       union_inglete: "Толстая линия с соединением «в ус» (0 j): центр закрывает только острие соединения.",
       ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) с рисунком поверх другого цвета.",
-      jpeg_progresivo: "Прогрессивное изображение DCTDecode (SOF2, серое, DC с последовательным приближением).",
+      jpeg_progresivo: "Прогрессивное изображение DCTDecode (SOF2, серое) с уточняющими проходами.",
       jpeg_color: "Цветное изображение DCTDecode (YCbCr 4:2:0, с коэффициентами AC и маркерами перезапуска).",
       jpeg_cmyk: "Изображение DCTDecode CMYK от Adobe (YCCK), инвертированное через /Decode и без инверсии.",
       jbig2_generica: "JBIG2: общие области (все четыре шаблона, адаптивные пиксели, TPGD, MMR).",

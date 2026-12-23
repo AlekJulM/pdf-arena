@@ -509,7 +509,7 @@
       patron_teselado: "Motif de pavage (PatternType 1).",
       union_inglete: "Trait épais avec jointure en onglet (0 j) : seule la pointe de l'onglet couvre le centre.",
       ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) avec un dessin sur une autre couleur.",
-      jpeg_progresivo: "Image DCTDecode progressive (SOF2, gris, DC par approximations successives).",
+      jpeg_progresivo: "Image DCTDecode progressive (SOF2, gris) avec passes de raffinement.",
       jpeg_color: "Image DCTDecode en couleur (YCbCr 4:2:0, avec coefficients AC et marqueurs de redémarrage).",
       jpeg_cmyk: "Image DCTDecode CMJN d’Adobe (YCCK), inversée par /Decode et non inversée.",
       jbig2_generica: "JBIG2 : régions génériques (les quatre modèles, pixels adaptatifs, TPGD, MMR).",

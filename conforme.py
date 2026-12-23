@@ -1179,7 +1179,55 @@ def filtro_ccitt_g3():
 
 
 # --- 3. JPEG progresivo -------------------------------------------------------------------------------
-_JPEG_PROG = 78
+# Los cuatro bloques de la página, la esquina de 16x16 de una imagen gris de 64x64: el DC cuantizado de cada uno, los tamaños de los tres AC que aclaran
+# el centro de la página, (1,0), (0,1) y (1,1), y lo que divide la tabla de cuantización al DC y a esos AC. Los dos
+# últimos bits de cada coeficiente llegan en barridos de refinamiento, y con estas divisiones pesan: ver _valida.
+_JPEG_PROG = ((-1, -1, -5, -1), (3, 3, 5), (80, 80, 80, 48))
+_JPEG_PROG_RESTO = ((0, 4, 1), (3, 2, -2), (6, 5, 3))       # (fila, columna, valor): los de la banda alta
+
+
+def _jpeg_prog_tabla():
+    q = [16] * 64
+    q[0], q[8], q[1], q[9] = _JPEG_PROG[2]
+    return q
+
+
+def _jpeg_prog_bloques(mal=None):
+    """Los cuatro bloques de la página, cuantizados. Con `mal`, lo que le queda a un decodificador a medias: 'ac' (solo el DC),
+    'sin_refinar' (se salta todos los barridos de refinamiento), 'refina_dc' o 'refina_ac' (solo refina eso) o
+    'ultimo' (se salta el último bit)."""
+    dcs, (v, h, d), _ = _JPEG_PROG
+    bloques = []
+    for i, dc in enumerate(dcs):
+        sv, sh = (-1 if i < 2 else 1), (-1 if i % 2 == 0 else 1)      # más claros por la esquina que da al centro
+        resto = _JPEG_PROG_RESTO if i in (0, 3) else ()               # los otros dos, vacíos: carreras de EOB
+        b = _bloque(dc, (1, 0, sv * v), (0, 1, sh * h), (1, 1, sv * sh * d), *resto)
+        quita_dc = {"sin_refinar": 2, "refina_ac": 2, "ultimo": 1}.get(mal, 0)
+        quita_ac = {"sin_refinar": 2, "refina_dc": 2, "ultimo": 1}.get(mal, 0)
+        for k in range(64):
+            f, c = divmod(k, 8)
+            if k == 0:
+                b[0][0] = b[0][0] >> quita_dc << quita_dc             # el DC se desplaza (hacia abajo)
+            elif mal == "ac":
+                b[f][c] = 0
+            elif b[f][c]:                                             # y los AC se dividen (hacia el cero)
+                b[f][c] = (abs(b[f][c]) >> quita_ac << quita_ac) * (1 if b[f][c] > 0 else -1)
+        bloques.append(b)
+    return bloques
+
+
+_jpeg_prog_cache = {}
+
+
+def _jpeg_prog_objetivo(mal=None):
+    """Gris medio del 50 % central (filas y columnas 4-11) de la parte de la imagen que se ve."""
+    clave = (_JPEG_PROG, mal)
+    if clave not in _jpeg_prog_cache:
+        q = _jpeg_prog_tabla()
+        px = [_idct8(b, q) for b in _jpeg_prog_bloques(mal)]
+        s = sum(min(255, max(0, round(px[y // 8 * 2 + x // 8][y % 8][x % 8]))) for y in range(4, 12) for x in range(4, 12))
+        _jpeg_prog_cache[clave] = round(s / 64)
+    return (_jpeg_prog_cache[clave],) * 3
 
 
 def _bits_a_bytes(bits):
@@ -1194,36 +1242,107 @@ def _bits_a_bytes(bits):
     return bytes(out)
 
 
-def jpeg_progresivo(valor):
-    """JPEG PROGRESIVO (SOF2) de un bloque 8x8 gris liso `valor`, en tres barridos: el DC con aproximación
-    sucesiva (primer barrido con Al=1, que codifica DC>>1, y barrido de refinamiento con Ah=1 Al=0, un bit
-    crudo) y un barrido AC (Ss=1..63) con un EOB. `valor` tiene que ser 128 + 2·q para recuperarse exacto."""
-    qdc = (valor - 128) // 2
-    assert 128 + 2 * qdc == valor
-    primero = qdc >> 1                                   # transformación de punto: desplazamiento aritmético
-    cat = abs(primero).bit_length()
-    bits = "0"                                           # código DC (1 bit) -> categoría `cat`
-    if cat:
-        v = primero if primero >= 0 else primero + (1 << cat) - 1
-        bits += format(v, "0%db" % cat)
-    qz = bytes(_JPEG_QL[_JPEG_ZIGZAG[i]] for i in range(64))
+def _jpeg_prog_imagen():
+    """Los 64 bloques de la imagen: los cuatro de la página, arriba a la izquierda, y los demás, fuera de ella. Hacen falta
+    porque stb_image se salta los bloques que caen en los últimos 32 bits de cada barrido: en una foto no se nota, pero
+    en una imagen de cuatro bloques serían todos, y suspendería quien sí sabe refinar."""
+    r = random.Random(repr(_JPEG_PROG))
+    pagina_ = _jpeg_prog_bloques()
+    bloques = []
+    for k in range(64):
+        f, c = divmod(k, 8)
+        if f < 2 and c < 2:
+            bloques.append(pagina_[2 * f + c])
+        else:
+            ac = [(*divmod(z, 8), r.randrange(-7, 8)) for z in r.sample(range(1, 64), 6)] if k % 5 else []
+            bloques.append(_bloque(r.randrange(-6, 7), *ac))
+    return bloques
+
+
+def jpeg_progresivo(bloques, tabla):
+    """JPEG PROGRESIVO (SOF2) gris de 64x64 (64 bloques), con los barridos de libjpeg: el DC sin sus dos últimos
+    bits (Al=2), los AC en dos bandas (1-5 y 6-63), también sin ellos, y luego dos rondas de refinamiento (Ah=2 Al=1 y
+    Ah=1 Al=0) del DC y de los AC. Los AC llevan carreras de EOB que abarcan varios bloques, ZRL y, en el
+    refinamiento, bits de corrección y coeficientes que aparecen en él (T.81, G.1.2)."""
+    zz = [[b[_JPEG_ZIGZAG[i] // 8][_JPEG_ZIGZAG[i] % 8] for i in range(64)] for b in bloques]
     out = bytearray(b"\xff\xd8")
-    out += b"\xff\xdb\x00\x43\x00" + qz
-    out += b"\xff\xc2\x00\x0b\x08\x00\x08\x00\x08\x01\x01\x11\x00"   # SOF2 8x8, 1 componente
-    out += b"\xff\xc4\x00\x14\x00\x01" + b"\x00" * 15 + bytes([cat])   # DHT DC 0: un código -> `cat`
-    out += b"\xff\xda\x00\x08\x01\x01\x00\x00\x00\x01" + _bits_a_bytes(bits)   # SOS DC: Ss=0 Se=0 Ah=0 Al=1
-    out += b"\xff\xda\x00\x08\x01\x01\x00\x00\x00\x10" + _bits_a_bytes(str(qdc & 1))   # refinamiento Ah=1 Al=0
-    out += b"\xff\xc4\x00\x14\x10\x01" + b"\x00" * 15 + b"\x00"       # DHT AC 0: un código -> EOB0
-    out += b"\xff\xda\x00\x08\x01\x01\x00\x01\x3f\x00" + _bits_a_bytes("0")   # SOS AC: Ss=1 Se=63, un EOB
+    out += b"\xff\xdb\x00\x43\x00" + bytes(tabla[_JPEG_ZIGZAG[i]] for i in range(64))
+    out += b"\xff\xc2\x00\x0b\x08\x00\x40\x00\x40\x01\x01\x11\x00"   # SOF2 64x64, 1 componente
+
+    def barrido(clase, pasos, ss, se, ah, al):
+        """`pasos`: (símbolo de Huffman o None, bits que van detrás)."""
+        cod = {}
+        frec = {}
+        for s, _ in pasos:
+            if s is not None:
+                frec[s] = frec.get(s, 0) + 1
+        if frec:
+            cod, dht = _huffman_jpeg(frec)
+            out.extend(b"\xff\xc4" + struct.pack(">HB", len(dht) + 3, clase << 4) + dht)
+        out.extend(b"\xff\xda\x00\x08\x01\x01\x00" + bytes([ss, se, ah << 4 | al]))
+        out.extend(_bits_a_bytes("".join((cod[s] if s is not None else "") + b for s, b in pasos)))
+
+    def dc(al):
+        pasos, pred = [], 0
+        for z in zz:
+            c, b = _bits_jpeg((z[0] >> al) - pred)
+            pred = z[0] >> al
+            pasos.append((c, b))
+        barrido(0, pasos, 0, 0, 0, al)
+
+    def ac(ss, se, ah, al):
+        pasos, eob, cola = [], 0, ""            # `cola`: los bits de corrección de los bloques de la carrera de EOB
+
+        def suelta():
+            nonlocal eob, cola
+            if eob:
+                n = eob.bit_length() - 1
+                pasos.append((n << 4, (format(eob - (1 << n), "0%db" % n) if n else "") + cola))
+            eob, cola = 0, ""
+        for z in zz:
+            v = [abs(c) >> al for c in z]
+            nuevos = [k for k in range(ss, se + 1) if (v[k] == 1 if ah else v[k])]
+            ult = max(nuevos, default=0)        # tras el último coeficiente nuevo, todo va en la carrera de EOB
+            r, corr = 0, ""
+            for k in range(ss, se + 1):
+                if not v[k]:
+                    r += 1
+                    continue
+                while r > 15 and k <= ult:
+                    suelta()
+                    pasos.append((0xF0, corr))
+                    r, corr = r - 16, ""
+                if ah and v[k] > 1:             # ya se conocía: solo su bit siguiente
+                    corr += str(v[k] & 1)
+                    continue
+                suelta()
+                if ah:
+                    pasos.append((r << 4 | 1, ("1" if z[k] > 0 else "0") + corr))
+                else:
+                    c, b = _bits_jpeg(v[k] if z[k] > 0 else -v[k])
+                    pasos.append((r << 4 | c, b))
+                r, corr = 0, ""
+            if r or corr:
+                eob += 1
+                cola += corr
+        suelta()
+        barrido(1, pasos, ss, se, ah, al)
+
+    dc(2)
+    ac(1, 5, 0, 2)
+    ac(6, 63, 0, 2)
+    for al in (1, 0):
+        barrido(0, [(None, str(z[0] >> al & 1)) for z in zz], 0, 0, al + 1, al)
+        ac(1, 63, al + 1, al)
     out += b"\xff\xd9"
     return bytes(out)
 
 
 def filtro_dct_progresivo():
-    jpg = jpeg_progresivo(_JPEG_PROG)
-    img = (b"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 "
+    jpg = jpeg_progresivo(_jpeg_prog_imagen(), _jpeg_prog_tabla())
+    img = (b"<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /BitsPerComponent 8 "
            b"/ColorSpace /DeviceGray /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream" % (len(jpg), jpg))
-    return pagina(b"q %d 0 0 %d 0 0 cm /Im Do Q" % (W, H),
+    return pagina(b"q %d 0 0 %d 0 %d cm /Im Do Q" % (4 * W, 4 * H, -3 * H),
                   recursos=b"/XObject << /Im 5 0 R >>", extra_obj={5: img})
 
 
@@ -2134,7 +2253,8 @@ def _parametros(nombre, rnd):
     elif nombre == "filtro_dct":
         g["_DCT_GRIS"] = g["_DCT_OBJ"] = 128 + 2 * rnd.choice(list(range(-44, -20)) + list(range(20, 44)))
     elif nombre == "jpeg_progresivo":
-        g["_JPEG_PROG"] = 128 + 2 * rnd.choice(list(range(-44, -20)) + list(range(20, 44)))
+        g["_JPEG_PROG"] = (tuple(rnd.choice((-9, -5, -1, -1, 3)) for _ in range(4)), (3, 3, rnd.randrange(4, 8)),
+                           (rnd.randrange(72, 105), rnd.randrange(72, 105), rnd.randrange(72, 105), rnd.randrange(36, 61)))
     elif nombre == "filtro_ccitt":
         g["_G4_SEMILLA"], g["_G3_SEMILLA"] = "g4:%d" % _SEMILLA, "g3:%d" % _SEMILLA
     elif nombre == "ccitt_g3":
@@ -2169,6 +2289,9 @@ def _valida(nombre, colores):
         return _valida("ccitt_g3", [])
     if nombre == "jpeg_color":
         return all(_distancia(obj, _jpeg_color_objetivo(mal)) >= 25 for mal in ("dc", "gris", "rst"))
+    if nombre == "jpeg_progresivo":
+        return all(_distancia(obj, _jpeg_prog_objetivo(mal)) >= 25
+                   for mal in ("ac", "sin_refinar", "refina_dc", "refina_ac", "ultimo"))
     if nombre in ("trans_multiply", "grupo_no_aislado", "smask_tr"):    # quien no funde o no hace caso de la máscara
         return all(_distancia(obj, c) >= 25 for c in colores)           # deja uno de los dos colores tal cual
     if nombre == "imagen_inline":
@@ -2237,7 +2360,7 @@ def _pruebas():
         "filtro_ccitt":      ("filtro",   "ImageMask CCITTFaxDecode (G4 / T.6) con un dibujo sobre otro color.", _g4_objetivo(), filtro_ccitt),
         "filtro_dct":        ("filtro",   "Imagen DCTDecode (JPEG baseline, gris).", (_DCT_OBJ,) * 3, filtro_dct),
         "ccitt_g3":          ("filtro",   "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un dibujo sobre otro color.", _g4_objetivo(dibujo_g4(semilla=_G3_SEMILLA)), filtro_ccitt_g3),
-        "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris, DC con aproximación sucesiva).", (_JPEG_PROG,) * 3, filtro_dct_progresivo),
+        "jpeg_progresivo":   ("filtro",   "Imagen DCTDecode progresiva (SOF2, gris) con barridos de refinamiento.", _jpeg_prog_objetivo(), filtro_dct_progresivo),
         "jpeg_color":        ("filtro",   "Imagen DCTDecode en color (YCbCr 4:2:0, con coeficientes AC y marcadores de reinicio).", _jpeg_color_objetivo(), jpeg_color),
         "jpeg_cmyk":         ("filtro",   "Imagen DCTDecode CMYK de Adobe (YCCK), invertida con /Decode y sin invertir.", _cmyk_objetivo(), jpeg_cmyk),
         **{n: ("JBIG2", d, None, functools.partial(jbig2, n)) for n, d in _JBIG2.items()},

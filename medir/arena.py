@@ -110,17 +110,17 @@ COLIBRI_COMMIT = '0adc296459541357062c12c00a468a84d43f11bfe3720341b09362513933fe
 
 
 def cargo_bin():
-    """Cargo de Rust instalado en lectores/rust (ver CLAUDE.md) o, si no, el del PATH."""
+    """Cargo de Rust instalado en lectores/rust (ver HISTORIAL.md) o, si no, el del PATH."""
     return primero('rust/instalado/bin/cargo') or shutil.which('cargo')
 
 
 def go_bin():
-    """Go instalado en lectores/go (ver CLAUDE.md) o, si no, el del PATH."""
+    """Go instalado en lectores/go (ver HISTORIAL.md) o, si no, el del PATH."""
     return primero('go/instalado/bin/go') or shutil.which('go')
 
 
 def php_bin():
-    """PHP compilado en lectores/php (ver CLAUDE.md) o, si no, el del PATH."""
+    """PHP compilado en lectores/php (ver HISTORIAL.md) o, si no, el del PATH."""
     return primero('php/instalado/bin/php') or shutil.which('php')
 
 
@@ -271,7 +271,7 @@ def compilar(_args):
         trabajos.append(('poppler', ['c++', '-O2', '-std=c++17', '-I', ADAPT, os.path.join(ADAPT, 'poppler.cpp'),
                                      *pc.stdout.split(), '-o', os.path.join(BIN, 'poppler')]))
     # ONLYOFFICE: librerías oficiales de su paquete para Mac y cabeceras de su repositorio core, en
-    # lectores/onlyoffice (ver CLAUDE.md). Compilación ONLYOFFICE_VERSION.
+    # lectores/onlyoffice (ver HISTORIAL.md). Compilación ONLYOFFICE_VERSION.
     oo = os.path.join(LECT, 'onlyoffice')
     if os.path.exists(os.path.join(oo, 'frameworks', 'PdfFile.framework')):
         fw = os.path.join(oo, 'frameworks')
@@ -1511,7 +1511,7 @@ def paginas(_args=None):
                         f'<div class="idiomas-pop">{"".join(enlace(o) for o in extra)}</div></details>')
         scripts = ''.join(f'<script src="{base}i18n/{o}.js"></script>\n' for o in PAGINAS)
         texto = plantilla.substitute(
-            idioma=k, html=v['html'], base=base, url=url(k), alternativas=alternativas, og_locale=v['og_locale'],
+            idioma=k, html=v['html'], base=base, web=WEB, url=url(k), alternativas=alternativas, og_locale=v['og_locale'],
             titulo=html.escape(v['titulo']), descripcion=html.escape(v['descripcion']),
             noscript=html.escape(v['noscript']), idiomas=botones, i18n=scripts.rstrip('\n'))
         os.makedirs(os.path.join(DOCS, v['carpeta']), exist_ok=True)

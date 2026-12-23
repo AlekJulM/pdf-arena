@@ -509,7 +509,7 @@
       patron_teselado: "Tiling-Pattern (PatternType 1).",
       union_inglete: "Dicker Strich mit Gehrungsverbindung (0 j): nur die Spitze der Gehrung deckt die Mitte.",
       ccitt_g3: "CCITTFaxDecode-G3-1-D-ImageMask (/K 0, T.4) mit einer Zeichnung auf einer anderen Farbe.",
-      jpeg_progresivo: "Progressives DCTDecode-Bild (SOF2, grau, DC mit sukzessiver Approximation).",
+      jpeg_progresivo: "Progressives DCTDecode-Bild (SOF2, grau) mit Verfeinerungs-Scans.",
       jpeg_color: "Farbiges DCTDecode-Bild (YCbCr 4:2:0, mit AC-Koeffizienten und Restart-Markern).",
       jpeg_cmyk: "Adobe-CMYK-DCTDecode-Bild (YCCK), einmal per /Decode invertiert, einmal nicht.",
       jbig2_generica: "JBIG2: generische Regionen (alle vier Templates, adaptive Pixel, TPGD, MMR).",

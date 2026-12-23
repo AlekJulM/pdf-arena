@@ -517,7 +517,7 @@
       patron_teselado: '平铺图案（PatternType 1）。',
       union_inglete: "粗描边，斜接连接（0 j）：只有斜接的尖角盖住中心。",
       ccitt_g3: "CCITTFaxDecode G3 一维 ImageMask（/K 0，T.4），在另一种颜色上画图。",
-      jpeg_progresivo: "渐进式 DCTDecode 图像（SOF2，灰度，DC 逐次逼近）。",
+      jpeg_progresivo: "渐进式 DCTDecode 图像（SOF2，灰度），带细化扫描。",
       jpeg_color: "彩色 DCTDecode 图像（YCbCr 4:2:0，带 AC 系数和重启标记）。",
       jpeg_cmyk: "Adobe CMYK DCTDecode 图像（YCCK），一张用 /Decode 反相，一张不反相。",
       jbig2_generica: "JBIG2：通用区域（四种模板、自适应像素、TPGD、MMR）。",

@@ -509,7 +509,7 @@
       patron_teselado: "Pattern di tiling (PatternType 1).",
       union_inglete: "Tratto spesso con giunzione a spigolo vivo (0 j): solo la punta dello spigolo copre il centro.",
       ccitt_g3: "ImageMask CCITTFaxDecode G3 1-D (/K 0, T.4) con un disegno su un altro colore.",
-      jpeg_progresivo: "Immagine DCTDecode progressiva (SOF2, grigio, DC ad approssimazioni successive).",
+      jpeg_progresivo: "Immagine DCTDecode progressiva (SOF2, grigio) con scansioni di raffinamento.",
       jpeg_color: "Immagine DCTDecode a colori (YCbCr 4:2:0, con coefficienti AC e marcatori di riavvio).",
       jpeg_cmyk: "Immagine DCTDecode CMYK di Adobe (YCCK), invertita con /Decode e non invertita.",
       jbig2_generica: "JBIG2: regioni generiche (i quattro modelli, pixel adattivi, TPGD, MMR).",

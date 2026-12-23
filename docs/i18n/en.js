@@ -509,7 +509,7 @@
       patron_teselado: "Tiling pattern (PatternType 1).",
       union_inglete: "Thick stroke with a miter join (0 j): only the miter's tip covers the center.",
       ccitt_g3: "CCITTFaxDecode G3 1-D ImageMask (/K 0, T.4) with a drawing over another color.",
-      jpeg_progresivo: "Progressive DCTDecode image (SOF2, gray, DC with successive approximation).",
+      jpeg_progresivo: "Progressive DCTDecode image (SOF2, gray) with refinement scans.",
       jpeg_color: "Color DCTDecode image (YCbCr 4:2:0, with AC coefficients and restart markers).",
       jpeg_cmyk: "Adobe CMYK DCTDecode image (YCCK), inverted with /Decode and not inverted.",
       jbig2_generica: "JBIG2: generic regions (all four templates, adaptive pixels, TPGD, MMR).",
