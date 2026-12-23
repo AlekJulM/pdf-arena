@@ -105,8 +105,8 @@ READER_CORE_TAG = 'v0.3.0'
 COTAPDF_TAG = 'v0.1.9'
 # Etiqueta de Solstice que se compila (ver compilar), commit c4fb0eb.
 SOLSTICE_TAG = 'v0.1.0'
-# Commit de Colibrí 1.2.1 que se compila (ver compilar); su binario `colibri-arena` ya es el adaptador.
-COLIBRI_COMMIT = '0adc296459541357062c12c00a468a84d43f11bfe3720341b09362513933fe5f'
+# Commit de Colibrí 1.2.2 que se compila (ver compilar); su binario `colibri-arena` ya es el adaptador.
+COLIBRI_COMMIT = '5025e3df3e21958245e183e1decd42b0b361fd6507b7a60a523b06ce68a6de10'
 
 
 def cargo_bin():
