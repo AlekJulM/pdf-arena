@@ -738,6 +738,97 @@ def puntos_grosor(n=1000000):
     return ensamblar(o, 1)
 
 
+def jbig2_ciclo():
+    """Imagen JBIG2Decode cuyo /JBIG2Globals es un stream JBIG2Decode que se da a sí mismo como /JBIG2Globals. Quien
+    descodifica los globales con la misma función que los demás streams, sin contar la profundidad, no acaba nunca
+    (Solstice 0.2.1, doc.rs: `resolve_jbig2_globals_in_parms` y `decode_stream` se llaman la una a la otra)."""
+    datos = b"\x00\x00\x00\x00\x33\x00\x01\x00\x00\x00\x00"        # un segmento de fin de fichero
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(datos, b"/Type /XObject /Subtype /Image /Width 64 /Height 64 /BitsPerComponent 1 /ColorSpace "
+                        b"/DeviceGray /Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >> ")
+    o[6] = flujo(datos, b"/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >> ")
+    return ensamblar(o, 1)
+
+
+def _cff(glifo):
+    """Una fuente CFF mínima con dos glifos, .notdef y A (SID 34), y `glifo` como programa de la A."""
+    def indice(cosas):
+        if not cosas:
+            return b"\x00\x00"
+        off, cab = 1, b""
+        for c in list(cosas) + [b""]:
+            cab += struct.pack(">H", off)
+            off += len(c)
+        return struct.pack(">HB", len(cosas), 2) + cab + b"".join(cosas)
+    num = lambda v: b"\x1d" + struct.pack(">i", v)
+    privado = b"\x8b\x14\x8b\x15"                                    # defaultWidthX 0, nominalWidthX 0
+    letras = indice([b"\x0e", glifo])
+    charset = b"\x00\x00\x22"
+    fijo = b"\x01\x00\x04\x02" + indice([b"X"])
+    largo_top = len(indice([num(0) + b"\x0f" + num(0) + b"\x11" + num(0) * 2 + b"\x12"]))
+    base = len(fijo) + largo_top + 4                                 # tras los INDEX de cadenas y subrutinas, vacíos
+    top = (num(base) + b"\x0f" + num(base + len(charset)) + b"\x11"
+           + num(len(privado)) + num(base + len(charset) + len(letras)) + b"\x12")
+    return fijo + indice([top]) + indice([]) * 2 + charset + letras + privado
+
+
+def _con_cff(glifo):
+    cff = _cff(glifo)
+    o = pagina_simple(b"BT /F1 300 Tf 100 100 Td (A) Tj ET", recursos=b"/Font << /F1 5 0 R >>")
+    o[5] = (b"<< /Type /Font /Subtype /Type1 /BaseFont /X /FirstChar 65 /LastChar 65 /Widths [600] "
+            b"/Encoding /StandardEncoding /FontDescriptor 6 0 R >>")
+    o[6] = (b"<< /Type /FontDescriptor /FontName /X /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 "
+            b"/Descent 0 /CapHeight 700 /StemV 80 /FontFile3 7 0 R >>")
+    o[7] = flujo(cff, b"/Subtype /Type1C ")
+    return ensamblar(o, 1)
+
+
+def seac_ciclo():
+    """Fuente CFF cuya A es un `endchar` de cuatro operandos (el SEAC de Type 1: un glifo hecho de otros dos) con la
+    propia A como letra base y como acento. Sin tope de profundidad, la pila se desborda (Solstice 0.2.1, cff.rs)."""
+    return _con_cff(b"\x8b\x8b" + bytes([139 + 65]) * 2 + b"\x0e")   # 0 0 65 65 endchar
+
+
+def cff_sin_operandos():
+    """Fuente CFF cuya A usa todos los operadores de dibujo de Type 2 con la pila vacía. Quien da por hecho el
+    operando lee fuera de la pila (Solstice 0.2.1, cff.rs: `vmoveto`)."""
+    return _con_cff(b"\x04\x16\x15\x05\x06\x07\x08\x18\x19\x1a\x1b\x1e\x1f\x0a\x1d\x0c\x22\x0c\x23\x0c\x24\x0c\x25\x0e")
+
+
+def mascara_negativa():
+    """Imagen con una máscara explícita (/Mask) de /Width -1 y /Height -1. Pasados a enteros sin signo, su producto
+    da 1 y se cuela por cualquier tope de píxeles (Solstice 0.2.1, content.rs)."""
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(bytes(range(192)), b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 "
+                                    b"/ColorSpace /DeviceRGB /Mask 6 0 R ")
+    o[6] = flujo(b"\xa5" * 8, b"/Type /XObject /Subtype /Image /Width -1 /Height -1 /ImageMask true "
+                              b"/BitsPerComponent 1 ")
+    return ensamblar(o, 1)
+
+
+def _con_jpx(jpx):
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(jpx, b"/Type /XObject /Subtype /Image /Width 64 /Height 64 /BitsPerComponent 8 "
+                      b"/ColorSpace /DeviceGray /Filter /JPXDecode ")
+    return ensamblar(o, 1)
+
+
+def jpx_caja_corta():
+    """Imagen JPXDecode con una caja JP2 de longitud extendida (XLBox) que dice medir 8 bytes, menos que su propia
+    cabecera de 16: el final de la caja queda antes que el principio (Solstice 0.2.1, jpx.rs)."""
+    firma = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
+    return _con_jpx(firma + b"\x00\x00\x00\x01jp2h" + struct.pack(">Q", 8) + bytes(64))
+
+
+def glifo_uni():
+    """Fuente con un /Differences cuyo nombre de glifo empieza por `uni` y sigue con letras de dos y tres bytes en
+    UTF-8: cortar por el cuarto byte parte una letra por la mitad (Solstice 0.2.1, font/mod.rs)."""
+    o = pagina_simple(b"BT /F1 200 Tf 100 100 Td (ABC) Tj ET", recursos=b"/Font << /F1 5 0 R >>")
+    o[5] = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /Differences "
+            b"[65 /uni0#C3#A9#C3#A9 /uni#E2#82#AC#E2#82#AC /u#C3#A9#C3#A9] >> >>")
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -780,6 +871,12 @@ CASOS = {
     "puntos_grosor":      ("interprete",   "Un millón de puntos que alternan entre dos grosores (caché de un solo grosor; Legio).", puntos_grosor),
     "diccionario_ancho":  ("estructura",   "Un /XObject de 400.000 nombres en los recursos de la página (claves repetidas buscadas de una en una; kret y KriptaPDF).", diccionario_ancho),
     "fuentes_alias":      ("fuente",       "`fuente_directa` después de usar otros 200 nombres de fuente (tabla de nombres con tope; Centollo).", fuentes_alias),
+    "jbig2_ciclo":        ("imagen",       "Imagen JBIG2 cuyos /JBIG2Globals se tienen a sí mismos como globales (recursión; Solstice).", jbig2_ciclo),
+    "seac_ciclo":         ("fuente",       "Fuente CFF con un glifo compuesto de sí mismo (recursión; Solstice).", seac_ciclo),
+    "cff_sin_operandos":  ("fuente",       "Fuente CFF que usa los operadores de dibujo con la pila vacía (Solstice).", cff_sin_operandos),
+    "mascara_negativa":   ("imagen",       "Máscara explícita de /Width y /Height -1 (su producto da 1 y se cuela por los topes; Solstice).", mascara_negativa),
+    "jpx_caja_corta":     ("imagen",       "JPEG 2000 con una caja que dice medir menos que su cabecera (Solstice).", jpx_caja_corta),
+    "glifo_uni":          ("fuente",       "Nombres de glifo `uni...` con letras de varios bytes (corte en mitad de una letra; Solstice).", glifo_uni),
 }
 
 
