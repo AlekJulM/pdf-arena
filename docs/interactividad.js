@@ -265,6 +265,13 @@ window.ARENA_INTERACTIVIDAD = {
    "emoji": null
   },
   {
+   "id": "corchete",
+   "nombre": "Corchete 0.14",
+   "nota": "lector en Brainfuck con marcas propias, traducido a C",
+   "autor": "Gmarcoel",
+   "emoji": null
+  },
+  {
    "id": "thorpedf",
    "nombre": "Thorpedf 1.0.0",
    "nota": "motor propio en C11, desde cero",
@@ -1070,6 +1077,42 @@ window.ARENA_INTERACTIVIDAD = {
     "gigante": "ok"
    },
    "dibujo": {}
+  },
+  "corchete": {
+   "inter": 0.0,
+   "ms": {
+    "scroll": 114.0,
+    "salto": 115.7,
+    "zoom": 1822.41,
+    "gigante": null
+   },
+   "notas": {
+    "scroll": 0.0,
+    "salto": 0.0,
+    "zoom": 0.0,
+    "gigante": 0.0
+   },
+   "abrir": 4.11,
+   "zoom1000": 115.7,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "cuelgue"
+   },
+   "dibujo": {
+    "salto": {
+     "pagina": 1,
+     "dif": null
+    },
+    "scroll": {
+     "pagina": 2,
+     "dif": null
+    },
+    "zoom": {
+     "pagina": 1,
+     "dif": null
+    }
+   }
   },
   "thorpedf": {
    "inter": 0.2816,

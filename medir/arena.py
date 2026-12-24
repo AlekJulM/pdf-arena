@@ -1360,8 +1360,11 @@ def ruta_referencia(pdf, n, semilla):
     return plana if os.path.exists(plana) else None
 
 
-def con_referencia(clase, motivo, pdf, dif):
-    """La clase y el motivo, con el N/A automático de los que se alejan de la respuesta calculada."""
+def con_referencia(clase, motivo, pdf, dif, medidas=None):
+    """La clase y el motivo, con el N/A automático de los que se alejan de la respuesta calculada o no dibujan la página
+    con sus medidas (`medidas`, de otras_medidas)."""
+    if clase == 'ok' and medidas:
+        return 'na', 'No dibuja la página con sus medidas ({} × {} px en vez de {} × {})'.format(*medidas)
     umbral = UMBRALES_REF.get(pdf, UMBRAL_REF)
     if clase == 'ok' and pdf in CON_UMBRAL_REF and dif is not None and dif > umbral:
         return 'na', (f'Dibuja otra cosa: se aleja {dif:.1f} de media de la respuesta calculada (más de '
@@ -1566,6 +1569,15 @@ def diferencia(img, pdf, n, semilla):
     return round(float(np.abs(a - b).mean()), 3) if a.shape == b.shape else None
 
 
+def otras_medidas(img, pdf, n, semilla):
+    """(ancho, alto, ancho y alto de la respuesta) si el dibujo no tiene las medidas de la página, o None."""
+    ref = ruta_referencia(pdf, n, semilla)
+    if not os.path.exists(img) or ref is None:
+        return None
+    a, b = encajar_como(leer_ppm(img), leer_ppm(ref))
+    return None if a.shape == b.shape else (a.shape[1], a.shape[0], b.shape[1], b.shape[0])
+
+
 def encajar_como(a, b):
     """El dibujo `a` y la referencia `b` con las mismas medidas, si se puede. En las páginas que no son cuadradas, el
     lado menor sale redondeado de una forma u otra según el lector (MuPDF, hacia arriba; comun.h, al más cercano): con
@@ -1631,7 +1643,8 @@ def web(_args):
             c_abrir, s_abrir, m_abrir = valor_paso(r, veredictos, 'abrir')
             img = os.path.join(IMAGENES, f'{l}_{pdf}_p{n}.ppm')
             dif = diferencia(img, pdf, n, r.get('semilla'))
-            clase, motivo = con_referencia(clase, motivo, pdf, dif)
+            clase, motivo = con_referencia(clase, motivo, pdf, dif,
+                                           None if dif is not None else otras_medidas(img, pdf, n, r.get('semilla')))
             # El dibujo correcto cambia con la semilla: quien se midió con otra lleva su propia respuesta.
             suya = ruta_referencia(pdf, n, r['semilla']) if r['semilla'] != comun else None
             mini_suya = f'img/referencia_{pdf}_p{n}_{r["semilla"]}.webp'
@@ -1754,9 +1767,9 @@ def hoja(_args):
             r = reg.get((l, pdf, ses))
             clase, s, motivo = valor_paso(r, veredictos, 'pagina', p)
             if r is not None:
-                clase, motivo = con_referencia(clase, motivo, pdf,
-                                               diferencia(os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm'), pdf, p,
-                                                          r.get('semilla')))
+                suyo = os.path.join(IMAGENES, f'{l}_{pdf}_p{p}.ppm'), pdf, p, r.get('semilla')
+                dif = diferencia(*suyo)
+                clase, motivo = con_referencia(clase, motivo, pdf, dif, None if dif is not None else otras_medidas(*suyo))
             es_na = clase == 'na'
             if not es_na:
                 motivo = '—' if r is None else fmt_lim(r) if clase == 'limite' else fmt_s(s)

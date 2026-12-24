@@ -70,6 +70,7 @@ function motivoTr(m) {
   if ((r = /^La hoja grande del cuadro testigo sale borrosa \(nitidez ([\d.]+) de la correcta\): reutiliza una textura pequeña de la forma y la amplía$/.exec(m))) return t('motivoTestigoFractalBorroso', r[1]);
   if ((r = /^Dibuja otra cosa: se aleja ([\d.]+) de media de la respuesta calculada \(más de (\d+)\)$/.exec(m))) return t('motivoLejosRef', r[1], r[2]);
   if ((r = /^Galgo todavía no dibuja la fuente (.+)$/.exec(m))) return t('motivoGalgoFuente', r[1]);
+  if ((r = /^No dibuja la página con sus medidas \((\d+) × (\d+) px en vez de (\d+) × (\d+)\)$/.exec(m))) return t('motivoMedidas', r[1], r[2], r[3], r[4]);
   if ((r = /^No dibuja la página al tamaño pedido \((\d+) × (\d+) px, con (\d+) de lado mayor\)$/.exec(m))) return t('motivoTamano', r[1], r[2], r[3]);
   // Veredicto anotado + mensaje del lector (unir() en arena.py).
   const i = m.lastIndexOf('. ');

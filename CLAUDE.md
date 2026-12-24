@@ -70,7 +70,7 @@ GoodhartPDF aprobaba todo copiando el modelo de `referencia.py`. Desde entonces 
 El usuario pidió repasar si evaluamos bien. Lo que cambió en cómo se juzga:
 
 - **Fidelidad**: lo que no se dibuja o se dibuja mal vale cero (ver `fidBien` en Estructura).
-- **`arena.juzgar`**: un «ok» sin dibujo legible, o con un tamaño distinto del pedido, pasa a N/A. Con ±1 px se recorta o rellena antes de pasar el testigo.
+- **`arena.juzgar`**: un «ok» sin dibujo legible, o con un tamaño distinto del pedido, pasa a N/A. También el que no tiene las medidas de la respuesta (`otras_medidas`, desde el 24-12-2026). Con ±1 px se recorta o rellena antes de pasar el testigo.
 - **`arena.contexto` y `avisar_carga`**: cada línea de todos los arneses guarda la carga del Mac y la huella del binario, y se avisa si el Mac está ocupado. Nace de haber medido con el ordenador medio colgado sin poder saber luego qué valía. **No medir nada que dependa del reloj con el Mac cargado.**
 - **Interactividad**: un dibujo que no se puede comprobar cuenta como mal, y sin la referencia del pergamino no se mide.
 - **Un adaptador que es un script tiene que morir con la señal de su hijo** (`morir_como`, en `xpdf.py`): si no, las caídas pasan por errores limpios.

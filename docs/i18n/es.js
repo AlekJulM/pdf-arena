@@ -73,6 +73,7 @@
     motivoTestigoOvilloAgujas: c => `Un cuadro de agujas finísimas que se solapan un poco no sale macizo (cobertura ${c}): no rellena el path como un todo`,
     motivoTestigoGuiones: p => `Los guiones grandes de la esquina no salen en su sitio (bien en el ${p} % de las columnas de la peor banda): no dibuja el patrón de guiones, solo su proporción`,
     motivoGalgoFuente: f => `Galgo todavía no dibuja la fuente ${f}`,
+    motivoMedidas: (w, h, W, H) => `No dibuja la página con sus medidas (${w} × ${h} px en vez de ${W} × ${H})`,
     motivoTamano: (w, h, l) => `No dibuja la página al tamaño pedido (${w} × ${h} px, con ${l} de lado mayor)`,
     motivoLejosRef: (d, u) => `Dibuja otra cosa: se aleja ${d} de media de la respuesta calculada (más de ${u})`,
     motivoTestigoTextoGlifo: d => `El glifo grande del cuadro testigo de texto no sale como el de la fuente incrustada (se aleja ${d} de media): no usa la fuente del PDF`,

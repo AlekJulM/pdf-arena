@@ -296,6 +296,10 @@ Solstice 0.2.1 (PR n.º 64) sacaba 96 de 96 y fallaba nueve de diez PDFs sencill
 - **Contraste**: de seis a ocho semillas por tipo. MuPDF, PDFium, Xpdf, Ghostscript, pdf.js y KriptaPDF, todas bien; Poppler, el grosor y dos páginas sueltas; PDFKit, solo sus máscaras de luminosidad de siempre.
 - **Medición** (semilla 298685910): 16 de 35 lectores dan las 144. Solstice, 110; PDFinitivo, 120; Centollo 1.3.0, 111 (sus diez fallos en las páginas nuevas son errores limpios); LaminaPDF y goPDF, 125, con las mismas 19 páginas porque ninguno recorta con texto; Cota PDF y ONLYOFFICE, 0 de 8 en `funcion`: pierden los escalones.
 
+### El ruido que contaba como «ok» (24-12-2026)
+
+Corchete (PR n.º 56) no sabe leer el infinito: devuelve ruido, con las medidas de una carta vertical. Contaba como «ok» y le daba 3 de las 16: el infinito no tiene testigo ni N/A por distancia (hay políticas legítimas que quedan lejos), y al no coincidir las medidas con las de la respuesta, la diferencia salía vacía. Ahora un dibujo que no tiene las medidas de la página, con un píxel de margen, es N/A (`otras_medidas`, en `arena.py`). Vueltos a juzgar los 35 lectores anteriores: no cambia ninguno.
+
 ### La nota: lo básico multiplica (24-12-2026)
 
 Hasta entonces la clasificación era la media simple de los siete ejes. El usuario notó que había lectores con notas altísimas en rendimiento y features que no sabían pintar un PDF normal, y que la media se lo perdonaba. Desde entonces: **nota = media(Rendimiento, Interactividad, Fidelidad, Estabilidad, Conformidad) × media(Páginas corrientes, PDFs reales)**.
