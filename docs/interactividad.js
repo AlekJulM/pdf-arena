@@ -119,7 +119,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "boquitapdf",
-   "nombre": "BoquitaPDF 3.0.0",
+   "nombre": "BoquitaPDF 3.2.0",
    "nota": "",
    "autor": "AlekJulM",
    "emoji": null
@@ -584,31 +584,27 @@ window.ARENA_INTERACTIVIDAD = {
    }
   },
   "boquitapdf": {
-   "inter": 0.75,
+   "inter": 0.986,
    "ms": {
-    "scroll": 1.52,
-    "salto": 3.42,
-    "zoom": 11.25,
-    "gigante": 4486.77
+    "scroll": 1.8,
+    "salto": 3.55,
+    "zoom": 11.38,
+    "gigante": 373.35
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.0
+    "gigante": 0.9441
    },
-   "abrir": 0.28,
-   "zoom1000": 3.42,
+   "abrir": 1.65,
+   "zoom1000": 3.55,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
     "gigante": "ok"
    },
-   "dibujo": {
-    "gigante": {
-     "motivo": "La letra diminuta del cuadro testigo de texto sale demasiado clara o no sale (densidad de tinta 0.00 de la correcta): no dibuja el texto pequeño"
-    }
-   }
+   "dibujo": {}
   },
   "kriptapdf": {
    "inter": 1.0,

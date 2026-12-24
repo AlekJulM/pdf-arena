@@ -750,8 +750,9 @@ def jbig2_ciclo():
     return ensamblar(o, 1)
 
 
-def _cff(glifo):
-    """Una fuente CFF mínima con dos glifos, .notdef y A (SID 34), y `glifo` como programa de la A."""
+def _cff(glifo, letras=None, charset=b"\x00\x00\x22"):
+    """Una fuente CFF mínima con dos glifos, .notdef y A (SID 34), y `glifo` como programa de la A. Con `letras`, el índice
+    de glifos es ese, tal cual."""
     def indice(cosas):
         if not cosas:
             return b"\x00\x00"
@@ -762,8 +763,7 @@ def _cff(glifo):
         return struct.pack(">HB", len(cosas), 2) + cab + b"".join(cosas)
     num = lambda v: b"\x1d" + struct.pack(">i", v)
     privado = b"\x8b\x14\x8b\x15"                                    # defaultWidthX 0, nominalWidthX 0
-    letras = indice([b"\x0e", glifo])
-    charset = b"\x00\x00\x22"
+    letras = letras or indice([b"\x0e", glifo])
     fijo = b"\x01\x00\x04\x02" + indice([b"X"])
     largo_top = len(indice([num(0) + b"\x0f" + num(0) + b"\x11" + num(0) * 2 + b"\x12"]))
     base = len(fijo) + largo_top + 4                                 # tras los INDEX de cadenas y subrutinas, vacíos
@@ -772,8 +772,8 @@ def _cff(glifo):
     return fijo + indice([top]) + indice([]) * 2 + charset + letras + privado
 
 
-def _con_cff(glifo):
-    cff = _cff(glifo)
+def _con_cff(glifo, **otro):
+    cff = _cff(glifo, **otro)
     o = pagina_simple(b"BT /F1 300 Tf 100 100 Td (A) Tj ET", recursos=b"/Font << /F1 5 0 R >>")
     o[5] = (b"<< /Type /Font /Subtype /Type1 /BaseFont /X /FirstChar 65 /LastChar 65 /Widths [600] "
             b"/Encoding /StandardEncoding /FontDescriptor 6 0 R >>")
@@ -848,6 +848,43 @@ def cadena_repetida():
     return ensamblar(o, 1)
 
 
+def ccitt_tramos_cero(pares=8000):
+    """Imagen CCITTFaxDecode (G3, /K 0) de 8 columnas cuya primera fila son miles de tramos de longitud cero, blanco y negro
+    por turnos: ninguno avanza, y quien apunta cada cambio de color en un búfer del ancho de la fila escribe fuera de él
+    (BoquitaPDF 3.2.0, pgb_ccitt.c)."""
+    bits = ("00110101" + "0000110111") * pares
+    bits += "0" * (-len(bits) % 8)
+    datos = int(bits, 2).to_bytes(len(bits) // 8, "big")
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(datos, b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 1 /ColorSpace /DeviceGray "
+                        b"/Filter /CCITTFaxDecode /DecodeParms << /K 0 /Columns 8 /Rows 8 >> ")
+    return ensamblar(o, 1)
+
+
+def cff_indice_desordenado():
+    """Fuente CFF cuyo índice de glifos lleva, entre dos desplazamientos correctos, otros dos a 1 GB de distancia. Quien
+    solo comprueba el último lee el glifo fuera de la fuente (BoquitaPDF 3.2.0, pgb_font.c: `cff_index_item`)."""
+    lejos = 1 << 30
+    letras = struct.pack(">HBIIII", 3, 4, 1, lejos, lejos + 10, 4) + b"\x0e" * 3
+    return _con_cff(None, letras=letras, charset=b"\x00\x00\x22\x00\x23")
+
+
+def malla_fila_enorme():
+    """Sombreado de tipo 5 (malla en retícula) con /VerticesPerRow de 2^40 y unos bytes de datos. Quien reserva la fila
+    antes de mirar cuántos vértices hay pide terabytes o escribe donde no debe (BoquitaPDF, pgb_mesh.c)."""
+    o = pagina_simple(b"/S sh", recursos=b"/Shading << /S 5 0 R >>")
+    o[5] = flujo(bytes(range(70)), b"/ShadingType 5 /ColorSpace /DeviceRGB /BitsPerCoordinate 16 /BitsPerComponent 8 "
+                                   b"/VerticesPerRow 1099511627776 /Decode [0 600 0 600 0 1 0 1 0 1] ")
+    return ensamblar(o, 1)
+
+
+def ps4_cuadrados(n=60):
+    """Función tipo 4 con dos condicionales seguidos cuyo cuerpo eleva al cuadrado 60 veces (`dup mul`). Quien recorre el
+    grafo de dependencias sin apuntar lo visitado tarda 2^60 pasos (BoquitaPDF, pgb_ps.c: `ssa_mark_deps`)."""
+    prog = b"{ pop " + (b"dup 0.5 gt { " + b"dup mul " * n + b"} if ") * 2 + b"dup dup }"
+    return _sombreado(prog)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -898,6 +935,10 @@ CASOS = {
     "glifo_uni":          ("fuente",       "Nombres de glifo `uni...` con letras de varios bytes (corte en mitad de una letra; Solstice).", glifo_uni),
     "indexed_ciclo":      ("imagen",       "Imagen con un espacio /Indexed que se tiene a sí mismo como base (recursión; Centollo).", indexed_ciclo),
     "cadena_repetida":    ("fuente",       "/Widths con 50.000 referencias a la misma cadena de 1 MB (copias sin tope; Centollo).", cadena_repetida),
+    "ccitt_tramos_cero":  ("imagen",       "CCITTFax con miles de tramos de longitud cero en una fila de 8 columnas (escritura fuera del búfer; BoquitaPDF).", ccitt_tramos_cero),
+    "cff_indice_desordenado": ("fuente",   "Fuente CFF con un glifo a 1 GB de la fuente, entre dos correctos (lectura fuera; BoquitaPDF).", cff_indice_desordenado),
+    "malla_fila_enorme":  ("interprete",   "Malla en retícula con 2^40 vértices por fila y 70 bytes de datos (reserva sin comprobar; BoquitaPDF).", malla_fila_enorme),
+    "ps4_cuadrados":      ("interprete",   "Función tipo 4 válida que eleva al cuadrado 60 veces dentro de dos `if` (trabajo 2^60 al compilarla; BoquitaPDF).", ps4_cuadrados),
 }
 
 
