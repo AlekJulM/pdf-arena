@@ -103,6 +103,8 @@ LEGIO_TAG = 'v0.1.0'
 READER_CORE_TAG = 'v0.3.0'
 # Etiqueta de Cota PDF que se compila (ver compilar), commit c65271e.
 COTAPDF_TAG = 'v0.1.9'
+# Commit de Corchete que se clona y compila (ver compilar).
+CORCHETE_COMMIT = 'a766b3f8c144b0cec4ab48e750609d82c385396e'
 # Etiqueta de Solstice que se compila (ver compilar), commit f0106e6.
 SOLSTICE_TAG = 'v0.2.1'
 # Commit de Colibrí 1.2.2 que se compila (ver compilar); su binario `colibri-arena` ya es el adaptador.
@@ -440,6 +442,20 @@ def compilar(_args):
              f'CARGO_TARGET_DIR={os.path.join(dir_colibri, "target")}', cargo, 'build', '--release', '--locked',
              '--manifest-path', os.path.join(fuente_colibri, 'engine', 'Cargo.toml'), '--bin', 'colibri-arena'],
             ['cp', os.path.join(dir_colibri, 'target', 'release', 'colibri-arena'), os.path.join(BIN, 'colibri')]])]))
+    # Corchete: lector generado como Brainfuck con marcas propias y traducido a C; se clona el commit fijado, se ejecuta construir.sh
+    # y se copian el host y el motor con nombres propios.
+    dir_corchete = os.path.join(LECT, 'corchete')
+    fuente = os.path.join(dir_corchete, 'fuente')
+    trabajos.append(('corchete', ['sh', '-c', ' && '.join(shlex.join(c) for c in [
+        ['rm', '-rf', fuente],
+        ['git', 'clone', '-q', 'https://github.com/Gmarcoel/corchete.git', fuente],
+        ['git', '-C', fuente, 'checkout', '-q', CORCHETE_COMMIT],
+        ['sh', '-c', f'cd {shlex.quote(fuente)} && sh ./construir.sh'],
+        ['cp', os.path.join(fuente, 'lector-fast'), os.path.join(BIN, 'corchete_host')],
+        ['cp', os.path.join(fuente, 'lector_fast'), os.path.join(BIN, 'corchete_motor')],
+        ['cp', os.path.join(ADAPT, 'corchete', 'corchete'), os.path.join(BIN, 'corchete')],
+        ['chmod', '+x', os.path.join(BIN, 'corchete')],
+    ])]))
     go = go_bin()
     if go:
         # goPDF: motor en Go puro (sin cgo). Se clona en la etiqueta fijada y su orden cmd/gopdf ya es el
@@ -855,6 +871,7 @@ TEXTO_LECTORES = """\
 - **[Solstice](https://github.com/cavearr/solstice-pdf)** (de [@cavearr](https://x.com/cavearr)): motor propio en Rust (MIT o Apache-2.0), sin MuPDF ni PDFium y sin dependencias externas, que Cargo descarga y compila desde su repositorio en la etiqueta fijada en `medir/arena.py`; su binario `solstice` ya es el adaptador. Analizador, descompresor Deflate paralelo, motor de fuentes y rasterizador analítico propios; dibuja con todos los núcleos y, en macOS, acelera las funciones PostScript tipo 4 en GPU (Metal del sistema) con respaldo equivalente en CPU.
 - **[Colibrí](https://github.com/albumon/colibri-pdf)**: motor propio en Rust (MIT), sin MuPDF ni PDFium y sin dependencias, que `medir/arena.py` clona en el commit fijado y compila con Cargo; su binario `colibri-arena` ya es el adaptador. Compila las funciones de tipo 4 a código de registros que evalúa 64 puntos a la vez, reparte los sombreados y las páginas pesadas entre todos los núcleos y abandona con un error si una página pasa de 42 s o de 16 GB. Lleva dentro las tipografías de sustitución de Foxit que distribuye PDFium (BSD) y la aproximación de CMYK a RGB de pdf.js (Apache-2.0).
 - **[Thorpedf](https://github.com/devruso-php-caca/pdf-arena/tree/main/medir/adaptadores/thorpedf)** (de [imadp7](https://github.com/imadp7)): motor propio en C11 (MIT), sin MuPDF ni PDFium; solo usa zlib. Su código está en `medir/adaptadores/thorpedf/`. Lleva un dibujante para cada tipo de contenido y elige uno por el tamaño y por los operadores que ve al principio de la página.
+- **[Corchete](https://github.com/Gmarcoel/corchete)**: lector en Brainfuck, sin MuPDF ni PDFium: un generador en Python escribe el programa (2,5 GB), que lee el PDF, resuelve colores, fuentes y sombreados y dibuja la página, y un traductor propio lo pasa a C para ejecutarlo. Solo usa las ocho órdenes, pero no es Brainfuck puro: las multiplicaciones, las divisiones y parte de los accesos a memoria van como marcas (secuencias que en un intérprete corriente no calculan nada) que su traductor cambia por operaciones de C. El repositorio incluye el generador en Python, el Brainfuck sin comprimir en 48 trozos verificables con SHA-256 y el host. El host no analiza ni reescribe el PDF: lo pasa al motor, por la vía clásica si cabe o por rangos sobre el fichero original si es mayor. `construir.sh` monta y verifica los trozos, traduce el programa y compila el motor y el host. Se clona en el commit fijado en `medir/arena.py`.
 - **ASSCII** (de [@LarryWalters_](https://x.com/LarryWalters_)): lector de broma en C, sobre MuPDF 1.28.7, en `medir/adaptadores/asscii/`. MuPDF interpreta la página y un dispositivo propio la convierte en 80 × 40 caracteres ASCII con dos colores ANSI 256 cada uno; nunca la rasteriza. Para la arena, cada carácter se dibuja con su glifo de 8 × 8 y se amplía a 1000 px, así que todas sus pruebas salen N/A: es arte ASCII, no una imagen de la página.
 """
 
