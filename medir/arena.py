@@ -87,7 +87,7 @@ def gs_bin():
 ONLYOFFICE_VERSION = '10.0.0.169'
 
 # Commit de Darkline que se compila (ver compilar); al subirlo, revisar otra vez su código.
-DARKLINE_COMMIT = '68cc8303d2e0dd77fb2866a32f2da3a15361a488'
+DARKLINE_COMMIT = '3360cfbe61c7937c3c0ff44a260b689c84911cb3'
 
 # Centollo PDF incluye su propio adaptador de la arena.
 CENTOLLO_COMMIT = '1e6718372807dd08475c462927cb569b37f0c6d1'
