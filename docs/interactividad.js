@@ -284,6 +284,13 @@ window.ARENA_INTERACTIVIDAD = {
    "nota": "motor propio en Rust, sin dependencias",
    "autor": "albumon",
    "emoji": null
+  },
+  {
+   "id": "fiuuboom",
+   "nombre": "Fiuu-Boom 0.1.0",
+   "nota": "BobMaxxing y gracias Claude por hacer que RPG funcione en Mac",
+   "autor": "javieratomic",
+   "emoji": null
   }
  ],
  "resultados": {
@@ -1149,6 +1156,29 @@ window.ARENA_INTERACTIVIDAD = {
    },
    "abrir": 0.4,
    "zoom1000": 3.52,
+   "estados": {
+    "scroll": "ok",
+    "zoom": "ok",
+    "gigante": "ok"
+   },
+   "dibujo": {}
+  },
+  "fiuuboom": {
+   "inter": 0.961,
+   "ms": {
+    "scroll": 2.92,
+    "salto": 4.36,
+    "zoom": 8.75,
+    "gigante": 348.6
+   },
+   "notas": {
+    "scroll": 0.8824,
+    "salto": 1.0,
+    "zoom": 1.0,
+    "gigante": 0.9616
+   },
+   "abrir": 1.81,
+   "zoom1000": 4.36,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

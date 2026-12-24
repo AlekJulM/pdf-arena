@@ -885,6 +885,68 @@ def ps4_cuadrados(n=60):
     return _sombreado(prog)
 
 
+def jpx_componentes(n=60):
+    """Imagen JPEG 2000 de 60 componentes, sin /ColorSpace y con un /Decode de 120 números. Quien los apunta en un array
+    de tamaño fijo escribe fuera de la pila (Fiuu-Boom 0.1.0, imagen.rpgle: sitio para 32)."""
+    seg = lambda marca, datos: marca + struct.pack(">H", len(datos) + 2) + datos
+    paquetes = b"\x00" * n                                                            # uno vacío por componente
+    jpx = (b"\xff\x4f" + seg(b"\xff\x51", struct.pack(">H8IH", 0, 64, 64, 0, 0, 64, 64, 0, 0, n) + bytes([7, 1, 1]) * n)
+           + seg(b"\xff\x52", bytes([0, 0, 0, 1, 0, 0, 4, 4, 0, 1])) + seg(b"\xff\x5c", bytes([0x40, 8 << 3]))
+           + seg(b"\xff\x90", struct.pack(">HIBB", 0, 14 + n, 0, 1)) + b"\xff\x93" + paquetes + b"\xff\xd9")
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(jpx, b"/Type /XObject /Subtype /Image /Width 64 /Height 64 /BitsPerComponent 8 /Filter /JPXDecode "
+                      b"/Decode [" + b"0 1 " * n + b"] ")
+    return ensamblar(o, 1)
+
+
+def funciones_lista(n=31):
+    """Sombreado axial cuya /Function es una lista de 31 funciones de una salida y otra de 32. Quien comprueba cuántas
+    salidas da cada una después de escribirlas se sale del búfer (Fiuu-Boom 0.1.0, color.rpgle: `fnColor`)."""
+    fn = lambda k: b"<< /FunctionType 2 /Domain [0 1] /C0 [" + b"0 " * k + b"] /C1 [" + b"1 " * k + b"] /N 1 >> "
+    o = pagina_simple(b"/Sh sh", recursos=b"/Shading << /Sh 5 0 R >>")
+    o[5] = (b"<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 500 0] /Function [" + fn(1) * n + fn(32) + b"] >>")
+    return ensamblar(o, 1)
+
+
+def espacio_propio():
+    """Imagen cuyo /ColorSpace es una lista de un elemento que se contiene a sí misma: `6 0 obj [6 0 R]` (Fiuu-Boom
+    0.1.0, color.rpgle: `espacio` se llama a sí mismo sin fin)."""
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(b"\x80" * 192, b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace 6 0 R ")
+    o[6] = b"[6 0 R]"
+    return ensamblar(o, 1)
+
+
+def objstm_propio():
+    """Object stream cuyo /N es una referencia a un objeto guardado dentro de él: para abrirlo hay que haberlo abierto
+    (Fiuu-Boom 0.1.0, xref.rpgle: recursión sin fin en `indiceStm`)."""
+    dentro = {1: b"<< /Type /Catalog /Pages 2 0 R >>", 2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+              3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] >>", 6: b"4"}
+    out = bytearray(HEADER)
+    cab = cuerpo = b""
+    for num, obj in dentro.items():
+        cab += b"%d %d " % (num, len(cuerpo))
+        cuerpo += obj + b" "
+    pos4 = len(out)
+    out += b"4 0 obj\n" + flujo(cab + cuerpo, b"/Type /ObjStm /N 6 0 R /First %d " % len(cab)) + b"\nendobj\n"
+    pos5 = len(out)
+    filas = struct.pack(">BHB", 0, 0, 255)
+    for num in range(1, 7):
+        filas += (struct.pack(">BHB", 2, 4, list(dentro).index(num)) if num in dentro
+                  else struct.pack(">BHB", 1, pos4 if num == 4 else pos5, 0))
+    out += b"5 0 obj\n" + flujo(filas, b"/Type /XRef /Size 7 /Root 1 0 R /W [1 2 1] ") + b"\nendobj\n"
+    out += b"startxref\n%d\n%%%%EOF\n" % pos5
+    return bytes(out)
+
+
+def ps4_ramas(n=64):
+    """Función tipo 4 VÁLIDA con 64 `if` anidados cuya condición cambia de un píxel a otro. Quien evalúa por tandas de
+    píxeles y guarda una tanda en la pila por cada nivel la desborda, sobre todo en un hilo, que tiene menos (Fiuu-Boom
+    0.1.0, ps.rpgle: `psCondicion`)."""
+    return _sombreado(b"{ pop dup " + b"".join(b"dup %.4f gt { 0.0001 add " % (i / n / 2) for i in range(n))
+                      + b"} if " * n + b"dup }")
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -939,6 +1001,11 @@ CASOS = {
     "cff_indice_desordenado": ("fuente",   "Fuente CFF con un glifo a 1 GB de la fuente, entre dos correctos (lectura fuera; BoquitaPDF).", cff_indice_desordenado),
     "malla_fila_enorme":  ("interprete",   "Malla en retícula con 2^40 vértices por fila y 70 bytes de datos (reserva sin comprobar; BoquitaPDF).", malla_fila_enorme),
     "ps4_cuadrados":      ("interprete",   "Función tipo 4 válida que eleva al cuadrado 60 veces dentro de dos `if` (trabajo 2^60 al compilarla; BoquitaPDF).", ps4_cuadrados),
+    "jpx_componentes":    ("imagen",       "JPEG 2000 de 60 componentes con un /Decode de 120 números (escritura fuera de la pila; Fiuu-Boom).", jpx_componentes),
+    "funciones_lista":    ("interprete",   "Sombreado con una lista de 32 funciones, la última de 32 salidas en vez de una (escritura fuera del búfer; Fiuu-Boom).", funciones_lista),
+    "espacio_propio":     ("imagen",       "Espacio de color que es una lista con una referencia a sí misma (recursión; Fiuu-Boom).", espacio_propio),
+    "objstm_propio":      ("estructura",   "Object stream que guarda dentro el número de objetos que contiene (recursión; Fiuu-Boom).", objstm_propio),
+    "ps4_ramas":          ("interprete",   "Función tipo 4 válida con 64 `if` anidados que parten cada tanda de píxeles (pila de un hilo; Fiuu-Boom).", ps4_ramas),
 }
 
 
