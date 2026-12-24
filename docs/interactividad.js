@@ -168,7 +168,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "darkline",
-   "nombre": "Darkline 68cc830",
+   "nombre": "Darkline 3360cfb",
    "nota": "su motor, hayro, en Rust",
    "autor": null,
    "emoji": null
@@ -745,31 +745,27 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "darkline": {
-   "inter": 0.75,
+   "inter": 0.8249,
    "ms": {
     "scroll": 1.29,
-    "salto": 2.02,
-    "zoom": 5.88,
-    "gigante": 425.79
+    "salto": 1.91,
+    "zoom": 5.69,
+    "gigante": 4647.61
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.0
+    "gigante": 0.2995
    },
-   "abrir": 1.94,
-   "zoom1000": 2.02,
+   "abrir": 2.31,
+   "zoom1000": 1.88,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",
     "gigante": "ok"
    },
-   "dibujo": {
-    "gigante": {
-     "motivo": "La manzana más grande no sale con sus guiones en su sitio (bien en 0 de 44 tramos): no hace caso del patrón de guiones o deforma los lados"
-    }
-   }
+   "dibujo": {}
   },
   "onlyoffice": {
    "inter": 0.5994,
