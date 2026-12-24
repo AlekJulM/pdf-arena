@@ -189,7 +189,7 @@ window.ARENA_INTERACTIVIDAD = {
   },
   {
    "id": "centollo",
-   "nombre": "centollo-pdf 1.3.0",
+   "nombre": "centollo-pdf 1.4.0",
    "nota": "motor propio en Rust, rasterizado en CPU",
    "autor": "kudedev",
    "emoji": null
@@ -819,21 +819,21 @@ window.ARENA_INTERACTIVIDAD = {
    "dibujo": {}
   },
   "centollo": {
-   "inter": 0.9206,
+   "inter": 0.9202,
    "ms": {
-    "scroll": 1.96,
-    "salto": 3.63,
-    "zoom": 11.14,
-    "gigante": 1039.88
+    "scroll": 1.8,
+    "salto": 3.44,
+    "zoom": 10.74,
+    "gigante": 1045.47
    },
    "notas": {
     "scroll": 1.0,
     "salto": 1.0,
     "zoom": 1.0,
-    "gigante": 0.6822
+    "gigante": 0.6809
    },
-   "abrir": 3.54,
-   "zoom1000": 3.63,
+   "abrir": 5.06,
+   "zoom1000": 3.35,
    "estados": {
     "scroll": "ok",
     "zoom": "ok",

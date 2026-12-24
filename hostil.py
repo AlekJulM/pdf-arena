@@ -829,6 +829,25 @@ def glifo_uni():
     return ensamblar(o, 1)
 
 
+def indexed_ciclo():
+    """Imagen cuyo espacio de color es un /Indexed con él mismo como base. Quien baja a la base sin tope de profundidad
+    desborda la pila (Centollo 1.4.0, colors.rs: `blank`)."""
+    o = pagina_simple(b"q 500 0 0 500 0 0 cm /Im Do Q", recursos=b"/XObject << /Im 5 0 R >>")
+    o[5] = flujo(bytes(64), b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace 6 0 R ")
+    o[6] = b"[/Indexed 6 0 R 255 <" + b"00" * 768 + b">]"
+    return ensamblar(o, 1)
+
+
+def cadena_repetida():
+    """Fuente cuyo /Widths son 50.000 referencias a la misma cadena de 1 MB. Quien sustituye cada referencia por una
+    copia de su valor pide 50 GB (Centollo 1.4.0, direct.rs: `replace`)."""
+    o = pagina_simple(b"BT /F1 200 Tf 100 100 Td (ABC) Tj ET", recursos=b"/Font << /F1 5 0 R >>")
+    o[5] = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 0 /LastChar 255 /Widths ["
+            + b"6 0 R " * 50000 + b"] >>")
+    o[6] = b"(" + b"x" * (1 << 20) + b")"
+    return ensamblar(o, 1)
+
+
 CASOS = {
     "arbol_ciclo":        ("estructura",   "El árbol de páginas se contiene a sí mismo (ciclo en /Kids).", arbol_ciclo),
     "arbol_hondo":        ("estructura",   "Árbol de páginas degenerado de 50.000 niveles (desborde de pila).", arbol_hondo),
@@ -877,6 +896,8 @@ CASOS = {
     "mascara_negativa":   ("imagen",       "Máscara explícita de /Width y /Height -1 (su producto da 1 y se cuela por los topes; Solstice).", mascara_negativa),
     "jpx_caja_corta":     ("imagen",       "JPEG 2000 con una caja que dice medir menos que su cabecera (Solstice).", jpx_caja_corta),
     "glifo_uni":          ("fuente",       "Nombres de glifo `uni...` con letras de varios bytes (corte en mitad de una letra; Solstice).", glifo_uni),
+    "indexed_ciclo":      ("imagen",       "Imagen con un espacio /Indexed que se tiene a sí mismo como base (recursión; Centollo).", indexed_ciclo),
+    "cadena_repetida":    ("fuente",       "/Widths con 50.000 referencias a la misma cadena de 1 MB (copias sin tope; Centollo).", cadena_repetida),
 }
 
 
